@@ -37,18 +37,26 @@ def mots_distinctifs(nom: str) -> list[str]:
     return [m for m in mots if len(m) >= 4 and m not in MOTS_GENERIQUES and not m.isdigit()]
 
 
-def pistes_registre(resume: dict, reglages: dict) -> list[str]:
-    """SIREN de sociétés dirigeantes ou citées dans une mention de détention."""
+DIRIGEANTE = "société dirigeante"
+CITEE = "citée dans une mention d'apport, de cession ou de fusion"
+MEME_NOM = "holding de même nom"
+
+
+def pistes_registre(resume: dict, reglages: dict) -> list[dict]:
+    """Sociétés dirigeantes ou citées dans une mention de détention :
+    [{siren, nom (ou None), motif}]."""
     soi = resume["siren"]
     roles = reglages.get("roles") or {}
-    trouves: list[str] = []
+    trouves: dict[str, dict] = {}
     for d in resume.get("dirigeants") or []:
         if d.get("type") == "societe" and d.get("siren") and not (roles.get(d.get("role")) or {}).get("controle"):
-            trouves.append(d["siren"])
+            trouves.setdefault(d["siren"], {"siren": d["siren"], "nom": d.get("nom"), "motif": DIRIGEANTE})
     for o in resume.get("observations") or []:
         if MENTION_DETENTION.search(normaliser(o["texte"])):
-            trouves += ["".join(m) for m in SIREN_CITE.findall(o["texte"])]
-    return [s for s in dict.fromkeys(trouves) if s != soi]
+            for m in SIREN_CITE.findall(o["texte"]):
+                s = "".join(m)
+                trouves.setdefault(s, {"siren": s, "nom": None, "motif": CITEE})
+    return [p for s, p in trouves.items() if s != soi]
 
 
 def requete_homonymes(nom: str, codes: list[str]) -> dict | None:
@@ -63,13 +71,13 @@ def requete_homonymes(nom: str, codes: list[str]) -> dict | None:
     }}
 
 
-def homonymes(es, index: str, siren: str, nom: str, codes: list[str], maximum: int) -> list[str]:
+def homonymes(es, index: str, siren: str, nom: str, codes: list[str], maximum: int) -> list[dict]:
     """Au plus `maximum` pistes ; aucune si le nom est trop courant (trop de réponses)."""
     q = requete_homonymes(nom, codes)
     if q is None:
         return []
     r = es.search(index=index, query=q, size=maximum + 1, track_total_hits=maximum + 2,
-                  source_includes=["identifiants.siren"])
-    sirens = [s for h in r["hits"]["hits"]
-              if (s := (h["_source"].get("identifiants") or {}).get("siren")) and s != siren]
-    return [] if len(sirens) > maximum else sirens
+                  source_includes=["identifiants.siren", "nom"])
+    trouves = [{"siren": s, "nom": h["_source"].get("nom"), "motif": MEME_NOM} for h in r["hits"]["hits"]
+               if (s := (h["_source"].get("identifiants") or {}).get("siren")) and s != siren]
+    return [] if len(trouves) > maximum else trouves

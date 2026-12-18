@@ -11,6 +11,8 @@ import json
 import os
 import threading
 import time
+from collections import deque
+from datetime import datetime, timezone
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -31,21 +33,89 @@ class QuotaDepasse(ErreurRegistre):
 
 
 class Limiteur:
-    """Au plus `par_minute` appels par minute, espacés régulièrement."""
+    """Compteur des requêtes envoyées au registre : jamais plus de `par_minute`
+    sur une minute glissante, et un espacement régulier entre deux requêtes.
 
-    def __init__(self, par_minute: float, horloge=time.monotonic, dormir=time.sleep):
+    Les heures des requêtes de la dernière minute et le compte du jour sont
+    gardés par `memoire` (si elle est branchée) : un redémarrage du serveur ne
+    remet pas le compteur à zéro. Rien d'autre n'est gardé (ni adresse, ni
+    société demandée).
+    """
+
+    FENETRE = 60.0
+
+    def __init__(self, par_minute: float, horloge=time.time, dormir=time.sleep, memoire=None):
+        self.par_minute = int(par_minute)
         self.intervalle = 60.0 / par_minute
         self._horloge, self._dormir = horloge, dormir
+        self._fenetre: deque[float] = deque()
         self._prochain = 0.0
         self._verrou = threading.Lock()
+        self.jour, self.aujourd_hui, self.refus = self._jour(self._horloge()), 0, 0
+        self.memoire = None
+        if memoire is not None:
+            self.brancher(memoire)
+
+    def _jour(self, t: float) -> str:
+        return datetime.fromtimestamp(t, timezone.utc).date().isoformat()
+
+    def brancher(self, memoire) -> None:
+        """Reprend l'état gardé (requêtes de la dernière minute, compte du jour)."""
+        self.memoire = memoire
+        try:
+            e = memoire.charger() or {}
+        except Exception:
+            e = {}
+        maintenant = self._horloge()
+        with self._verrou:
+            self._fenetre = deque(t for t in sorted(e.get("fenetre") or []) if t > maintenant - self.FENETRE)
+            if self._fenetre:
+                self._prochain = self._fenetre[-1] + self.intervalle
+            if e.get("jour") == self._jour(maintenant):
+                self.jour, self.aujourd_hui, self.refus = e["jour"], e.get("aujourd_hui", 0), e.get("refus", 0)
+
+    def _sauver(self) -> None:
+        if self.memoire is not None:
+            try:
+                self.memoire.sauver({"fenetre": list(self._fenetre), "jour": self.jour,
+                                     "aujourd_hui": self.aujourd_hui, "refus": self.refus})
+            except Exception:
+                pass  # le compteur en mémoire continue de protéger
+
+    def _purger(self, maintenant: float) -> None:
+        while self._fenetre and self._fenetre[0] <= maintenant - self.FENETRE:
+            self._fenetre.popleft()
+        jour = self._jour(maintenant)
+        if jour != self.jour:
+            self.jour, self.aujourd_hui, self.refus = jour, 0, 0
 
     def attendre(self) -> None:
+        """Bloque jusqu'à ce qu'une requête soit permise, puis la compte."""
         with self._verrou:
-            maintenant = self._horloge()
-            if maintenant < self._prochain:
-                self._dormir(self._prochain - maintenant)
-                maintenant = self._prochain
+            while True:
+                maintenant = self._horloge()
+                self._purger(maintenant)
+                attente = self._prochain - maintenant
+                if len(self._fenetre) >= self.par_minute:
+                    attente = max(attente, self._fenetre[0] + self.FENETRE - maintenant)
+                if attente <= 0:
+                    break
+                self._dormir(attente)
+            self._fenetre.append(maintenant)
             self._prochain = maintenant + self.intervalle
+            self.aujourd_hui += 1
+            self._sauver()
+
+    def noter_refus(self) -> None:
+        with self._verrou:
+            self.refus += 1
+            self._sauver()
+
+    def etat(self) -> dict:
+        with self._verrou:
+            self._purger(self._horloge())
+            return {"derniere_minute": len(self._fenetre), "max_par_minute": self.par_minute,
+                    "aujourd_hui": self.aujourd_hui, "refus_aujourd_hui": self.refus, "jour": self.jour}
 
 
 class Client:
@@ -82,6 +152,7 @@ class Client:
         except urllib.error.HTTPError as e:
             # le corps peut citer la requête : on ne garde que le statut
             if e.code == 429:
+                self.limiteur.noter_refus()
                 raise QuotaDepasse(429, "quota journalier de l'INPI dépassé") from None
             raise ErreurRegistre(e.code, f"réponse du registre pour {chemin.split('?')[0]}") from None
         except (urllib.error.URLError, TimeoutError, OSError) as e:

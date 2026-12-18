@@ -280,6 +280,17 @@ la « Licence de réutilisation des informations du RNE » (2024, homologuée) :
   « a_confirmer » non appliqués (nom différent, plusieurs sociétés
   possibles), 31 « sans » (étrangères, États, introuvables), raison donnée.
   Conséquence : les adresses des fiches de ces organisations changent.
+- **Recherche visible pas à pas et compteur de requêtes (18/12/2026)** : la
+  fiche montre en direct chaque société consultée, pourquoi (société
+  ouverte, dirigeante, citée dans une mention, holding de même nom), l'étape
+  en cours (fiche, documents, acte n sur 5) et ce qu'on y a trouvé. Déroulé
+  gardé en mémoire seulement (SIREN et noms de sociétés), perdu au
+  redémarrage. Les sociétés citées dans les mentions ne sont suivies que
+  pour la société ouverte (plus haut, ce sont surtout des filiales
+  absorbées). Compteur : au plus 10 requêtes sur toute minute glissante, en
+  plus de l'espacement de 6 s ; heures de la dernière minute, compte du jour
+  et refus de l'INPI gardés dans l'index `registre-compteur`, donc un
+  redémarrage ne remet pas le compteur à zéro ; affiché sur la fiche.
 - **Remontée de la chaîne (18/12/2026)** : après chaque consultation, les
   sociétés qui pourraient détenir celle-ci sont mises dans une file de fond,
   traitée après les demandes des visiteurs : sociétés dirigeantes (hors

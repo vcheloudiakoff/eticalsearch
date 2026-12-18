@@ -426,7 +426,11 @@ function rendreFiche(f, conteneur) {
 
   // 1. la réponse
   if (f.registre) sections.push(h("div", { id: "registre" }, blocRegistre(f.registre)));
+  const cherche = enRecherche(f.registre);
   if (f.en_bref) sections.push(blocReponse(f));
+  else if (cherche) sections.push(h("div", { class: "reponse reponse-attente" },
+    h("p", { class: "reponse-texte" }, `Qui détient ${e.nom} ? Recherche en cours au registre…`),
+    h("p", { class: "note" }, "La réponse s'affichera ici dès qu'une société de la chaîne sera prouvée.")));
   else sections.push(h("div", { class: "encadre" },
     h("p", {}, h("strong", {}, `Qui détient ${e.nom} ? `), f.detention.message),
     f.detention.precision ? h("p", {}, f.detention.precision) : null));
@@ -437,8 +441,12 @@ function rendreFiche(f, conteneur) {
 
   // sans détenteur connu, les recherches sur le web viennent tout de suite
   if (!f.detention.detenue && f.repli) {
-    sections.push(...blocRepli({ intentions: f.repli.intentions.filter((i) => i.intention === "propriete") },
-      "Chercher le propriétaire sur le web"));
+    const web = blocRepli({ intentions: f.repli.intentions.filter((i) => i.intention === "propriete") },
+      "Chercher le propriétaire sur le web");
+    // pendant la recherche au registre, le web attend, replié
+    if (cherche) sections.push(h("details", { class: "theme" },
+      h("summary", {}, "Chercher aussi sur le web, sans attendre"), web));
+    else sections.push(...web);
   }
 
   // 2. qui détient quoi
@@ -538,66 +546,99 @@ function listeSources(sources) {
 
 const heureFr = (iso) => new Date(iso).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" });
 
+const EN_COURS = ["a_demander", "en_attente", "en_cours"];
+const enRecherche = (r) => !!r && (EN_COURS.includes(r.etat) || r.remontee > 0);
+const TERMINE = new Set(["fait", "deja", "inconnu", "erreur"]);
+const SECONDES_PAR_SOCIETE = 42; // fiche, documents, 5 actes, à 10 requêtes par minute
+
 function blocRegistre(r) {
+  if (!r) return null;
   const consulte = r.consulte_le ? ` le ${dateFr(r.consulte_le)}` : "";
-  switch (r.etat) {
-    case "a_demander":
-    case "en_attente":
-    case "en_cours": {
-      const attente = r.pause_jusqua
-        ? `Le quota quotidien de l'INPI est atteint : reprise vers ${heureFr(r.pause_jusqua)}.`
-        : r.position > 0 ? `${r.position} société${r.position > 1 ? "s" : ""} avant celle-ci, `
-          + `environ ${Math.max(1, Math.round(r.attente_estimee_s / 60))} min.`
-          : "Quelques secondes.";
-      return h("p", { class: "encadre attente" },
-        h("strong", {}, "Consultation du registre national des entreprises (INPI) en cours… "),
-        attente, " La fiche se complétera d'elle-même. Le registre est interrogé au plus ",
-        "10 fois par minute pour tout le site ; le résultat est ensuite gardé pour tous.");
-    }
-    case "fait":
-      return [h("p", { class: "source" }, `Registre national des entreprises (INPI) consulté${consulte}.`),
-        r.remontee > 0 ? h("p", { class: "encadre attente" },
-          h("strong", {}, "Remontée de la chaîne en cours… "),
-          `${r.remontee} société${r.remontee > 1 ? "s" : ""} liée${r.remontee > 1 ? "s" : ""} `,
-          "(dirigeantes, citées dans une opération d'apport ou de fusion, holdings de même nom) ",
-          `${r.remontee > 1 ? "sont" : "est"} consultée${r.remontee > 1 ? "s" : ""} à ${r.remontee > 1 ? "leur" : "son"} tour. `,
-          "Ce ne sont que des pistes : rien n'est affiché sans preuve au registre ou dans un acte.") : null];
-    case "inconnu":
-      return h("p", { class: "encadre" },
-        `Société introuvable au registre national des entreprises (consulté${consulte}).`);
-    case "erreur":
-      return h("p", { class: "encadre" },
-        `Le registre national des entreprises n'a pas pu être consulté${consulte}. `,
-        "Un nouvel essai sera fait plus tard.");
-    default:
-      return null; // consultation non configurée sur ce serveur
+  if (r.etat === "indisponible") return null; // consultation non configurée sur ce serveur
+  if (r.pause_jusqua) {
+    return h("p", { class: "encadre attente" },
+      h("strong", {}, "Registre en pause. "),
+      `Le quota quotidien de l'INPI est atteint : reprise vers ${heureFr(r.pause_jusqua)}.`);
   }
+  const suivi = r.suivi || [];
+  if (!suivi.length) {
+    // pas de déroulé en mémoire (consultation ancienne, serveur redémarré)
+    if (r.etat === "fait") return h("p", { class: "source" }, `Registre national des entreprises (INPI) consulté${consulte}.`);
+    if (r.etat === "inconnu") return h("p", { class: "encadre" }, `Société introuvable au registre national des entreprises (consulté${consulte}).`);
+    if (r.etat === "erreur") return h("p", { class: "encadre" }, `Le registre n'a pas pu être consulté${consulte}. Un nouvel essai sera fait plus tard.`);
+    if (EN_COURS.includes(r.etat)) return blocSuivi(r, [{ siren: r.siren, nom: null, motif: "société ouverte", etat: r.etat, profondeur: 0 }]);
+    return null;
+  }
+  return blocSuivi(r, suivi);
+}
+
+function blocSuivi(r, suivi) {
+  const actif = enRecherche(r);
+  const restantes = suivi.filter((p) => !TERMINE.has(p.etat)).length;
+  const avant = r.etat === "en_attente" ? r.position || 0 : 0;
+  const minutes = Math.max(1, Math.round(((restantes + avant) * SECONDES_PAR_SOCIETE) / 60));
+  const titre = actif
+    ? [h("span", { class: "rond-actif", "aria-hidden": "true" }), "Recherche au registre en cours",
+      h("span", { class: "compte" }, `${suivi.length - restantes}/${suivi.length} société${suivi.length > 1 ? "s" : ""} · encore ${minutes} min environ`)]
+    : ["Comment on a cherché", h("span", { class: "compte" },
+      `${suivi.length} société${suivi.length > 1 ? "s" : ""} consultée${suivi.length > 1 ? "s" : ""} au registre`)];
+  const liste = h("ol", { class: "etapes" }, suivi.map((p) => etapeSuivi(p, suivi)));
+  const c = r.compteur;
+  const compteur = c ? h("p", { class: "compteur" },
+    h("span", { class: "jauge", "aria-hidden": "true" },
+      Array.from({ length: c.max_par_minute }, (_, i) => h("span", { class: i < c.derniere_minute ? "plein" : "" }))),
+    ` ${c.derniere_minute}/${c.max_par_minute} requêtes au registre dans la dernière minute`,
+    ` · ${c.aujourd_hui} aujourd'hui`,
+    c.refus_aujourd_hui ? ` · ${c.refus_aujourd_hui} refus de l'INPI (quota)` : "") : null;
+  const note = h("p", { class: "note" },
+    "Registre national des entreprises (INPI), interrogé au plus 10 fois par minute pour tout le site. ",
+    "Les sociétés liées ne sont que des pistes : rien n'est affiché sans preuve au registre ou dans un acte.",
+    avant > 0 ? ` ${avant} société${avant > 1 ? "s" : ""} demandée${avant > 1 ? "s" : ""} avant celle-ci.` : "");
+  if (actif) return h("section", { class: "suivi actif", "aria-live": "polite" }, h("h2", { class: "suivi-titre" }, titre), liste, compteur, note);
+  return h("details", { class: "suivi" }, h("summary", {}, titre), liste, compteur, note);
+}
+
+const MARQUES = { fait: "✓", deja: "✓", inconnu: "✕", erreur: "!", en_cours: "", en_attente: "·", a_demander: "·" };
+
+function etapeSuivi(p, suivi) {
+  const parent = suivi.find((x) => x.siren === p.depuis);
+  const nom = p.nom || `SIREN ${p.siren.replace(/(\d{3})(\d{3})(\d{3})/, "$1 $2 $3")}`;
+  const lienNom = TERMINE.has(p.etat) && p.etat !== "inconnu"
+    ? h("a", { href: `fiche.html?id=${encodeURIComponent(`organisation:siren-${p.siren}`)}` }, nom) : h("span", {}, nom);
+  const pourquoi = p.motif === "société ouverte" ? "société ouverte"
+    : `${p.motif}${parent ? ` (piste venue de ${parent.nom || parent.siren})` : ""}`;
+  let etat;
+  if (p.etat === "en_cours") etat = p.etape || "consultation en cours";
+  else if (p.etat === "en_attente" || p.etat === "a_demander") etat = "en attente";
+  else etat = [p.etat === "deja" ? "déjà consultée : " : "", p.constat || ""];
+  return h("li", { class: `etape etape-${p.etat}${p.lien ? " etape-lien" : ""} niveau-${Math.min(p.profondeur || 0, 3)}` },
+    h("span", { class: "marque", "aria-hidden": "true" }, MARQUES[p.etat] ?? "·"),
+    h("span", { class: "etape-corps" }, h("strong", {}, lienNom), h("span", { class: "note" }, ` — ${pourquoi}`),
+      h("span", { class: "etape-etat" }, etat)));
 }
 
 async function suivreRegistre(f, id, conteneur) {
   // ouvrir la fiche vaut demande de consultation ; rien d'autre n'est envoyé
   let r = f.registre;
-  const attend = (x) => ["a_demander", "en_attente", "en_cours"].includes(x.etat);
-  if (!r || !(attend(r) || r.remontee > 0)) return;
+  if (!r) return;
+  const termines = (x) => (x.suivi || []).filter((p) => TERMINE.has(p.etat)).length + (EN_COURS.includes(x.etat) ? 0 : 1);
   try {
-    if (r.etat === "a_demander") r = await api(`/api/registre/${r.siren}`, "POST");
-    while (attend(r)) {
-      document.getElementById("registre")?.replaceChildren(blocRegistre(r));
-      await new Promise((ok) => setTimeout(ok, r.position > 3 ? 15000 : 3000));
-      r = await api(`/api/registre/${r.siren}`);
+    if (r.etat === "a_demander") {
+      r = await api(`/api/registre/${r.siren}`, "POST");
+      document.getElementById("registre")?.replaceChildren(...[blocRegistre(r)].flat().filter(Boolean));
     }
-    f = await api(`/api/entite/${encodeURIComponent(id)}`);
-    rendreFiche(f, conteneur);
-    // puis la remontée : la fiche se redessine à chaque société consultée
-    let reste = f.registre?.remontee || 0;
-    while (reste > 0) {
-      await new Promise((ok) => setTimeout(ok, 10000));
+    let vu = termines(r);
+    while (enRecherche(r)) {
+      await new Promise((ok) => setTimeout(ok, r.etat === "en_attente" && r.position > 3 ? 15000 : 3000));
       r = await api(`/api/registre/${r.siren}`);
-      if ((r.remontee || 0) < reste) {
+      if (termines(r) > vu || !enRecherche(r)) {
+        // une société de plus a été lue : la fiche se complète
+        vu = termines(r);
         f = await api(`/api/entite/${encodeURIComponent(id)}`);
         rendreFiche(f, conteneur);
+      } else {
+        document.getElementById("registre")?.replaceChildren(...[blocRegistre(r)].flat().filter(Boolean));
       }
-      reste = r.remontee || 0;
     }
   } catch (e) {
     document.getElementById("registre")?.replaceChildren(

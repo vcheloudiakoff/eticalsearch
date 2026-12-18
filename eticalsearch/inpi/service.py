@@ -15,7 +15,7 @@ from __future__ import annotations
 
 import logging
 import threading
-from collections import deque
+from collections import OrderedDict, deque
 from datetime import datetime, timedelta, timezone
 
 from elasticsearch import Elasticsearch, NotFoundError, helpers
@@ -37,6 +37,27 @@ MAPPING = {
 }
 
 PAUSE_QUOTA = timedelta(hours=1)
+SUIVIS_MAX = 500          # sociétés ouvertes dont on garde le déroulé
+OUVERTE = "société ouverte"
+
+
+class MemoireCompteur:
+    """Garde l'état du compteur de requêtes dans un petit index (un document)."""
+
+    def __init__(self, es: Elasticsearch, prefixe: str):
+        self.es, self.index = es, f"{prefixe}registre-compteur"
+
+    def charger(self) -> dict | None:
+        try:
+            return self.es.get(index=self.index, id="compteur")["_source"]
+        except NotFoundError:
+            return None
+
+    def sauver(self, etat: dict) -> None:
+        if not self.es.indices.exists(index=self.index):
+            self.es.indices.create(index=self.index, mappings={"enabled": False},
+                                   settings={"number_of_shards": 1, "number_of_replicas": 0})
+        self.es.index(index=self.index, id="compteur", document=etat)
 
 
 def maintenant() -> datetime:
@@ -52,6 +73,10 @@ class Registre:
         self._fond: deque[str] = deque()   # remontée de la chaîne, ensuite
         self._profondeur: dict[str, int] = {}
         self._origine: dict[str, str] = {}  # piste → société ouverte qui l'a fait naître
+        # déroulé de la recherche, par société ouverte, pour l'afficher pas à pas :
+        # sociétés consultées, pourquoi, étape en cours, ce qu'on y a trouvé.
+        # En mémoire seulement ; ne contient que des SIREN et des noms de sociétés.
+        self._suivis: OrderedDict[str, OrderedDict[str, dict]] = OrderedDict()
         self._verrou = threading.Condition()
         self._en_cours: str | None = None
         self._pause_jusqua: datetime | None = None
@@ -117,12 +142,14 @@ class Registre:
             # pistes encore à consulter pour remonter la chaîne de cette société
             remontee = sum(1 for x in [*self._fond, self._en_cours]
                            if x and x != siren and self._origine.get(x) == siren)
+            suivi = [dict(p) for p in self._suivis.get(siren, {}).values()]
         intervalle = 60.0 / self.reglages.get("requetes_par_minute", 10)
         sortie = {"siren": siren, "actif": self.actif,
                   "consulte_le": doc["consulte_le"] if doc else None,
                   "etat_dernier": doc["etat"] if doc else None,
                   "erreur": doc.get("erreur") if doc else None,
-                  "remontee": remontee}
+                  "remontee": remontee, "suivi": suivi,
+                  "compteur": lim.etat() if (lim := getattr(self.client, "limiteur", None)) else None}
         if attente:
             # par société : fiche, documents, puis quelques actes
             par_societe = 2 + self.reglages.get("actes_lus_max", 0)
@@ -150,7 +177,12 @@ class Registre:
                     self._file.append(siren)
                     self._profondeur[siren] = 0
                     self._origine[siren] = siren
+                    self._ouvrir_suivi(siren)
                     self._verrou.notify()
+            premiere = [{"siren": siren, "nom": None}]
+            self._nommer(premiere)
+            if premiere[0]["nom"]:
+                self._noter(siren, siren, {"nom": premiere[0]["nom"]})
             self._demarrer()
             e = self.etat(siren)
         return e
@@ -162,6 +194,10 @@ class Registre:
         if not r or profondeur > r.get("profondeur_max", 0):
             return
         trouvees = pistes.pistes_registre(resume, self.reglages)
+        if profondeur > 1:
+            # plus haut, les sociétés citées dans les mentions sont surtout des
+            # filiales absorbées ou apportées : seules les dirigeantes sont suivies
+            trouvees = [p for p in trouvees if p["motif"] != pistes.CITEE]
         if r.get("codes_holding") and resume.get("denomination"):
             try:
                 trouvees += pistes.homonymes(self.es, f"{self.prefixe}entites", siren,
@@ -169,16 +205,99 @@ class Registre:
                                              r.get("homonymes_max", 3))
             except Exception as e:  # sans index d'entités, on se contente du registre
                 journal.warning("pistes par le nom : %s", type(e).__name__)
-        for piste in list(dict.fromkeys(trouvees))[: r.get("pistes_max", 5)]:
-            if self.etat(piste)["etat"] != "a_demander":
+        uniques = list({p["siren"]: p for p in reversed(trouvees)}.values())[::-1]
+        racine = self._origine.get(siren, siren)
+        self._nommer(uniques)
+        for p in uniques[: r.get("pistes_max", 5)]:
+            piste = p["siren"]
+            entree = {**p, "depuis": siren, "profondeur": profondeur, "etat": "en_attente",
+                      "etape": None, "constat": None, "lien": False}
+            e = self.etat(piste)
+            if e["etat"] != "a_demander":
+                # déjà consultée (ou en cours ailleurs) : on dit ce qu'on en sait
+                doc = self.lire(piste)
+                entree["etat"] = "deja" if e["etat"] in ("fait", "inconnu", "erreur") else e["etat"]
+                self._noter(racine, piste, entree)
+                if doc and doc.get("resume"):
+                    self._noter(racine, piste, self._constat(piste, doc["resume"], racine))
                 continue
             with self._verrou:
                 if piste in self._file or piste in self._fond:
                     continue
                 self._fond.append(piste)
                 self._profondeur[piste] = profondeur
-                self._origine[piste] = self._origine.get(siren, siren)
+                self._origine[piste] = racine
                 self._verrou.notify()
+            self._noter(racine, piste, entree)
+
+    # --- déroulé visible ---
+
+    def _ouvrir_suivi(self, siren: str) -> None:
+        """Appelé sous verrou."""
+        self._suivis.pop(siren, None)
+        self._suivis[siren] = OrderedDict({siren: {
+            "siren": siren, "nom": None, "motif": OUVERTE, "depuis": None, "profondeur": 0,
+            "etat": "en_attente", "etape": None, "constat": None, "lien": False}})
+        while len(self._suivis) > SUIVIS_MAX:
+            self._suivis.popitem(last=False)
+
+    def _noter(self, racine: str, siren: str, maj: dict) -> None:
+        with self._verrou:
+            suivi = self._suivis.get(racine)
+            if suivi is not None:
+                suivi[siren] = {**suivi.get(siren, {}), **maj}
+
+    def _etape(self, siren: str, texte: str | None, **plus) -> None:
+        self._noter(self._origine.get(siren, siren), siren, {"etape": texte, **plus})
+
+    def _nommer(self, liste: list[dict]) -> None:
+        """Nom des pistes citées par leur seul SIREN, d'après la base."""
+        sans = [p for p in liste if not p.get("nom")]
+        if not sans:
+            return
+        try:
+            r = self.es.mget(index=f"{self.prefixe}entites",
+                             ids=[f"organisation:siren-{p['siren']}" for p in sans], source_includes=["nom"])
+            for p, d in zip(sans, r["docs"]):
+                if d.get("found"):
+                    p["nom"] = d["_source"]["nom"]
+        except Exception:
+            pass
+
+    def _constat(self, siren: str, resume: dict, racine: str) -> dict:
+        """Ce que le registre de `siren` dit de ses liens avec les sociétés de la recherche."""
+        suivi = self._suivis.get(racine, {})
+        noms = {f"organisation:siren-{s}": (p.get("nom") or s) for s, p in suivi.items()}
+        soi = f"organisation:siren-{siren}"
+        m = registre.vers_modele(resume, self.reglages)
+        noms_registre = {e.id: e.nom for e in m["entites"]}
+        liens = list(m["liens"])
+        # le lien peut être prouvé par le registre de la société d'où vient la piste
+        # (ex. elle déclare cette piste associée unique)
+        depuis = (suivi.get(siren) or {}).get("depuis")
+        if depuis and (doc := self.lire(depuis)) and doc.get("resume"):
+            liens += [l for l in registre.vers_modele(doc["resume"], self.reglages)["liens"]
+                      if l.de == soi]
+
+        def part(l) -> str:
+            if l.part_min is None:
+                return "une part non chiffrée"
+            p = f"{l.part_min:g}".replace(".", ",") + "\u00a0%"
+            return f"au moins {p}" if l.qualificatif == "au moins" else p
+
+        trouves = []
+        for l in {l.id: l for l in liens}.values():
+            if l.de == soi and l.vers in noms:
+                trouves.append(f"détient {part(l)} de {noms[l.vers]}")
+            elif l.vers == soi:
+                trouves.append(f"détenue à {part(l)} par {noms.get(l.de) or noms_registre.get(l.de, l.de)}")
+        if trouves:
+            return {"constat": " ; ".join(trouves), "lien": True, "nom": resume.get("denomination")}
+        if depuis:
+            texte = f"aucun lien de détention prouvé avec {noms.get(f'organisation:siren-{depuis}', depuis)}"
+        else:
+            texte = "le registre ne nomme pas ses détenteurs"
+        return {"constat": texte, "lien": False, "nom": resume.get("denomination")}
 
     # --- traitement ---
 
@@ -213,10 +332,20 @@ class Registre:
             else:
                 return None
             self._en_cours = siren
+        racine = self._origine.get(siren, siren)
+        self._etape(siren, "lecture de la fiche du registre", etat="en_cours")
         try:
             resume = self._consulter(siren)
             if resume:
+                self._noter(racine, siren, {"etat": "fait", "etape": None,
+                                            **self._constat(siren, resume, racine)})
                 self._suivre_pistes(siren, resume)
+            else:
+                doc = self.lire(siren) or {}
+                if doc.get("etat") in ("inconnu", "erreur"):
+                    self._noter(racine, siren, {"etat": doc["etat"], "etape": None, "constat": (
+                        "introuvable au registre" if doc["etat"] == "inconnu"
+                        else "le registre n'a pas répondu ; nouvel essai plus tard")})
         finally:
             with self._verrou:
                 self._en_cours = None
@@ -229,6 +358,7 @@ class Registre:
         horodatage = self.horloge().isoformat(timespec="seconds")
         try:
             fiche = self.client.fiche(siren)
+            self._etape(siren, "liste des documents déposés au greffe")
             documents = self.client.documents(siren)
         except QuotaDepasse:
             journal.warning("quota INPI dépassé : pause d'une heure")
@@ -253,7 +383,11 @@ class Registre:
     def _lire_actes(self, siren: str, liste: list[dict]) -> tuple[list[dict], bool]:
         """Télécharge et lit les actes les plus utiles ; le PDF reste en mémoire."""
         lectures = []
-        for a in actes.a_lire(liste, self.reglages.get("actes_lus_max", 0)):
+        choisis = actes.a_lire(liste, self.reglages.get("actes_lus_max", 0))
+        for i, a in enumerate(choisis, 1):
+            libelle = ", ".join(t["type"] for t in a["types"][:2]) or "acte"
+            self._etape(siren, f"lecture de l'acte {i} sur {len(choisis)} ({libelle}, "
+                               f"déposé le {'/'.join(reversed(a['date_depot'].split('-')))})")
             base = {"acte": a["id"], "date_depot": a["date_depot"],
                     "types": [t["type"] for t in a["types"]]}
             try:

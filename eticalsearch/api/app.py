@@ -38,7 +38,7 @@ from .. import fiche, index
 from ..graphe import Graphe
 from ..inpi import registre as inpi_registre
 from ..inpi.client import Client as ClientInpi
-from ..inpi.service import Registre
+from ..inpi.service import MemoireCompteur, Registre
 from ..modele import GENRES
 from ..recherche import REGLES, chercher
 from ..repli import modeles as repli_modeles
@@ -233,6 +233,8 @@ def creer_app(es: Elasticsearch | None = None, prefixe: str | None = None,
         client_inpi = ClientInpi.depuis_environnement(
             reglages_inpi["api"], reglages_inpi.get("requetes_par_minute", 10))
     registre = Registre(es, prefixe, client_inpi, reglages_inpi)
+    if client_inpi and hasattr(client_inpi, "limiteur"):  # le compteur survit aux redémarrages
+        client_inpi.limiteur.brancher(MemoireCompteur(es, prefixe))
     donnees = Donnees(es, prefixe, registre, reglages_inpi)
     peremption = lire_peremption()
     reglages_repli = repli_modeles.charger(RACINE / "config")

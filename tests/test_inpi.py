@@ -194,6 +194,52 @@ def test_limiteur_espace_les_appels():
     assert dormis == [6.0, 6.0]
 
 
+class MemoireFaite:
+    def __init__(self, etat=None):
+        self.etat = etat
+
+    def charger(self):
+        return self.etat
+
+    def sauver(self, etat):
+        self.etat = etat
+
+
+def horloge_fausse(depart=1_800_000_000.0):
+    t, dormis = [depart], []
+    return t, dormis, (lambda: t[0]), (lambda s: (dormis.append(s), t.__setitem__(0, t[0] + s)))
+
+
+def test_compteur_jamais_plus_de_dix_par_minute_glissante():
+    t, dormis, h, d = horloge_fausse()
+    lim = Limiteur(10, horloge=h, dormir=d)
+    lim.intervalle = 0.0  # même sans espacement, la fenêtre d'une minute tient
+    lim._prochain = 0.0
+    for _ in range(10):
+        lim.attendre()
+    assert dormis == [] and lim.etat()["derniere_minute"] == 10
+    lim.attendre()  # la 11e attend que la première sorte de la minute
+    assert dormis == [60.0] and lim.etat()["aujourd_hui"] == 11
+
+
+def test_compteur_survit_au_redemarrage():
+    t, dormis, h, d = horloge_fausse()
+    memoire = MemoireFaite()
+    lim = Limiteur(10, horloge=h, dormir=d, memoire=memoire)
+    for _ in range(3):
+        lim.attendre()
+    lim.noter_refus()
+    t[0] += 1
+    neuf = Limiteur(10, horloge=h, dormir=d, memoire=memoire)  # serveur redémarré
+    assert neuf.etat() | {"jour": None} == {"derniere_minute": 3, "max_par_minute": 10, "aujourd_hui": 3,
+                                            "refus_aujourd_hui": 1, "jour": None}
+    dormis.clear()
+    neuf.attendre()  # l'espacement depuis la dernière requête est respecté
+    assert dormis == [5.0]
+    t[0] += 86400  # le lendemain, le compte du jour repart de zéro
+    assert neuf.etat()["aujourd_hui"] == 0 and neuf.etat()["derniere_minute"] == 0
+
+
 def test_client_sans_identifiants(monkeypatch):
     monkeypatch.delenv("INPI_UTILISATEUR", raising=False)
     monkeypatch.delenv("INPI_MOT_DE_PASSE", raising=False)
@@ -484,7 +530,8 @@ def test_pistes_dirigeantes_et_mentions_sans_commissaires():
         observations=[{"dateAjout": "2018-08-31", "texte": "Apport partiel d'actif consenti par la société MERE 775 662 604 RCS Paris"},
                       {"dateAjout": "2018-08-31", "texte": "Transfert du siège, ancien RCS 999 888 777"}]),
         DOCUMENTS, REGLAGES)
-    assert pistes.pistes_registre(r, REGLAGES) == ["111222333", "775662604"]
+    assert [(p["siren"], p["nom"], p["motif"]) for p in pistes.pistes_registre(r, REGLAGES)] == [
+        ("111222333", "MERE SAS", pistes.DIRIGEANTE), ("775662604", None, pistes.CITEE)]
 
 
 def test_remontee_en_file_de_fond_apres_les_visiteurs(es):
@@ -518,3 +565,25 @@ def test_piste_ouverte_par_un_visiteur_passe_devant(es):
     reg.demander("222222222")
     assert reg.demander("111222333")["position"] == 2
     assert list(reg._fond) == []
+
+
+def test_deroule_visible_pas_a_pas(es):
+    client = FauxClient({
+        "123456789": fiche(pouvoirs=[societe_dirigeante("73", "111222333", "MERE SAS")], unique=True,
+                           unique_dirigeant=True),
+        "111222333": fiche("111222333"),
+    })
+    reg = Registre(es, "test-inpi-", client, {**REGLAGES, "actes_lus_max": 0})
+    reg._demarrer = lambda: None
+    reg.demander("123456789")
+    (racine,) = reg.etat("123456789")["suivi"]
+    assert racine["motif"] == "société ouverte" and racine["etat"] == "en_attente"
+    reg.traiter_un()
+    suivi = reg.etat("123456789")["suivi"]
+    assert [(p["siren"], p["etat"]) for p in suivi] == [("123456789", "fait"), ("111222333", "en_attente")]
+    assert suivi[0]["constat"] == "détenue à 100\u00a0% par MERE SAS" and suivi[0]["lien"]
+    assert suivi[1]["motif"] == pistes.DIRIGEANTE and suivi[1]["nom"] == "MERE SAS"
+    reg.traiter_un()
+    piste = reg.etat("123456789")["suivi"][1]
+    assert piste["etat"] == "fait" and piste["etape"] is None
+    assert piste["constat"] == "détient 100\u00a0% de HOLDING TEST"

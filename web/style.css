@@ -221,3 +221,37 @@ details.theme { border-top: 1px solid var(--bord); padding: .6rem 0; margin: 0; 
 details.theme > summary { font-weight: 600; color: var(--texte); }
 .compte { font-weight: 400; color: var(--doux); font-size: .9rem; margin-left: .3rem; }
 .compte.vide { font-style: italic; }
+
+/* --- recherche au registre, pas à pas -------------------------------------- */
+.suivi { border: 1px solid var(--bord); border-radius: var(--rayon); padding: .8rem 1rem; margin: 1rem 0; background: var(--surface); }
+.suivi.actif { border-color: var(--accent); }
+.suivi-titre, .suivi > summary { font-size: 1rem; font-weight: 600; margin: 0 0 .5rem; display: flex; flex-wrap: wrap; align-items: baseline; gap: .4rem; }
+details.suivi > summary { margin: 0; cursor: pointer; }
+details.suivi[open] > summary { margin-bottom: .5rem; }
+.etapes { list-style: none; padding: 0; margin: 0; }
+.etape { display: flex; gap: .6rem; padding: .35rem 0; border-top: 1px solid var(--bord); animation: apparition .35s ease-out; }
+.etape:first-child { border-top: 0; }
+.etape.niveau-1 { padding-left: 1.2rem; } .etape.niveau-2 { padding-left: 2.4rem; } .etape.niveau-3 { padding-left: 3.6rem; }
+.marque { flex: 0 0 1.2rem; text-align: center; font-weight: 700; color: var(--doux); }
+.etape-fait .marque, .etape-deja .marque { color: var(--accord-bord); }
+.etape-lien .etape-etat { font-weight: 600; }
+.etape-inconnu .marque, .etape-erreur .marque { color: var(--attention-bord); }
+.etape-en_attente { color: var(--doux); }
+.etape-etat { display: block; font-size: .92rem; }
+.etape-en_cours .etape-etat { color: var(--accent); }
+.etape-en_cours .marque::before, .rond-actif {
+  content: ""; display: inline-block; width: .8rem; height: .8rem; border-radius: 50%;
+  border: 2px solid var(--accent); border-right-color: transparent; animation: tourne 1s linear infinite;
+}
+.rond-actif { vertical-align: -1px; }
+.reponse-attente { border-style: dashed; }
+@keyframes tourne { to { transform: rotate(360deg); } }
+@keyframes apparition { from { opacity: 0; transform: translateY(-3px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) {
+  .etape { animation: none; }
+  .etape-en_cours .marque::before, .rond-actif { animation: none; border-right-color: var(--accent); }
+}
+.compteur { font-size: .85rem; color: var(--doux); margin: .6rem 0 .2rem; display: flex; align-items: center; flex-wrap: wrap; gap: .3rem; }
+.jauge { display: inline-flex; gap: 2px; }
+.jauge > span { width: .55rem; height: .9rem; border-radius: 2px; border: 1px solid var(--bord); background: transparent; }
+.jauge > span.plein { background: var(--accent); border-color: var(--accent); }

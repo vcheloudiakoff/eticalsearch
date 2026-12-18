@@ -215,6 +215,23 @@ Comptes annuels (vérifié le 18/12/2026, via data.gouv.fr) :
 - L'API « Actes et bilans » du bouquet API Entreprise est réservée aux
   administrations : non utilisable.
 
+Registre national des entreprises (RNE, INPI), vérifié le 18/12/2026 sur
+la « Licence de réutilisation des informations du RNE » (2024, homologuée) :
+- Réutilisation gratuite, commerciale ou non, mondiale, illimitée ; copie,
+  transformation, combinaison et publication autorisées (art. 2.1, 2.2).
+- Obligations : citer la source et la date de dernière mise à jour ; ne pas
+  suggérer de caution de l'INPI ; ne pas induire en erreur (art. 2.4, 4.4).
+- **À vérifier avant import** : art. 2.5, restrictions sur les critères de
+  recherche de l'article A.123-69 du code de commerce (de mémoire : pas de
+  recherche par nom de personne physique) ; art. 3, RGPD (n'afficher que
+  nom et rôle, jamais date de naissance ni commune).
+- Le registre indique « associé unique dirigeant personne physique » : pour
+  une SASU ou une EURL, l'actionnaire est connu sans lire de PDF (essai :
+  F.E.H, 985385574, détenue par son président).
+- Compte : portail unique INPI, double authentification ou FranceConnect+.
+  Non vérifié : identifiants techniques pour l'API (un serveur ne peut pas
+  recevoir de SMS), CGU (introuvables depuis la page d'accueil).
+
 ### Étape 3 : moteurs web (vérifié le 18/12/2026)
 
 | Moteur | API de résultats web | Conditions |

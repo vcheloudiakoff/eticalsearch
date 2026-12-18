@@ -1,0 +1,267 @@
+/* Eticalsearch — interface. Aucune dépendance, aucune ressource tierce.
+   Tout le texte venant des données passe par textContent (jamais innerHTML). */
+"use strict";
+
+const GENRES = {
+  media: "média", organisation: "organisation", personne: "personne",
+  marque: "marque", produit: "produit",
+};
+const NATURES = {
+  capital: "capital", controle: "contrôle", participation: "participation", marque: "marque",
+};
+const SOURCES_COURTES = { mdiplo: "mdiplo", carte2025: "carte 2025" };
+const MOIS_COURTS = ["janv.", "févr.", "mars", "avr.", "mai", "juin", "juil.", "août",
+  "sept.", "oct.", "nov.", "déc."];
+
+/* h("p", {class: "x"}, "texte", autreNoeud) */
+function h(tag, attrs, ...enfants) {
+  const el = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs || {})) {
+    if (v === null || v === undefined || v === false) continue;
+    if (k === "class") el.className = v;
+    else el.setAttribute(k, v);
+  }
+  for (const e of enfants.flat(Infinity)) {
+    if (e === null || e === undefined || e === false) continue;
+    el.append(e instanceof Node ? e : document.createTextNode(String(e)));
+  }
+  return el;
+}
+
+async function api(chemin) {
+  const r = await fetch(chemin, { headers: { Accept: "application/json" } });
+  const corps = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(corps.erreur || `erreur ${r.status}`);
+  return corps;
+}
+
+const lienFiche = (ref) => h("a", { href: `fiche.html?id=${encodeURIComponent(ref.id)}` }, ref.nom);
+const badgeGenre = (g) => h("span", { class: "genre" }, GENRES[g] || g || "?");
+const nomSource = (id) => SOURCES_COURTES[id] || id;
+function dateCourte(iso) {
+  const [a, m] = iso.split("-");
+  return `${MOIS_COURTS[Number(m) - 1]} ${a}`;
+}
+function part(p) {
+  return h("span", { class: p.min === null ? "part non-chiffree" : "part" }, p.texte);
+}
+
+/* ---------- page de recherche ---------- */
+
+function pageRecherche() {
+  const champ = document.getElementById("q");
+  const etat = document.getElementById("etat");
+  const liste = document.getElementById("resultats");
+  let minuteur = null;
+  let derniere = 0;
+
+  async function lancer(q) {
+    const numero = ++derniere;
+    const url = new URL(location.href);
+    if (q) url.searchParams.set("q", q); else url.searchParams.delete("q");
+    history.replaceState(null, "", url);
+    if (!q.trim()) { liste.replaceChildren(); etat.textContent = ""; return; }
+    etat.textContent = "Recherche…";
+    try {
+      const d = await api(`/api/recherche?q=${encodeURIComponent(q)}`);
+      if (numero !== derniere) return; // une frappe plus récente a pris le relais
+      liste.replaceChildren(...d.resultats.map((r) => h("li", {},
+        h("a", { href: `fiche.html?id=${encodeURIComponent(r.id)}` },
+          h("span", { class: "nom" }, r.nom),
+          badgeGenre(r.genre),
+          r.approximatif ? h("span", { class: "note" }, "nom approchant") : null))));
+      etat.textContent = d.message || `${d.resultats.length} résultat${d.resultats.length > 1 ? "s" : ""}`;
+    } catch (e) {
+      if (numero === derniere) etat.textContent = `Recherche impossible : ${e.message}`;
+    }
+  }
+
+  champ.addEventListener("input", () => {
+    clearTimeout(minuteur);
+    minuteur = setTimeout(() => lancer(champ.value), 200);
+  });
+  document.getElementById("formulaire").addEventListener("submit", (ev) => {
+    ev.preventDefault();
+    clearTimeout(minuteur);
+    lancer(champ.value);
+  });
+  const q = new URLSearchParams(location.search).get("q");
+  if (q) { champ.value = q; lancer(q); }
+}
+
+/* ---------- fiche ---------- */
+
+function messagesAnciennete(f) {
+  // un seul encadré par source, même si beaucoup de maillons la citent
+  const parSource = new Map();
+  const noter = (source, anc) => {
+    if (anc && anc.message && !parSource.has(source)) parSource.set(source, anc);
+  };
+  for (const t of f.detention.tetes)
+    for (const c of t.chemins) for (const m of c.maillons) noter(m.source, m.anciennete);
+  for (const m of f.detient) noter(m.source, m.anciennete);
+  for (const c of f.comparaisons) noter(c.source, c.anciennete);
+  return [...parSource].map(([source, anc]) => h("div", { class: "encadre" },
+    h("p", {}, h("strong", {}, `${nomSource(source)} : `), anc.texte),
+    h("p", {}, anc.message)));
+}
+
+function blocChaine(c) {
+  // c.entites va de la tête à l'entité ; c.maillons[i] relie entites[i] à entites[i+1]
+  return h("ol", { class: "chaine" }, c.entites.map((e, i) => {
+    const m = c.maillons[i];
+    return h("li", {},
+      lienFiche(e),
+      m ? h("div", { class: "maillon" },
+        m.part.min === null
+          ? [`${NATURES[m.nature] || m.nature} sur ${m.vers.nom}, `, part(m.part)]
+          : ["détient ", part(m.part), ` de ${m.vers.nom}`],
+        h("div", { class: "anciennete" },
+          `${nomSource(m.source)}, données de ${dateCourte(m.date)}`,
+          m.qualificatif ? ` — « ${m.qualificatif}${m.valeur_brute ? " " + m.valeur_brute : ""} »` : ""))
+        : null);
+  }));
+}
+
+function blocTete(t) {
+  const parts = t.chemins.map((c) => c.part);
+  return h("div", { class: "carte" },
+    h("div", { class: "tete" },
+      h("span", { class: "nom" }, lienFiche(t.entite), " ", badgeGenre(t.entite.genre)),
+      parts.length === 1 ? part(parts[0]) : h("span", { class: "note" }, `${parts.length} chemins`)),
+    parts.length > 1 ? h("p", { class: "note" },
+      "Plusieurs chemins mènent à ce détenteur ; leurs parts ne sont pas additionnées, ",
+      "car rien ne garantit qu'ils sont distincts.") : null,
+    t.chemins.map((c, i) => h("details", { open: t.chemins.length === 1 ? "" : null },
+      h("summary", {},
+        t.chemins.length > 1 ? `Chemin ${i + 1} : ` : "Chaîne maillon par maillon",
+        t.chemins.length > 1 ? part(c.part) : null),
+      blocChaine(c))),
+    parts.some((p) => p.min === null) ? h("p", { class: "note" },
+      `Part non chiffrée : au moins un maillon est un « contrôle » ou une « participation » `,
+      `sans pourcentage connu. Ce n'est pas 100 %.`) : null);
+}
+
+function blocComparaison(c) {
+  const classe = c.statut === "desaccord" ? "encadre desaccord"
+    : c.statut === "concordant" ? "encadre concordant" : "encadre";
+  return h("div", { class: classe },
+    h("p", {}, h("strong", {}, c.explication)),
+    h("p", {}, `Selon la ${nomSource(c.source)} : « ${c.texte} »`),
+    h("p", { class: "source" }, c.anciennete.texte),
+    c.tetes.length ? h("p", {}, "Têtes de la chaîne de détention : ",
+      c.tetes.map((t, i) => [i ? ", " : "", lienFiche(t)])) : null,
+    c.non_rapproches.length ? h("p", { class: "note" },
+      `Non rapproché d'une entité connue : ${c.non_rapproches.join(" ; ")}`) : null);
+}
+
+function blocFait(f) {
+  return h("div", { class: "carte" },
+    h("p", {}, f.texte),
+    f.via ? h("p", { class: "note" }, "Hérité de ", lienFiche(f.via)) : null,
+    h("p", { class: "source" },
+      `${nomSource(f.source)}, ${f.anciennete.texte}`,
+      f.nature === "proprietaire_final" ? " Propriétaire final déclaré." : ""));
+}
+
+function rendreFiche(f, conteneur) {
+  const e = f.entite;
+  document.title = `${e.nom} — Eticalsearch`;
+  const sections = [];
+
+  sections.push(h("h1", {}, e.nom), h("p", {}, badgeGenre(e.genre),
+    e.alias.length ? h("span", { class: "note" }, ` Aussi : ${e.alias.join(", ")}`) : null));
+
+  // désaccords d'abord : c'est ce qu'il ne faut pas manquer
+  const graves = f.comparaisons.filter((c) => c.statut !== "concordant");
+  if (graves.length) sections.push(...graves.map(blocComparaison));
+
+  sections.push(h("h2", {}, `Qui détient ${e.nom} ?`));
+  if (!f.detention.detenue) sections.push(h("p", { class: "encadre" }, f.detention.message));
+  sections.push(...messagesAnciennete(f));
+  sections.push(...f.detention.tetes.map(blocTete));
+  for (const b of f.detention.boucles) {
+    sections.push(h("div", { class: "encadre" },
+      h("p", {}, h("strong", {}, "Détention circulaire : "),
+        b.entites.map((x, i) => [i ? " ← " : "", lienFiche(x)])),
+      h("p", { class: "note" }, "La chaîne revient sur elle-même ; elle n'a pas de tête.")));
+  }
+  for (const i of f.detention.incoherences) {
+    sections.push(h("div", { class: "encadre" },
+      h("p", {}, h("strong", {}, "Incohérence de la source : "),
+        "les détenteurs directs de ", lienFiche(i.entite),
+        ` totalisent au moins ${String(i.total_min).replace(".", ",")} %.`),
+      h("p", { class: "note" }, "Les données sont affichées telles quelles, sans correction.")));
+  }
+  if (f.detention.tronque) sections.push(h("p", { class: "encadre" },
+    "Liste incomplète : trop de chemins de détention pour tout afficher."));
+
+  const concordants = f.comparaisons.filter((c) => c.statut === "concordant");
+  if (concordants.length) {
+    sections.push(h("h2", {}, "Ce que disent les autres sources"), ...concordants.map(blocComparaison));
+  }
+
+  if (f.detient.length) {
+    sections.push(h("h2", {}, `${e.nom} détient directement`),
+      h("ul", { class: "liste-simple" }, f.detient.map((m) => h("li", {},
+        lienFiche(m.vers), " — ", part(m.part),
+        m.part.min === null ? ` (${NATURES[m.nature] || m.nature})` : "",
+        h("span", { class: "source" }, ` · ${nomSource(m.source)}, ${dateCourte(m.date)}`)))));
+  }
+
+  const portefeuilles = f.portefeuille.filter((p) => p.total > 0);
+  if (portefeuilles.length) {
+    sections.push(h("h2", {}, "Même propriétaire"));
+    for (const p of portefeuilles) {
+      sections.push(h("details", {},
+        h("summary", {}, `${p.tete.nom} détient aussi ${p.total} autre${p.total > 1 ? "s" : ""} entité${p.total > 1 ? "s" : ""}`),
+        h("ul", { class: "liste-simple" }, p.entites.map((x) => h("li", {}, lienFiche(x), " ", badgeGenre(x.genre)))),
+        p.total > p.entites.length ? h("p", { class: "note" },
+          `… et ${p.total - p.entites.length} autres.`) : null));
+    }
+  }
+
+  sections.push(h("h2", {}, "Faits"));
+  if (f.faits.message) sections.push(h("p", { class: "encadre" }, f.faits.message));
+  sections.push(...f.faits.propres.map(blocFait));
+  if (f.faits.herites.length) {
+    sections.push(h("h3", {}, "Hérités des détenteurs"), ...f.faits.herites.map(blocFait));
+  }
+
+  sections.push(h("h2", {}, "Sources de cette fiche"), listeSources(f.sources));
+  conteneur.replaceChildren(...sections);
+}
+
+function listeSources(sources) {
+  return h("dl", { class: "sources-liste" }, sources.map((s) => [
+    h("dt", {}, h("a", { href: s.url, rel: "noopener noreferrer" }, s.nom)),
+    h("dd", {}, s.producteur),
+    h("dd", { class: "source" },
+      `Données du ${s.date_donnees.split("-").reverse().join("/")}, `,
+      `téléchargées le ${s.date_consultation.slice(0, 10).split("-").reverse().join("/")}. Licence `,
+      h("a", { href: s.licence_url, rel: "noopener noreferrer" }, s.licence), "."),
+    s.note ? h("dd", { class: "note" }, s.note) : null,
+  ]));
+}
+
+async function pageFiche() {
+  const conteneur = document.getElementById("fiche");
+  const id = new URLSearchParams(location.search).get("id");
+  if (!id) { conteneur.replaceChildren(h("p", { class: "etat" }, "Aucune entité demandée.")); return; }
+  try {
+    rendreFiche(await api(`/api/entite/${encodeURIComponent(id)}`), conteneur);
+  } catch (e) {
+    conteneur.replaceChildren(h("p", { class: "etat" }, `Fiche indisponible : ${e.message}`));
+  }
+}
+
+async function pageSources() {
+  const conteneur = document.getElementById("sources");
+  try {
+    conteneur.replaceChildren(listeSources(await api("/api/sources")));
+  } catch (e) {
+    conteneur.replaceChildren(h("p", { class: "etat" }, `Sources indisponibles : ${e.message}`));
+  }
+}
+
+({ recherche: pageRecherche, fiche: pageFiche, sources: pageSources })[document.body.dataset.page]?.();

@@ -1,4 +1,4 @@
-# Lancement : docker compose up -d elasticsearch
+# Lancement : docker compose up -d        → http://localhost:8000
 # Imports   : docker compose run --rm imports tout
 name: eticalsearch
 
@@ -22,6 +22,22 @@ services:
       interval: 10s
       timeout: 10s
       retries: 30
+
+  api:
+    build: .
+    command: ["uvicorn", "--factory", "eticalsearch.api.app:creer_app",
+              "--host", "0.0.0.0", "--port", "8000"]
+    environment:
+      ES_URL: http://elasticsearch:9200
+    ports:
+      - "127.0.0.1:8000:8000"   # local seulement
+    volumes:
+      # montés pour voir les modifications sans reconstruire l'image
+      - ./config:/app/config:ro
+      - ./web:/app/web:ro
+    depends_on:
+      elasticsearch:
+        condition: service_healthy
 
   imports:
     build: .

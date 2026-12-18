@@ -1,0 +1,120 @@
+"""API (exige Elasticsearch ; ignoré sinon)."""
+
+from datetime import date
+
+import pytest
+from fastapi.testclient import TestClient
+
+from eticalsearch import index
+from eticalsearch.api.app import creer_app
+
+PREFIXE = "test-api-"
+
+
+def E(id, nom, sources=("mdiplo",)):
+    return {"id": id, "nom": nom, "genre": id.split(":")[0], "alias": [], "identifiants": {},
+            "attributs": {}, "sources": list(sources)}
+
+
+def L(i, de, vers, p):
+    return {"id": f"l{i}", "de": de, "vers": vers, "nature": "capital", "part_min": p,
+            "part_max": p, "qualificatif": "égal à", "valeur_brute": f"{p}%",
+            "date": "2024-12-17", "source": "mdiplo", "ids_source": [str(i)]}
+
+
+SOURCE = {"id": "mdiplo", "nom": "mdiplo", "producteur": "p", "url": "https://exemple.org",
+          "licence": "ODC-By-1.0", "licence_url": "https://exemple.org/l", "attribution": "a",
+          "date_donnees": "2024-12-17", "date_consultation": "2026-12-18T00:00:00+00:00",
+          "version": "v", "url_telechargement": "https://exemple.org", "note": None}
+
+DONNEES = {
+    "entites": [E("media:bfm-tv", "BFM TV", ("mdiplo", "carte2025")),
+                E("organisation:cma-cgm", "CMA CGM"), E("personne:rodolphe-saade", "Rodolphe Saadé"),
+                E("personne:patrick-drahi", "Patrick Drahi")],
+    "liens": [L(1, "personne:rodolphe-saade", "organisation:cma-cgm", 73),
+              L(2, "organisation:cma-cgm", "media:bfm-tv", 100)],
+    "faits": [{"id": "carte2025:46", "entite": "media:bfm-tv", "theme": "capital",
+               "nature": "proprietaire_final", "date": "2026-02-24",
+               "texte": "Patrick Drahi (Altice)", "source": "carte2025",
+               "references": [{"libelle": "Patrick Drahi (Altice)",
+                               "entites": ["personne:patrick-drahi"]}]}],
+    "sources": [SOURCE, {**SOURCE, "id": "carte2025", "nom": "carte",
+                         "date_donnees": "2026-02-24"}],
+}
+
+
+@pytest.fixture(scope="module")
+def client():
+    es = index.client()
+    try:
+        es.info()
+    except Exception:
+        pytest.skip("Elasticsearch injoignable")
+    index.ecrire(es, DONNEES, PREFIXE)
+    yield TestClient(creer_app(es, PREFIXE, aujourdhui=lambda: date(2026, 12, 18)))
+    restes = list(es.indices.get(index=f"{PREFIXE}*").keys())
+    if restes:
+        es.indices.delete(index=",".join(restes))
+
+
+def test_recherche(client):
+    r = client.get("/api/recherche", params={"q": "bfmtv"})
+    assert r.status_code == 200
+    assert r.json()["resultats"][0]["id"] == "media:bfm-tv"
+
+
+def test_recherche_sans_resultat_dit_ce_que_ca_ne_veut_pas_dire(client):
+    d = client.get("/api/recherche", params={"q": "zzzzzzzz"}).json()
+    assert d["resultats"] == [] and "ne veut pas dire" in d["message"]
+
+
+def test_recherche_genre_inconnu(client):
+    assert client.get("/api/recherche", params={"q": "x", "genre": "truc"}).status_code == 400
+
+
+def test_fiche_bfm_desaccord_affiche(client):
+    f = client.get("/api/entite/media:bfm-tv").json()
+    (t,) = f["detention"]["tetes"]
+    assert t["entite"]["nom"] == "Rodolphe Saadé"
+    assert t["chemins"][0]["part"]["texte"] == "73 %"
+    (c,) = f["comparaisons"]
+    assert c["statut"] == "desaccord"
+    assert [x["nom"] for x in c["nommes"]] == ["Patrick Drahi"]
+    assert {s["id"] for s in f["sources"]} == {"mdiplo", "carte2025"}
+
+
+def test_fiche_identifiant_encode(client):
+    assert client.get("/api/entite/media%3Abfm-tv").status_code == 200
+
+
+def test_fiche_inconnue(client):
+    r = client.get("/api/entite/media:rien")
+    assert r.status_code == 404 and r.json() == {"erreur": "entité inconnue"}
+
+
+def test_sources(client):
+    assert {s["id"] for s in client.get("/api/sources").json()} == {"mdiplo", "carte2025"}
+
+
+def test_interface_et_politique_de_contenu(client):
+    r = client.get("/")
+    assert r.status_code == 200 and "À qui appartient" in r.text
+    csp = r.headers["content-security-policy"]
+    assert "default-src 'self'" in csp
+    for page in ("index.html", "fiche.html", "sources.html", "style.css", "app.js"):
+        texte = client.get(f"/{page}").text
+        assert "http://" not in texte and "https://" not in texte, page
+
+
+def test_rechargement_apres_import(client, monkeypatch):
+    """Un nouvel import est vu par l'API sans redémarrage."""
+    from eticalsearch.api.app import Donnees
+
+    monkeypatch.setattr(Donnees, "VERIFIER_TOUTES_LES", 0)  # pas d'attente de 10 s
+    es = index.client()
+    index.ecrire(es, {**DONNEES, "liens": DONNEES["liens"][:1]}, PREFIXE)
+    try:
+        f = client.get("/api/entite/media:bfm-tv").json()
+        assert f["detention"]["detenue"] is False
+    finally:
+        index.ecrire(es, DONNEES, PREFIXE)

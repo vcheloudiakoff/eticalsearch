@@ -9,7 +9,18 @@ ses sources.
 - Chaque information affichée porte sa source et sa date. Des faits, pas de note.
 - « Aucun fait recensé » ne veut pas dire « rien à signaler ».
 
-État : **étape 1, point 1 fait** (modèle, imports mdiplo et carte 2025, index). Voir [docs/PLAN.md](docs/PLAN.md).
+État : **étape 1 faite** (imports mdiplo et carte 2025, calcul des parts,
+recherche tolérante, API et fiche). Étape 2 à venir.
+
+## Essayer en local
+
+```sh
+docker compose up -d --build              # Elasticsearch + API et interface
+docker compose run --rm imports tout      # télécharge et indexe les sources (≈ 10 s)
+```
+
+Puis ouvrir <http://localhost:8000>. Documentation de l'API :
+<http://localhost:8000/api/docs>. Voir [docs/PLAN.md](docs/PLAN.md).
 
 ## Sources de données prévues
 

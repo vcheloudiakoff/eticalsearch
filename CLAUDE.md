@@ -30,7 +30,7 @@ Lire avant toute action :
 ## Commandes
 
 ```sh
-docker compose up -d elasticsearch          # index, sur 127.0.0.1:9200
+docker compose up -d --build                # index + API/interface → http://localhost:8000
 docker compose run --rm imports tout        # télécharger, fusionner, indexer
 docker compose run --rm imports verifier    # idem sans écrire l'index
 docker compose run --rm imports proposer    # libellés à ajouter aux rapprochements

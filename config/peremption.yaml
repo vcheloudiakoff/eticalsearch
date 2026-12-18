@@ -1,0 +1,14 @@
+# Ancienneté des données. Pas d'étiquette « périmé » : chaque maillon et
+# chaque fait affiche la date de sa source ; au-delà du seuil, un message
+# factuel s'ajoute.
+
+seuil_mois: 12
+
+message_defaut: >-
+  Ces données ont plus de {seuil} mois : la situation a pu changer depuis.
+
+# Message propre à une source, affiché à la place du message par défaut.
+sources:
+  mdiplo: >-
+    Données de décembre 2024. Une version plus récente de la carte existe
+    (décembre 2025) mais ses données ne sont pas publiées.

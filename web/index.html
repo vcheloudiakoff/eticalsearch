@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Eticalsearch — à qui appartient… ?</title>
+<link rel="stylesheet" href="style.css">
+<script src="app.js" defer></script>
+</head>
+<body data-page="recherche">
+<header class="entete">
+  <a class="marque" href="./">Eticalsearch</a>
+</header>
+<main>
+  <h1>À qui appartient… ?</h1>
+  <form id="formulaire" role="search" action="./" method="get">
+    <label for="q" class="discret">Un média, une entreprise, une marque, un produit</label>
+    <div class="champ">
+      <input id="q" name="q" type="search" autocomplete="off" autocapitalize="off"
+             spellcheck="false" placeholder="ex. Le Monde, BFM TV, Bolloré" autofocus>
+      <button type="submit">Chercher</button>
+    </div>
+  </form>
+  <p id="etat" class="etat" aria-live="polite"></p>
+  <ol id="resultats" class="resultats"></ol>
+</main>
+<footer class="pied">
+  <p>Des faits sourcés et datés, pas de note. Aucun pistage, aucune publicité.</p>
+  <p><a href="sources.html">Sources et licences</a></p>
+</footer>
+</body>
+</html>

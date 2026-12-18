@@ -58,6 +58,8 @@ class Resultat:
     sources: list[str]
     score: float
     par: list[str]          # clés de REGLES, de la plus sûre à la moins sûre
+    # ce qui distingue des homonymes : activité, effectif, création, SIREN
+    detail: str | None = None
 
     @property
     def approximatif(self) -> bool:
@@ -119,15 +121,45 @@ def chercher(es: Elasticsearch, q: str, genres: list[str] | None = None,
     if not nettoyer(q):
         return []
     r = es.search(index=f"{prefixe}entites", query=construire_requete(q, genres),
-                  size=taille, _source=["id", "nom", "genre", "alias", "sources"])
+                  size=taille + MARGE_HOMONYMES,
+                  _source=["id", "nom", "genre", "alias", "sources", "identifiants",
+                           "attributs.sirene"])
     ordre = list(REGLES)
     resultats = []
     for h in r["hits"]["hits"]:
         s = h["_source"]
         par = sorted(h.get("matched_queries", []), key=ordre.index)
         resultats.append(Resultat(s["id"], s["nom"], s["genre"], s.get("alias", []),
-                                  s.get("sources", []), h["_score"], par))
-    return resultats
+                                  s.get("sources", []), h["_score"], par, detail(s)))
+        resultats[-1]._taille = taille_connue(s)
+    # à score égal (homonymes), d'abord ce dont on connaît la détention, puis
+    # les plus grandes sociétés : un ordre de lecture, pas un jugement
+    resultats.sort(key=lambda x: (-round(x.score, 3), -x._taille))
+    return resultats[:taille]
+
+
+MARGE_HOMONYMES = 20
+SOURCES_DETENTION = {"mdiplo", "carte2025"}
+
+
+def taille_connue(s: dict) -> int:
+    if SOURCES_DETENTION & set(s.get("sources") or []):
+        return 10**7
+    eff = (((s.get("attributs") or {}).get("sirene") or {}).get("effectif") or "")
+    m = re.match(r"(\d[\d\s\u202f\u00a0]*)", eff)
+    return int(re.sub(r"\D", "", m.group(1))) if m else -1
+
+
+def detail(s: dict) -> str | None:
+    sir = (s.get("attributs") or {}).get("sirene") or {}
+    siren = (s.get("identifiants") or {}).get("siren") or sir.get("siren")
+    morceaux = [sir.get("activite_libelle"),
+                sir.get("effectif") if sir.get("effectif") and "inconnu" not in sir["effectif"] else None,
+                f"créée en {sir['date_creation'][:4]}" if sir.get("date_creation") else None,
+                f"SIREN {siren[:3]} {siren[3:6]} {siren[6:]}" if siren else None]
+    if not any(morceaux) and "mdiplo" in (s.get("sources") or []):
+        return "d'après la base du Monde diplomatique et d'Acrimed (propriétaires de médias)"
+    return " · ".join(m for m in morceaux if m) or None
 
 
 def _main() -> int:

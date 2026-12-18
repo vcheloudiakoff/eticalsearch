@@ -261,6 +261,7 @@ def creer_app(es: Elasticsearch | None = None, prefixe: str | None = None,
                 "id": r.id, "nom": r.nom, "genre": r.genre, "alias": r.alias,
                 "sources": r.sources, "approximatif": r.approximatif,
                 "par": [REGLES[p] for p in r.par],
+                "detail": r.detail,
             } for r in resultats],
             "message": None if resultats else (
                 "Aucune entité trouvée. Cela ne veut pas dire qu'elle n'a pas de propriétaire, "

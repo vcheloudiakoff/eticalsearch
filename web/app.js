@@ -77,7 +77,8 @@ function pageRecherche() {
         h("a", { href: `fiche.html?id=${encodeURIComponent(r.id)}` },
           h("span", { class: "nom" }, r.nom),
           badgeGenre(r.genre),
-          r.approximatif ? h("span", { class: "note" }, "nom approchant") : null))));
+          r.approximatif ? h("span", { class: "note" }, "nom approchant") : null,
+          r.detail ? h("span", { class: "detail" }, r.detail) : null))));
       etat.textContent = d.message || `${d.resultats.length} résultat${d.resultats.length > 1 ? "s" : ""}`;
       if (!d.resultats.length) {
         const r = await api(`/api/repli?nom=${encodeURIComponent(q)}`);

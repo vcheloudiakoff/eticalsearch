@@ -95,6 +95,7 @@ input:focus-visible, button:focus-visible, a:focus-visible {
 }
 .resultats a:hover .nom, .resultats a:focus .nom { text-decoration: underline; }
 .resultats .nom { font-weight: 600; }
+.resultats .detail { flex-basis: 100%; font-size: .85rem; color: var(--doux); }
 
 .genre {
   font-size: .75rem; text-transform: uppercase; letter-spacing: .04em;

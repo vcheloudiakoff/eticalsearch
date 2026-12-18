@@ -191,3 +191,16 @@ def test_saisie_en_cours(es):
 
 def test_requete_vide(es):
     assert chercher(es, "   ", prefixe=PREFIXE) == []
+
+
+def test_detail_distingue_les_homonymes():
+    from eticalsearch.recherche import detail, taille_connue
+    s = {"sources": ["sirene"], "identifiants": {"siren": "542042486"},
+         "attributs": {"sirene": {"activite_libelle": "Édition de revues et périodiques",
+                                  "effectif": "1 000 à 1 999 salariés", "date_creation": "1954-01-01"}}}
+    assert detail(s) == ("Édition de revues et périodiques · 1 000 à 1 999 salariés · "
+                         "créée en 1954 · SIREN 542 042 486")
+    assert taille_connue(s) == 1000
+    vide = {"sources": ["sirene"], "attributs": {"sirene": {"effectif": "non employeuse ou effectif inconnu"}}}
+    assert taille_connue(vide) == -1 and detail(vide) is None
+    assert taille_connue({"sources": ["mdiplo"]}) > 1000

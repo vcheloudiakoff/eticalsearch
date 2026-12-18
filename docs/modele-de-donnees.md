@@ -153,3 +153,15 @@ Filtre facultatif par genre (media, organisation, personne, marque, produit).
 
 Une recherche sans résultat ne dit rien du propriétaire : l'interface devra
 le dire (« Aucune entité trouvée ne veut pas dire… »).
+
+## Wikidata
+
+- Identifiants : `organisation:siren-<SIREN>` si Wikidata donne un SIREN,
+  sinon `organisation:wikidata-<Q>` ou `personne:wikidata-<Q>` ;
+  `identifiants.qid` toujours renseigné ; `attributs.wikidata` : `qid`,
+  `pays`, `description`, `maison_edition`.
+- Liens : `wikidata:<Q détenu>:<P749|P127>:<Q détenteur>` ; part chiffrée
+  (P1107) → nature `capital`, sinon `controle` avec le qualificatif
+  « société mère » ou « propriétaire ».
+- Fait `detenteurs_wikidata` (thème capital) : détenteurs selon Wikidata
+  d'une société dont une autre source donne déjà les détenteurs.

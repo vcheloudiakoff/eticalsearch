@@ -127,7 +127,7 @@ def chercher(es: Elasticsearch, q: str, genres: list[str] | None = None,
     r = es.search(index=f"{prefixe}entites", query=construire_requete(q, genres),
                   size=taille + secondaires + MARGE_HOMONYMES,
                   _source=["id", "nom", "genre", "alias", "sources", "identifiants",
-                           "attributs.sirene"])
+                           "attributs.sirene", "attributs.wikidata"])
     ordre = list(REGLES)
     resultats = []
     for h in r["hits"]["hits"]:
@@ -180,6 +180,9 @@ def detail(s: dict) -> str | None:
                 sir.get("effectif") if sir.get("effectif") and "inconnu" not in sir["effectif"] else None,
                 f"créée en {sir['date_creation'][:4]}" if sir.get("date_creation") else None,
                 f"SIREN {siren[:3]} {siren[3:6]} {siren[6:]}" if siren else None]
+    wd = (s.get("attributs") or {}).get("wikidata") or {}
+    if not any(morceaux) and wd.get("description"):
+        return f"{wd['description']} (d'après Wikidata)"
     if not any(morceaux) and "mdiplo" in (s.get("sources") or []):
         return "d'après la base du Monde diplomatique et d'Acrimed (propriétaires de médias)"
     return " · ".join(m for m in morceaux if m) or None

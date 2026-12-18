@@ -11,7 +11,7 @@ const NATURES = {
 };
 const SOURCES_COURTES = {
   mdiplo: "mdiplo", carte2025: "carte 2025", sirene: "Sirene", bodacc: "BODACC",
-  inpi: "registre (INPI)",
+  inpi: "registre (INPI)", wikidata: "Wikidata",
 };
 const MOIS_COURTS = ["janv.", "févr.", "mars", "avr.", "mai", "juin", "juil.", "août",
   "sept.", "oct.", "nov.", "déc."];
@@ -327,7 +327,8 @@ function blocReponse(f) {
   return h("section", { class: "reponse", "aria-labelledby": "t-reponse" },
     h("h2", { id: "t-reponse", class: "discret" }, "En bref"),
     h("p", { class: "reponse-texte" }, b.phrases.map((p, i) => [i ? " " : "", phrase(p)]),
-      b.plus ? h("span", { class: "note" }, ` … et ${b.plus} autre${b.plus > 1 ? "s" : ""} maillon${b.plus > 1 ? "s" : ""}, détaillés plus bas.`) : null),
+      b.autres_tetes.length ? [" ", h("span", {}, `Autre${b.autres_tetes.length > 1 ? "s" : ""} détenteur${b.autres_tetes.length > 1 ? "s" : ""} en tête de chaîne : `,
+        b.autres_tetes.map((x, i) => [i ? ", " : "", lienFiche(x)]), " (détail plus bas).")] : null),
     b.inconnus.length ? h("div", { class: "reponse-inconnu" },
       b.inconnus.map((p) => h("p", {}, phrase(p))),
       siren ? h("p", { class: "note" },
@@ -341,6 +342,7 @@ const SOURCES_LONGUES = {
   inpi: "registre national des entreprises (INPI) et actes déposés au greffe",
   mdiplo: "Le Monde diplomatique et Acrimed (déc. 2024)",
   carte2025: "carte 2025 recopiée sur data.gouv.fr",
+  wikidata: "Wikidata (encyclopédie collaborative)",
 };
 const nomSourceLongue = (id) => SOURCES_LONGUES[id] || nomSource(id);
 
@@ -348,6 +350,8 @@ const COULEURS = 4; // segments colorés par rang, puis cycle
 
 function blocRepartition(r) {
   const segments = r.segments.filter((s) => s.largeur > 0 || s.largeur_possible > 0);
+  // détenteurs connus mais aucune part chiffrée : ce n'est pas « inconnu »
+  const sansChiffre = r.non_chiffre && !segments.length;
   const barre = h("div", { class: "barre", role: "img",
     "aria-label": r.segments.map((s) => `${s.de.nom} : ${s.part_lien}`).join(" ; ")
       + (r.inconnu > 0 ? ` ; détenteurs inconnus : jusqu'à ${String(r.inconnu).replace(".", ",")} %` : "") },
@@ -357,7 +361,7 @@ function blocRepartition(r) {
     s.largeur_possible ? h("span", { class: `seg seg-${i % COULEURS} possible`, largeur: s.largeur_possible }) : null,
   ]),
   r.inconnu > 0 ? h("span", { class: "seg seg-inconnu", largeur: Math.max(0, r.inconnu - segments.reduce((t, s) => t + s.largeur_possible, 0)) },
-    r.inconnu >= 30 ? "détenteurs inconnus" : "") : null);
+    r.inconnu >= 30 ? (sansChiffre ? "parts non chiffrées" : "détenteurs inconnus") : "") : null);
   return h("div", { class: "carte societe" },
     h("p", { class: "societe-nom" }, lienFiche(r.entite)),
     segments.length || r.inconnu > 0 ? barre : null,
@@ -369,8 +373,9 @@ function blocRepartition(r) {
         s.part_possible ? h("div", { class: "note" }, `Jusqu'à ${String(s.part_possible).replace(".", ",")} % si aucun titre reçu n'a été cédé depuis.`) : null,
         h("div", { class: "preuve" }, badgePreuve(s.preuve), detailPreuve(s)),
         s.remarque ? h("div", { class: "encadre desaccord petit" }, h("p", {}, s.remarque)) : null)),
-      r.inconnu > 0 ? h("li", {}, h("span", { class: "pastille seg-inconnu" }),
-        `Le reste (jusqu'à ${String(r.inconnu).replace(".", ",")} %) : détenteurs inconnus`) : null));
+      r.inconnu > 0 ? h("li", {}, h("span", { class: "pastille seg-inconnu" }), sansChiffre
+        ? "Parts non chiffrées : d'autres détenteurs peuvent exister."
+        : `Le reste (jusqu'à ${String(r.inconnu).replace(".", ",")} %) : détenteurs inconnus`) : null));
 }
 
 const badgePreuve = (p) => h("span", { class: `badge badge-${p.type}` }, p.libelle);
@@ -387,9 +392,10 @@ function legendePreuves(types) {
     registre: "la société l'a déclaré elle-même au registre officiel.",
     acte: "lu automatiquement dans un document déposé au greffe ; à vérifier sur data.inpi.fr.",
     enquete: "d'après la base « Médias français : qui possède quoi ? » du Monde diplomatique et d'Acrimed.",
+    wikidata: "encyclopédie collaborative, modifiable par tous ; sa source est citée sur la page de l'élément.",
   };
   return h("div", { class: "legende-preuves note" }, [...types].filter((t) => textes[t]).map((t) =>
-    h("p", {}, badgePreuve({ type: t, libelle: { registre: "Déclaré au registre", acte: "Lu dans des actes", enquete: "Enquête journalistique" }[t] }), " ", textes[t])));
+    h("p", {}, badgePreuve({ type: t, libelle: { registre: "Déclaré au registre", acte: "Lu dans des actes", enquete: "Enquête journalistique", wikidata: "Wikidata" }[t] }), " ", textes[t])));
 }
 
 function theme(titre, compte, contenu, ouvert) {

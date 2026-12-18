@@ -207,3 +207,20 @@ def test_reperes_classements_et_pays_seulement_pour_qui_les_concerne():
     r = {x["titre"]: x["texte"] for x in fiche.construire("media:journal", c, {})["en_bref"]["reperes"]}
     assert "Classements de fortune" not in r  # tête : une organisation
     assert r["Pays"].startswith("toutes les sociétés")  # le titre de presse ne compte pas
+
+
+def test_phrase_suit_le_chemin_principal_et_resume_les_autres_tetes():
+    liens = [L(1, "organisation:groupe", "media:journal", 100),
+             L(2, "personne:patron", "organisation:groupe", 60),
+             L(3, "personne:autre", "organisation:groupe", 30)]
+    b = fiche.construire("media:journal", ctx(liens), {})["en_bref"]
+    assert [texte(p) for p in b["phrases"]] == [
+        "[Groupe] détient 100\u00a0% de [Journal].", "[Patron] détient 60\u00a0% de [Groupe]."]
+    assert [x["id"] for x in b["autres_tetes"]] == ["personne:autre"]
+
+
+def test_societe_mere():
+    l = Lien("w1", "organisation:groupe", "media:journal", "controle", None, None, "société mère",
+             "société mère (Wikidata)", "2026-12-18", "wikidata")
+    b = fiche.construire("media:journal", ctx([l]), {})["en_bref"]
+    assert texte(b["phrases"][0]) == "[Groupe] est la société mère de [Journal]."

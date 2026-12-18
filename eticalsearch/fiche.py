@@ -127,6 +127,7 @@ PREUVES = {
     "registre": "Déclaré au registre",
     "acte": "Lu dans des actes",
     "enquete": "Enquête journalistique",
+    "wikidata": "Wikidata",
 }
 
 
@@ -137,6 +138,8 @@ def preuve(l: Lien) -> dict:
         genre = "acte" if ":apport:" in l.id else "registre"
     elif l.source == "mdiplo":
         genre = "enquete"
+    elif l.source == "wikidata":
+        genre = "wikidata"
     else:
         genre = "autre"
     return {"type": genre, "libelle": PREUVES.get(genre, l.source)}
@@ -160,11 +163,25 @@ def _de(nom: str) -> str:
     return "d'" if nom[:1].lower() in "aeiouyéèêàâîôûh" else "de "
 
 
+def poids(c) -> float:
+    """Pour ordonner les chemins seulement : produit des parts connues, une
+    société mère ou un contrôle non chiffrés comptant pour 1."""
+    w = 1.0
+    for l in c.maillons:
+        if l.part_min is not None:
+            w *= l.part_min / 100
+        elif l.nature == "participation":
+            w *= 0.01
+    return w
+
+
 def phrase_maillon(l: Lien, ctx: "Contexte") -> list:
     """Phrase en morceaux (texte ou référence d'entité) : « H détient 100 % de C. »"""
     h, c = ctx.ref(l.de), ctx.ref(l.vers)
     p = part_du_lien(l)
     if not p.chiffree:
+        if l.qualificatif == "société mère":
+            return [h, f" est la société mère {_de(c['nom'])}", c, "."]
         verbe = " contrôle " if l.nature == "controle" else " a une participation dans "
         return [h, verbe, c, " (part non chiffrée)."]
     return [h, f" détient {texte_part_lien(l)} {_de(c['nom'])}", c, "."]
@@ -227,13 +244,14 @@ def classements(e: dict) -> str | None:
 def en_bref(eid: str, d, ctx: "Contexte", rep: list[dict]) -> dict | None:
     if not d.detenue:
         return None
-    phrases, vus = [], set()
-    chemins = [c for t in d.tetes for c in t.chemins]
-    for c in chemins[:3]:
-        for l in c.maillons:  # de l'entité vers la tête
-            if l.id not in vus:
-                vus.add(l.id)
-                phrases.append(phrase_maillon(l, ctx))
+    # le chemin qui pèse le plus d'abord, en entier ; les autres têtes ensuite
+    chemins = sorted((c for t in d.tetes for c in t.chemins), key=poids, reverse=True)
+    principal = chemins[0] if chemins else None
+    phrases = [phrase_maillon(l, ctx) for l in principal.maillons] if principal else []
+    autres_tetes = []
+    for c in chemins[1:]:
+        if c.tete and c.tete != principal.tete and c.tete not in [x["id"] for x in autres_tetes]:
+            autres_tetes.append(ctx.ref(c.tete))
     inconnus = []
     for r in rep:
         nom = r["entite"]
@@ -257,16 +275,27 @@ def en_bref(eid: str, d, ctx: "Contexte", rep: list[dict]) -> dict | None:
     # seules les organisations sont immatriculées ; un titre de presse ne l'est pas
     societes = {e for c in chemins for e in c.entites
                 if (ctx.entites.get(e) or {}).get("genre") == "organisation"}
-    sans = sorted(ctx.ref(e)["nom"] for e in societes
-                  if not ((ctx.entites.get(e) or {}).get("identifiants") or {}).get("siren"))
-    if societes and len(sans) < len(societes):  # rien à dire si aucune n'a de SIREN
-        reperes.append({"titre": "Pays", "texte": (
-            "toutes les sociétés de la chaîne sont immatriculées en France (SIREN)" if not sans else
-            "pays non renseigné pour : " + ", ".join(sans))})
+    # pays : SIREN (France) ou pays donné par Wikidata
+    pays: dict[str, list[str]] = {}
+    for e in sorted(societes, key=lambda x: ctx.ref(x)["nom"]):
+        x = ctx.entites.get(e) or {}
+        if (x.get("identifiants") or {}).get("siren"):
+            p = "France"
+        else:
+            p = ((x.get("attributs") or {}).get("wikidata") or {}).get("pays") or "non renseigné"
+        pays.setdefault(p, []).append(ctx.ref(e)["nom"])
+    if societes and set(pays) != {"non renseigné"}:  # rien à dire si on ne sait rien
+        if set(pays) == {"France"}:
+            texte = "toutes les sociétés de la chaîne sont en France (SIREN ou Wikidata)"
+        else:
+            principal = max(pays, key=lambda p: (p != "non renseigné", len(pays[p])))
+            texte = f"{principal} pour {len(pays[principal])} société{'s' if len(pays[principal]) > 1 else ''}"
+            texte += "".join(f" ; {p} : {', '.join(n)}" for p, n in pays.items() if p != principal)
+        reperes.append({"titre": "Pays", "texte": texte})
     if len(d.tetes) > 1:
         reperes.insert(0, {"titre": "Têtes de chaîne", "texte": f"{len(d.tetes)} détenteurs en tête de chaîne"})
-    return {"phrases": phrases[:PHRASES_MAX], "inconnus": inconnus[:PHRASES_MAX],
-            "reperes": reperes, "plus": max(0, len(phrases) - PHRASES_MAX)}
+    return {"phrases": phrases, "inconnus": inconnus[:PHRASES_MAX],
+            "reperes": reperes, "autres_tetes": autres_tetes, "plus": 0}
 
 
 # --- comparaison des sources -------------------------------------------------

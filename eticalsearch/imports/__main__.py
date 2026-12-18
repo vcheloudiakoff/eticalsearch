@@ -19,7 +19,7 @@ from pathlib import Path
 
 import yaml
 
-from . import bodacc, carte2025, fusion, mdiplo, sirene
+from . import bodacc, carte2025, fusion, mdiplo, sirene, wikidata
 
 RACINE = Path(os.environ.get("ETICALSEARCH_RACINE", Path(__file__).resolve().parents[2]))
 CONFIG = RACINE / "config"
@@ -29,6 +29,14 @@ DATA = RACINE / "data"
 def _yaml(nom: str) -> dict:
     with (CONFIG / nom).open(encoding="utf-8") as f:
         return yaml.safe_load(f) or {}
+
+
+def charger_wikidata() -> dict:
+    sources, regles = _yaml("sources.yaml"), _yaml("rapprochements.yaml")
+    t = regles.get("mdiplo_sirene") or {}
+    sirens = sorted({str(s) for s in [*(t.get("surs") or {}).values(), *(t.get("a_confirmer") or {}).values()]})
+    chemin = wikidata.telecharger_source(sources["wikidata"], DATA / "raw", sirens)
+    return wikidata.normaliser_source(chemin, sources["wikidata"])
 
 
 def charger(avec_sirene: bool = True) -> tuple[dict, dict, dict | None, dict | None]:
@@ -124,12 +132,14 @@ def main(argv: list[str] | None = None) -> int:
     args = p.parse_args(argv)
 
     m, c, s, b = charger(avec_sirene=not args.sans_sirene and args.commande != "proposer")
+    w = charger_wikidata()
     regles = _yaml("rapprochements.yaml")
     if args.commande == "proposer":
         sys.stdout.write(fusion.proposer(m, c, regles))
+        sys.stdout.write(fusion.proposer_wikidata(m, w, regles))
         return 0
     try:
-        f = fusion.fusionner(m, c, regles, s, b)
+        f = fusion.fusionner(m, c, regles, s, b, w)
     except fusion.RapprochementManquant as e:
         print(e, file=sys.stderr)
         return 2

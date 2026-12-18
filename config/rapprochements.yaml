@@ -309,3 +309,14 @@ mdiplo_sirene:
     organisation:republique-federale-d-allemagne: "État"
     organisation:republique-francaise: "État"
     organisation:rtl-group: "étrangère (Luxembourg)"
+
+# wikidata : élément Wikidata SANS SIREN → entité existante. Les éléments
+# qui ont un SIREN sont rapprochés d'office (organisation:siren-…).
+# Proposés par « imports proposer » (nom identique), relus le 18/12/2026.
+wikidata:
+  Q691440: personne:arnaud-lagardere  # nom identique : Arnaud Lagardère
+  Q27830718: organisation:czech-media-invest  # nom identique : Czech Media Invest
+  Q11774225: personne:daniel-kretinsky  # nom identique : Daniel Křetínský
+  Q1674003: personne:iskandar-safa  # nom identique : Iskandar Safa
+  Q1490400: organisation:siren-320366446  # « Lagardère » (Wikidata, sans SIREN) = Lagardère SA (mdiplo, SIREN 320 366 446) ; relu à la main
+  Q621534: organisation:siren-562023705  # « Éditions Grasset » (Wikidata, sans SIREN) = SOCIETE DES EDITIONS GRASSET ET FASQUELLE (Sirene) ; relu à la main

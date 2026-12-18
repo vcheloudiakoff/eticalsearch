@@ -32,7 +32,8 @@ class RapprochementManquant(Exception):
 
 
 def fusionner(mdiplo: dict, carte: dict | None, rapprochements: dict,
-              sirene: dict | None = None, bodacc: dict | None = None) -> dict:
+              sirene: dict | None = None, bodacc: dict | None = None,
+              wikidata: dict | None = None) -> dict:
     entites = {e.id: e for e in mdiplo["entites"]}
     liens = list(mdiplo["liens"])
     faits: list[Fait] = list(mdiplo["faits"])
@@ -99,9 +100,17 @@ def fusionner(mdiplo: dict, carte: dict | None, rapprochements: dict,
         if erreurs:
             raise RapprochementManquant("Rapprochements incohérents :\n  " + "\n  ".join(erreurs))
 
-    renommees = renommer_par_siren(entites, liens, faits, (rapprochements or {}).get("mdiplo_sirene"))
+    regles_siren = dict((rapprochements or {}).get("mdiplo_sirene") or {})
+    a_confirmer = dict(regles_siren.get("a_confirmer") or {})
+    if wikidata is not None:
+        confirmes = confirmer_par_wikidata(entites, a_confirmer, wikidata.get("sirens") or {})
+        for org, (siren, preuve) in confirmes.items():
+            journal.append(f"SIREN confirmé par Wikidata : {org} → {siren} ({preuve})")
+            a_confirmer.pop(org)
+        regles_siren["surs"] = {**(regles_siren.get("surs") or {}),
+                                **{o: s for o, (s, _) in confirmes.items()}}
+    renommees = renommer_par_siren(entites, liens, faits, regles_siren)
     journal += [f"rapprochée de son SIREN : {a} → {b}" for a, b in renommees.items()]
-    a_confirmer = ((rapprochements or {}).get("mdiplo_sirene") or {}).get("a_confirmer") or {}
     journal += [f"SIREN à confirmer, non appliqué : {a} → {b}" for a, b in a_confirmer.items()]
 
     if sirene is not None:
@@ -114,6 +123,11 @@ def fusionner(mdiplo: dict, carte: dict | None, rapprochements: dict,
                 raise RapprochementManquant(f"Sirene : identifiant en double {e.id}")
             else:
                 entites[e.id] = e
+
+    if wikidata is not None:
+        sources.append(wikidata["source"])
+        journal += ajouter_wikidata(entites, liens, faits, wikidata,
+                                    (rapprochements or {}).get("wikidata") or {})
 
     if bodacc is not None:
         sources.append(bodacc["source"])
@@ -163,6 +177,70 @@ def renommer_par_siren(entites: dict, liens: list, faits: list, regles: dict | N
     return renommees
 
 
+def confirmer_par_wikidata(entites: dict, a_confirmer: dict, sirens: dict) -> dict:
+    """Rapprochements douteux confirmés quand Wikidata donne le même SIREN à
+    un élément dont le nom partage un mot distinctif avec celui de mdiplo."""
+    from ..inpi.pistes import mots_distinctifs
+    confirmes = {}
+    for org, siren in a_confirmer.items():
+        e = entites.get(org)
+        if e is None:
+            continue
+        mots = {m for n in [e.nom, *e.alias] for m in mots_distinctifs(n)}
+        for el in sirens.get(str(siren)) or []:
+            if mots & set(mots_distinctifs(el.get("nom") or "")):
+                confirmes[org] = (str(siren), f"{el['qid']} « {el['nom']} »")
+                break
+    return confirmes
+
+
+def ajouter_wikidata(entites: dict, liens: list, faits: list, wd: dict, rapprochements: dict) -> list[str]:
+    """Entités et liens de Wikidata. Un élément sans SIREN rejoint une entité
+    existante seulement si config/rapprochements.yaml (wikidata) le dit.
+    Les détenteurs d'une société déjà décrite par une autre source ne
+    s'ajoutent pas à sa chaîne : ils sont donnés à côté, en fait daté."""
+    journal = []
+    for q, cible in rapprochements.items():
+        if cible not in entites:
+            raise RapprochementManquant(f"wikidata : {q} → {cible} : entité inconnue")
+    ids = {}
+    for q, eid in wd["qid_vers_id"].items():
+        ids[eid] = rapprochements.get(q, eid)
+    for e in wd["entites"]:
+        cible = ids.get(e.id, e.id)
+        if cible in entites:
+            completer(entites[cible], e)
+        else:
+            e.id = cible
+            entites[cible] = e
+    deja = {(l.de, l.vers) for l in liens}
+    decrites = {l.vers for l in liens}  # détenteurs déjà donnés par une autre source
+    a_cote: dict[str, list] = {}
+    ajoutes = 0
+    for l in wd["liens"]:
+        l.de, l.vers = ids.get(l.de, l.de), ids.get(l.vers, l.vers)
+        if (l.de, l.vers) in deja or l.de == l.vers:
+            continue
+        if l.vers in decrites:
+            a_cote.setdefault(l.vers, []).append(l)
+            continue
+        liens.append(l)
+        ajoutes += 1
+    for eid, ls in a_cote.items():
+        morceaux = [f"{entites[l.de].nom} ({l.valeur_brute.removesuffix(' (Wikidata)')})" for l in ls]
+        faits.append(Fait(
+            id=f"wikidata:detenteurs:{eid}", entite=eid, theme="capital", nature="detenteurs_wikidata",
+            date=max(l.date for l in ls),
+            texte="Détenteurs selon Wikidata : " + " ; ".join(morceaux) + ".",
+            source="wikidata",
+            references=[{"libelle": entites[l.de].nom, "entites": [l.de]} for l in ls],
+            url=f"https://www.wikidata.org/wiki/{entites[eid].identifiants.get('qid')}"
+                if entites[eid].identifiants.get("qid") else None))
+    journal.append(f"Wikidata : {ajoutes} liens ajoutés, {sum(len(v) for v in a_cote.values())} "
+                   f"donnés à côté (sociétés déjà décrites par une autre source : {len(a_cote)})")
+    return journal
+
+
 def completer(e: Entite, sir: Entite) -> None:
     """Ajoute à une fiche mdiplo ce que Sirene sait de la même société."""
     for cle, val in sir.identifiants.items():
@@ -207,4 +285,26 @@ def proposer(mdiplo: dict, carte: dict, rapprochements: dict) -> str:
             sortie.append(f"    {s!r}: [{', '.join(trouves)}]  # nom identique")
         else:
             sortie.append(f"    {s!r}: []  # À RELIRE : aucun nom identique")
+    return "\n".join(sortie) + "\n"
+
+
+def proposer_wikidata(mdiplo: dict, wd: dict, rapprochements: dict) -> str:
+    """Éléments Wikidata sans SIREN dont le nom est identique (après
+    normalisation) à celui d'une entité de mdiplo du même genre : à relire
+    avant de recopier dans config/rapprochements.yaml (section wikidata)."""
+    deja = (rapprochements or {}).get("wikidata") or {}
+    regles = (rapprochements or {}).get("mdiplo_sirene") or {}
+    renomme = {k: f"organisation:siren-{v}" for k, v in (regles.get("surs") or {}).items()}
+    par_nom: dict[tuple, list[str]] = {}
+    for e in mdiplo["entites"]:
+        for n in [e.nom, *e.alias]:
+            par_nom.setdefault((e.genre, normaliser(n)), []).append(renomme.get(e.id, e.id))
+    sortie = ["wikidata:"]
+    for e in sorted(wd["entites"], key=lambda e: e.nom):
+        q = e.identifiants.get("qid")
+        if q in deja or e.id.startswith("organisation:siren-"):
+            continue
+        trouves = sorted(set(par_nom.get((e.genre, normaliser(e.nom)), [])))
+        if len(trouves) == 1:
+            sortie.append(f"  {q}: {trouves[0]}  # nom identique : {e.nom}")
     return "\n".join(sortie) + "\n"

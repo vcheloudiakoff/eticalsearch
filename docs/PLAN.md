@@ -280,6 +280,21 @@ la « Licence de réutilisation des informations du RNE » (2024, homologuée) :
   « a_confirmer » non appliqués (nom différent, plusieurs sociétés
   possibles), 31 « sans » (étrangères, États, introuvables), raison donnée.
   Conséquence : les adresses des fiches de ces organisations changent.
+- **Wikidata (étape 2, commencée le 18/12/2026)** : licence CC0 lue
+  (Wikidata:Licensing). Graines : maisons d'édition (Q2085381, Q1320047) de
+  pays France (2 054), puis leurs « organisation mère » (P749) et
+  « propriétaire » (P127) en remontant (6 niveaux), meilleur rang seulement,
+  déclarations closes écartées, part (P1107) et date (P585) gardées.
+  Extraction par l'API classique (recherche, wbgetentities), une requête
+  toutes les 2 s : le service SPARQL était saturé (délai dépassé même sur
+  deux éléments) ; `maxlag` non utilisé (il suit aussi ce service). Gardée 7
+  jours dans data/raw/wikidata. Règles : un élément avec SIREN rejoint
+  `organisation:siren-…` ; sans SIREN, seulement par la section `wikidata`
+  de rapprochements.yaml (noms identiques proposés, relus) ; les détenteurs
+  d'une société déjà décrite par une autre source sont donnés à côté (fait
+  `detenteurs_wikidata`), pas ajoutés à la chaîne. 263 liens ajoutés, 10 à
+  côté ; 6 SIREN « à confirmer » de mdiplo confirmés (même SIREN, nom
+  concordant). Non fait : les marques et produits hors édition.
 - **Recherche visible pas à pas et compteur de requêtes (18/12/2026)** : la
   fiche montre en direct chaque société consultée, pourquoi (société
   ouverte, dirigeante, citée dans une mention, holding de même nom), l'étape

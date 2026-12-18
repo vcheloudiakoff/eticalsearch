@@ -99,3 +99,22 @@ bodacc:
   note: >-
     Le BODACC publie les événements légaux des sociétés (création, capital,
     dirigeants, ventes, procédures). Il ne publie pas leurs actionnaires.
+
+wikidata:
+  nom: "Wikidata"
+  producteur: "Contributeurs de Wikidata (Wikimedia Foundation)"
+  url: https://www.wikidata.org
+  licence: CC0-1.0
+  licence_url: https://creativecommons.org/publicdomain/zero/1.0/
+  attribution: "Wikidata, CC0"
+  note: >-
+    Encyclopédie collaborative : chaque déclaration peut être modifiée par
+    tous. On ne garde que les déclarations du meilleur rang, non closes,
+    avec leur part et leur date quand Wikidata les donne.
+  # Maison d'édition (Q2085381), maison d'édition de livres (Q1320047).
+  classes: ["Q2085381", "Q1320047"]
+  profondeur_max: 6
+  # API classique de Wikidata (le service SPARQL était saturé le 18/12/2026) :
+  # au plus un appel toutes les 2 secondes.
+  intervalle_s: 2
+  reutiliser_jours: 7

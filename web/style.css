@@ -212,6 +212,7 @@ details.carte > summary { font-weight: 600; }
 }
 .badge-registre { background: var(--accord-fond); border: 1px solid var(--accord-bord); }
 .badge-acte { background: var(--attention-fond); border: 1px dashed var(--attention-bord); }
+.badge-wikidata { background: var(--surface); border: 1px dashed var(--doux); }
 .badge-enquete, .badge-autre { background: var(--surface); border: 1px solid var(--doux); }
 .encadre.petit { font-size: .9rem; margin: .4rem 0 0; padding: .5rem .75rem; }
 .legende-preuves p { margin: .25rem 0; }

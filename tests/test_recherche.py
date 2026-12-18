@@ -204,3 +204,13 @@ def test_detail_distingue_les_homonymes():
     vide = {"sources": ["sirene"], "attributs": {"sirene": {"effectif": "non employeuse ou effectif inconnu"}}}
     assert taille_connue(vide) == -1 and detail(vide) is None
     assert taille_connue({"sources": ["mdiplo"]}) > 1000
+
+
+def test_holdings_sans_activite_rangees_a_part():
+    from eticalsearch.recherche import est_secondaire
+    holding = {"sources": ["sirene"], "attributs": {"sirene": {"activite": "64.20Z", "effectif": "1 ou 2 salariés"}}}
+    groupe = {"sources": ["sirene"], "attributs": {"sirene": {"activite": "70.10Z", "effectif": "5 000 à 9 999 salariés"}}}
+    connue = {"sources": ["mdiplo", "sirene"], "attributs": {"sirene": {"activite": "64.20Z"}}}
+    editeur = {"sources": ["sirene"], "attributs": {"sirene": {"activite": "58.11Z", "effectif": "20 à 49 salariés"}}}
+    assert est_secondaire(holding)
+    assert not est_secondaire(groupe) and not est_secondaire(connue) and not est_secondaire(editeur)

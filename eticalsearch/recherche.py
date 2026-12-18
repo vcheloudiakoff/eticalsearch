@@ -60,6 +60,8 @@ class Resultat:
     par: list[str]          # clés de REGLES, de la plus sûre à la moins sûre
     # ce qui distingue des homonymes : activité, effectif, création, SIREN
     detail: str | None = None
+    # holding ou société patrimoniale sans activité visible : rangée à part
+    secondaire: bool = False
 
     @property
     def approximatif(self) -> bool:
@@ -117,11 +119,13 @@ def construire_requete(q: str, genres: list[str] | None = None) -> dict:
 
 
 def chercher(es: Elasticsearch, q: str, genres: list[str] | None = None,
-             taille: int = 10, prefixe: str = "") -> list[Resultat]:
+             taille: int = 10, prefixe: str = "", secondaires: int = 0) -> list[Resultat]:
+    """Les `taille` meilleurs résultats ; puis, si `secondaires`, jusqu'à ce
+    nombre de holdings et sociétés patrimoniales au nom proche."""
     if not nettoyer(q):
         return []
     r = es.search(index=f"{prefixe}entites", query=construire_requete(q, genres),
-                  size=taille + MARGE_HOMONYMES,
+                  size=taille + secondaires + MARGE_HOMONYMES,
                   _source=["id", "nom", "genre", "alias", "sources", "identifiants",
                            "attributs.sirene"])
     ordre = list(REGLES)
@@ -130,15 +134,34 @@ def chercher(es: Elasticsearch, q: str, genres: list[str] | None = None,
         s = h["_source"]
         par = sorted(h.get("matched_queries", []), key=ordre.index)
         resultats.append(Resultat(s["id"], s["nom"], s["genre"], s.get("alias", []),
-                                  s.get("sources", []), h["_score"], par, detail(s)))
+                                  s.get("sources", []), h["_score"], par, detail(s),
+                                  est_secondaire(s)))
         resultats[-1]._taille = taille_connue(s)
     # à score égal (homonymes), d'abord ce dont on connaît la détention, puis
     # les plus grandes sociétés : un ordre de lecture, pas un jugement
     resultats.sort(key=lambda x: (-round(x.score, 3), -x._taille))
-    return resultats[:taille]
+    if not secondaires:
+        return resultats[:taille]
+    # ce qu'on achète ou lit d'abord ; les holdings au nom proche ensuite
+    principaux = [x for x in resultats if not x.secondaire]
+    autres = [x for x in resultats if x.secondaire]
+    return principaux[:taille] + autres[:secondaires]
 
 
-MARGE_HOMONYMES = 20
+MARGE_HOMONYMES = 40
+# holdings, sièges sociaux, gestion de fonds, SCI de détention
+ACTIVITES_PATRIMONIALES = {"64.20Z", "66.30Z", "70.10Z", "68.20B", "68.32A", "64.30Z"}
+EFFECTIF_ACTIVITE = 50  # au-delà, une holding est un vrai groupe : rangée avec les autres
+
+
+def est_secondaire(s: dict) -> bool:
+    """Holding ou société patrimoniale sans activité visible, inconnue des
+    sources de détention : utile pour remonter une chaîne, rarement ce qu'on
+    cherche en premier."""
+    sir = (s.get("attributs") or {}).get("sirene") or {}
+    return (sir.get("activite") in ACTIVITES_PATRIMONIALES
+            and not SOURCES_DETENTION & set(s.get("sources") or [])
+            and taille_connue(s) < EFFECTIF_ACTIVITE)
 SOURCES_DETENTION = {"mdiplo", "carte2025"}
 
 

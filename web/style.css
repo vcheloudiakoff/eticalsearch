@@ -255,3 +255,6 @@ details.suivi[open] > summary { margin-bottom: .5rem; }
 .jauge { display: inline-flex; gap: 2px; }
 .jauge > span { width: .55rem; height: .9rem; border-radius: 2px; border: 1px solid var(--bord); background: transparent; }
 .jauge > span.plein { background: var(--accent); border-color: var(--accent); }
+.resultats li.autres { border-bottom: 0; padding: .8rem .25rem; }
+.resultats li.autres > details > summary { color: var(--doux); cursor: pointer; }
+.resultats li.autres .resultats { margin-left: .5rem; }

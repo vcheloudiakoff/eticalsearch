@@ -73,13 +73,22 @@ function pageRecherche() {
     try {
       const d = await api(`/api/recherche?q=${encodeURIComponent(q)}`);
       if (numero !== derniere) return; // une frappe plus récente a pris le relais
-      liste.replaceChildren(...d.resultats.map((r) => h("li", {},
+      const ligne = (r) => h("li", {},
         h("a", { href: `fiche.html?id=${encodeURIComponent(r.id)}` },
           h("span", { class: "nom" }, r.nom),
           badgeGenre(r.genre),
           r.approximatif ? h("span", { class: "note" }, "nom approchant") : null,
-          r.detail ? h("span", { class: "detail" }, r.detail) : null))));
-      etat.textContent = d.message || `${d.resultats.length} résultat${d.resultats.length > 1 ? "s" : ""}`;
+          r.detail ? h("span", { class: "detail" }, r.detail) : null));
+      const principaux = d.resultats.filter((r) => !r.secondaire);
+      const autres = d.resultats.filter((r) => r.secondaire);
+      liste.replaceChildren(...principaux.map(ligne),
+        autres.length ? h("li", { class: "autres" }, h("details", { open: principaux.length ? null : "" },
+          h("summary", {}, `Autres sociétés au nom proche : holdings, sociétés familiales ou patrimoniales (${autres.length})`),
+          h("p", { class: "note" }, "Elles détiennent souvent d'autres sociétés sans rien vendre elles-mêmes. "
+            + "Utiles pour remonter une chaîne, rarement ce qu'on cherche en premier."),
+          h("ul", { class: "resultats" }, autres.map(ligne)))) : null);
+      etat.textContent = d.message || `${principaux.length || autres.length} résultat${(principaux.length || autres.length) > 1 ? "s" : ""}`
+        + (principaux.length && autres.length ? `, et ${autres.length} holding${autres.length > 1 ? "s" : ""} ou société${autres.length > 1 ? "s" : ""} patrimoniale${autres.length > 1 ? "s" : ""}` : "");
       if (!d.resultats.length) {
         const r = await api(`/api/repli?nom=${encodeURIComponent(q)}`);
         if (numero === derniere) repli.replaceChildren(...blocRepli(r, "Chercher sur le web"));

@@ -256,7 +256,7 @@ def creer_app(es: Elasticsearch | None = None, prefixe: str | None = None,
         inconnus = set(genre) - set(GENRES)
         if inconnus:
             raise HTTPException(400, f"genre inconnu : {', '.join(sorted(inconnus))}")
-        resultats = chercher(es, q, genre or None, taille, prefixe)
+        resultats = chercher(es, q, genre or None, taille, prefixe, secondaires=20)
         return {
             "q": q,
             "resultats": [{
@@ -264,6 +264,7 @@ def creer_app(es: Elasticsearch | None = None, prefixe: str | None = None,
                 "sources": r.sources, "approximatif": r.approximatif,
                 "par": [REGLES[p] for p in r.par],
                 "detail": r.detail,
+                "secondaire": r.secondaire,
             } for r in resultats],
             "message": None if resultats else (
                 "Aucune entité trouvée. Cela ne veut pas dire qu'elle n'a pas de propriétaire, "

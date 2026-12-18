@@ -1,0 +1,14 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+*.egg-info/
+
+# Données téléchargées et index (reconstructibles par les imports)
+data/raw/
+data/cache/
+esdata/
+
+# Secrets (clés d'API des moteurs)
+.env

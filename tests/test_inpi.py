@@ -458,3 +458,63 @@ def test_apport_sans_total_part_non_chiffree():
              "constats": [constat(100, 100, total=None)]}]
     (l,) = registre.vers_modele(resume_avec(lect), REGLAGES)["liens"]
     assert (l.nature, l.part_min, l.qualificatif) == ("participation", None, "au moins 100 actions")
+
+
+# --- remontée de la chaîne -----------------------------------------------------
+
+from eticalsearch.inpi import pistes
+
+
+def societe_dirigeante(role, siren, nom="MERE SAS"):
+    return {"roleEntreprise": role, "typeDePersonne": "ENTREPRISE", "actif": True,
+            "entreprise": {"siren": siren, "denomination": nom}}
+
+
+def test_mots_distinctifs():
+    assert pistes.mots_distinctifs("GROUPE EYROLLES SA") == ["eyrolles"]
+    assert pistes.mots_distinctifs("FAMILLE EYROLLES HOLDING (F.E.H)") == ["eyrolles"]
+    assert pistes.mots_distinctifs("Éditions Gallimard") == ["gallimard"]
+    assert pistes.mots_distinctifs("HOLDING SAS") == []
+    assert pistes.requete_homonymes("SAS DE FRANCE", ["64.20Z"]) is None
+
+
+def test_pistes_dirigeantes_et_mentions_sans_commissaires():
+    r = registre.resumer("123456789", fiche(
+        pouvoirs=[societe_dirigeante("73", "111222333"), societe_dirigeante("71", "444555666", "CAC")],
+        observations=[{"dateAjout": "2018-08-31", "texte": "Apport partiel d'actif consenti par la société MERE 775 662 604 RCS Paris"},
+                      {"dateAjout": "2018-08-31", "texte": "Transfert du siège, ancien RCS 999 888 777"}]),
+        DOCUMENTS, REGLAGES)
+    assert pistes.pistes_registre(r, REGLAGES) == ["111222333", "775662604"]
+
+
+def test_remontee_en_file_de_fond_apres_les_visiteurs(es):
+    h = [datetime(2026, 12, 18, tzinfo=timezone.utc)]
+    client = FauxClient({
+        "123456789": fiche(pouvoirs=[societe_dirigeante("73", "111222333")]),
+        "111222333": fiche("111222333", pouvoirs=[societe_dirigeante("73", "444555666")]),
+        "444555666": fiche("444555666", pouvoirs=[societe_dirigeante("73", "777888999")]),
+        "555555555": fiche("555555555"),
+    })
+    reg = Registre(es, "test-inpi-", client, {**REGLAGES, "actes_lus_max": 0}, horloge=lambda: h[0])
+    reg._demarrer = lambda: None
+    reg.demander("123456789")
+    assert reg.traiter_un() == "123456789"
+    assert reg.etat("123456789")["remontee"] == 1  # la société mère attend
+    reg.demander("555555555")                    # un visiteur passe devant
+    assert reg.traiter_un() == "555555555"
+    assert reg.traiter_un() == "111222333"       # piste de niveau 1
+    assert reg.traiter_un() == "444555666"       # piste de niveau 2
+    assert reg.traiter_un() is None              # profondeur 2 : on s'arrête
+    assert reg.etat("123456789")["remontee"] == 0
+    assert reg.etat("777888999")["etat"] == "a_demander"
+
+
+def test_piste_ouverte_par_un_visiteur_passe_devant(es):
+    client = FauxClient({"123456789": fiche(pouvoirs=[societe_dirigeante("73", "111222333")]),
+                         "111222333": fiche("111222333"), "222222222": fiche("222222222")})
+    reg = Registre(es, "test-inpi-", client, {**REGLAGES, "actes_lus_max": 0})
+    reg._demarrer = lambda: None
+    reg.demander("123456789"), reg.traiter_un()
+    reg.demander("222222222")
+    assert reg.demander("111222333")["position"] == 2
+    assert list(reg._fond) == []

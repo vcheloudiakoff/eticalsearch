@@ -270,6 +270,17 @@ la « Licence de réutilisation des informations du RNE » (2024, homologuée) :
   F.E.H → Groupe Eyrolles (apports de 3 159 actions le 14/05/2024 et 3 915 le
   12/05/2026, sur 63 180). Actes scannés : signalés, non lus ; sur Éditions
   Eyrolles, les 4 actes lus (2014-2018) sont scannés.
+- **Remontée de la chaîne (18/12/2026)** : après chaque consultation, les
+  sociétés qui pourraient détenir celle-ci sont mises dans une file de fond,
+  traitée après les demandes des visiteurs : sociétés dirigeantes (hors
+  commissaires aux comptes), sociétés dont le SIREN est cité dans une
+  mention d'apport, de cession ou de fusion, holdings de notre base
+  (64.20Z, 66.30Z, 70.10Z) dont le nom contient les mots distinctifs du sien
+  (au plus 3, sinon le nom est jugé trop courant). Profondeur 2, 5 pistes par
+  société. Ce sont des pistes : seul ce que leur registre ou leurs actes
+  prouvent est affiché. Essai réel : en ouvrant seulement Éditions Eyrolles,
+  Groupe Eyrolles (dirigeante) et F.E.H (même nom) consultés en 2 min, chaîne
+  complète jusqu'à Paul-Antoine Eyrolles.
 - **Holdings dans Sirene (18/12/2026)** : 64.20Z, 66.30Z, 70.10Z ajoutés
   (≈ 385 000 sociétés, base à 404 691 entités) pour que les sociétés de tête
   soient trouvables et consultables. BODACC téléchargé pour les secteurs

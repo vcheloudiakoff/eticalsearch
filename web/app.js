@@ -554,7 +554,13 @@ function blocRegistre(r) {
         "10 fois par minute pour tout le site ; le résultat est ensuite gardé pour tous.");
     }
     case "fait":
-      return h("p", { class: "source" }, `Registre national des entreprises (INPI) consulté${consulte}.`);
+      return [h("p", { class: "source" }, `Registre national des entreprises (INPI) consulté${consulte}.`),
+        r.remontee > 0 ? h("p", { class: "encadre attente" },
+          h("strong", {}, "Remontée de la chaîne en cours… "),
+          `${r.remontee} société${r.remontee > 1 ? "s" : ""} liée${r.remontee > 1 ? "s" : ""} `,
+          "(dirigeantes, citées dans une opération d'apport ou de fusion, holdings de même nom) ",
+          `${r.remontee > 1 ? "sont" : "est"} consultée${r.remontee > 1 ? "s" : ""} à ${r.remontee > 1 ? "leur" : "son"} tour. `,
+          "Ce ne sont que des pistes : rien n'est affiché sans preuve au registre ou dans un acte.") : null];
     case "inconnu":
       return h("p", { class: "encadre" },
         `Société introuvable au registre national des entreprises (consulté${consulte}).`);
@@ -570,15 +576,28 @@ function blocRegistre(r) {
 async function suivreRegistre(f, id, conteneur) {
   // ouvrir la fiche vaut demande de consultation ; rien d'autre n'est envoyé
   let r = f.registre;
-  if (!r || !["a_demander", "en_attente", "en_cours"].includes(r.etat)) return;
+  const attend = (x) => ["a_demander", "en_attente", "en_cours"].includes(x.etat);
+  if (!r || !(attend(r) || r.remontee > 0)) return;
   try {
     if (r.etat === "a_demander") r = await api(`/api/registre/${r.siren}`, "POST");
-    while (["a_demander", "en_attente", "en_cours"].includes(r.etat)) {
+    while (attend(r)) {
       document.getElementById("registre")?.replaceChildren(blocRegistre(r));
       await new Promise((ok) => setTimeout(ok, r.position > 3 ? 15000 : 3000));
       r = await api(`/api/registre/${r.siren}`);
     }
-    rendreFiche(await api(`/api/entite/${encodeURIComponent(id)}`), conteneur);
+    f = await api(`/api/entite/${encodeURIComponent(id)}`);
+    rendreFiche(f, conteneur);
+    // puis la remontée : la fiche se redessine à chaque société consultée
+    let reste = f.registre?.remontee || 0;
+    while (reste > 0) {
+      await new Promise((ok) => setTimeout(ok, 10000));
+      r = await api(`/api/registre/${r.siren}`);
+      if ((r.remontee || 0) < reste) {
+        f = await api(`/api/entite/${encodeURIComponent(id)}`);
+        rendreFiche(f, conteneur);
+      }
+      reste = r.remontee || 0;
+    }
   } catch (e) {
     document.getElementById("registre")?.replaceChildren(
       h("p", { class: "encadre" }, `Suivi de la consultation du registre interrompu : ${e.message}`));

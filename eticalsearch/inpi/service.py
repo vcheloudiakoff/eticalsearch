@@ -20,7 +20,7 @@ from datetime import datetime, timedelta, timezone
 
 from elasticsearch import Elasticsearch, NotFoundError, helpers
 
-from . import actes, registre
+from . import actes, pistes, registre
 from .client import Client, ErreurRegistre, QuotaDepasse
 
 journal = logging.getLogger("eticalsearch.inpi")
@@ -46,9 +46,12 @@ def maintenant() -> datetime:
 class Registre:
     def __init__(self, es: Elasticsearch, prefixe: str, client: Client | None, reglages: dict,
                  horloge=maintenant):
-        self.es, self.index = es, f"{prefixe}registre"
+        self.es, self.index, self.prefixe = es, f"{prefixe}registre", prefixe
         self.client, self.reglages, self.horloge = client, reglages, horloge
-        self._file: deque[str] = deque()
+        self._file: deque[str] = deque()   # demandes des visiteurs, d'abord
+        self._fond: deque[str] = deque()   # remontée de la chaîne, ensuite
+        self._profondeur: dict[str, int] = {}
+        self._origine: dict[str, str] = {}  # piste → société ouverte qui l'a fait naître
         self._verrou = threading.Condition()
         self._en_cours: str | None = None
         self._pause_jusqua: datetime | None = None
@@ -105,14 +108,21 @@ class Registre:
                 attente = {"etat": "en_cours", "position": 0}
             elif siren in self._file:
                 attente = {"etat": "en_attente", "position": list(self._file).index(siren) + 1}
+            elif siren in self._fond:
+                attente = {"etat": "en_attente",
+                           "position": len(self._file) + list(self._fond).index(siren) + 1}
             else:
                 attente = None
             pause = self._pause_jusqua
+            # pistes encore à consulter pour remonter la chaîne de cette société
+            remontee = sum(1 for x in [*self._fond, self._en_cours]
+                           if x and x != siren and self._origine.get(x) == siren)
         intervalle = 60.0 / self.reglages.get("requetes_par_minute", 10)
         sortie = {"siren": siren, "actif": self.actif,
                   "consulte_le": doc["consulte_le"] if doc else None,
                   "etat_dernier": doc["etat"] if doc else None,
-                  "erreur": doc.get("erreur") if doc else None}
+                  "erreur": doc.get("erreur") if doc else None,
+                  "remontee": remontee}
         if attente:
             # par société : fiche, documents, puis quelques actes
             par_societe = 2 + self.reglages.get("actes_lus_max", 0)
@@ -129,15 +139,46 @@ class Registre:
 
     def demander(self, siren: str) -> dict:
         """Met la société en file si elle n'a jamais été consultée ou si c'est ancien."""
+        with self._verrou:
+            if siren in self._fond:  # une piste ouverte par quelqu'un passe devant
+                self._fond.remove(siren)
+                self._file.append(siren)
         e = self.etat(siren)
         if e["etat"] == "a_demander":
             with self._verrou:
                 if siren not in self._file and siren != self._en_cours:
                     self._file.append(siren)
+                    self._profondeur[siren] = 0
+                    self._origine[siren] = siren
                     self._verrou.notify()
             self._demarrer()
             e = self.etat(siren)
         return e
+
+    def _suivre_pistes(self, siren: str, resume: dict) -> None:
+        """Met en file de fond les sociétés qui pourraient détenir `siren`."""
+        r = self.reglages.get("remontee") or {}
+        profondeur = self._profondeur.get(siren, 0) + 1
+        if not r or profondeur > r.get("profondeur_max", 0):
+            return
+        trouvees = pistes.pistes_registre(resume, self.reglages)
+        if r.get("codes_holding") and resume.get("denomination"):
+            try:
+                trouvees += pistes.homonymes(self.es, f"{self.prefixe}entites", siren,
+                                             resume["denomination"], r["codes_holding"],
+                                             r.get("homonymes_max", 3))
+            except Exception as e:  # sans index d'entités, on se contente du registre
+                journal.warning("pistes par le nom : %s", type(e).__name__)
+        for piste in list(dict.fromkeys(trouvees))[: r.get("pistes_max", 5)]:
+            if self.etat(piste)["etat"] != "a_demander":
+                continue
+            with self._verrou:
+                if piste in self._file or piste in self._fond:
+                    continue
+                self._fond.append(piste)
+                self._profondeur[piste] = profondeur
+                self._origine[piste] = self._origine.get(siren, siren)
+                self._verrou.notify()
 
     # --- traitement ---
 
@@ -149,7 +190,7 @@ class Registre:
     def _boucle(self) -> None:
         while True:
             with self._verrou:
-                while not self._file:
+                while not self._file and not self._fond:
                     self._verrou.wait()
             self.traiter_un()
 
@@ -165,18 +206,26 @@ class Registre:
             threading.Event().wait(min(attente, 300))
             return None
         with self._verrou:
-            if not self._file:
+            if self._file:
+                siren = self._file.popleft()
+            elif self._fond:
+                siren = self._fond.popleft()
+            else:
                 return None
-            siren = self._file.popleft()
             self._en_cours = siren
         try:
-            self._consulter(siren)
+            resume = self._consulter(siren)
+            if resume:
+                self._suivre_pistes(siren, resume)
         finally:
             with self._verrou:
                 self._en_cours = None
+                if siren not in self._file and siren not in self._fond:
+                    self._origine.pop(siren, None)
+                    self._profondeur.pop(siren, None)
         return siren
 
-    def _consulter(self, siren: str) -> None:
+    def _consulter(self, siren: str) -> dict | None:
         horodatage = self.horloge().isoformat(timespec="seconds")
         try:
             fiche = self.client.fiche(siren)
@@ -186,7 +235,7 @@ class Registre:
             with self._verrou:
                 self._pause_jusqua = self.horloge() + PAUSE_QUOTA
                 self._file.appendleft(siren)
-            return
+            return None
         except ErreurRegistre as e:
             if e.code == 404:
                 self._ecrire({"siren": siren, "etat": "inconnu", "consulte_le": horodatage})
@@ -194,11 +243,12 @@ class Registre:
                 journal.warning("registre, SIREN %s : %s", siren, e)
                 self._ecrire({"siren": siren, "etat": "erreur", "consulte_le": horodatage,
                               "erreur": str(e)})
-            return
+            return None
         resume = registre.resumer(siren, fiche, documents, self.reglages)
         resume["consulte_le"] = horodatage
         resume["lectures"], resume["lecture_incomplete"] = self._lire_actes(siren, resume["actes"])
         self._ecrire({"siren": siren, "etat": "fait", "consulte_le": horodatage, "resume": resume})
+        return resume
 
     def _lire_actes(self, siren: str, liste: list[dict]) -> tuple[list[dict], bool]:
         """Télécharge et lit les actes les plus utiles ; le PDF reste en mémoire."""

@@ -72,3 +72,13 @@ observations_exclues:
   - sanction
   - penal
   - casier
+
+# Remontée de la chaîne : après une consultation, les sociétés qui pourraient
+# détenir celle-ci (dirigeantes, citées dans une mention d'apport ou de fusion,
+# holdings de même nom) sont consultées à leur tour, après les demandes des
+# visiteurs. Ce sont des pistes : rien n'est affiché sans preuve.
+remontee:
+  profondeur_max: 2        # société ouverte → ses pistes → leurs pistes
+  pistes_max: 5            # par société consultée
+  homonymes_max: 3         # au-delà, le nom est trop courant : aucune piste
+  codes_holding: ["64.20Z", "66.30Z", "70.10Z"]

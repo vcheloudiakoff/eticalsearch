@@ -47,3 +47,30 @@ arcom:
   url: https://www.arcom.fr/nous-connaitre-notre-institution/regulation-europeenne-et-internationale/base-de-donnees-sur-la-transparence-des-medias
   url_telechargement: https://www.arcom.fr/sites/default/files/2025-08/Arcom-base-donnees-transparence-des-medias.xlsx
   date_donnees: "2025-07-18"   # date de modification du classeur
+
+# Répertoire Sirene : identité des entreprises (pas d'actionnaires, pas de
+# dirigeants). Import par secteurs, décidé le 18/12/2026.
+sirene:
+  nom: "Base Sirene des entreprises (unités légales)"
+  producteur: "Insee"
+  url: https://www.data.gouv.fr/datasets/base-sirene-des-entreprises-et-de-leurs-etablissements-siren-siret
+  licence: Licence-Ouverte-2.0
+  licence_url: https://www.etalab.gouv.fr/licence-ouverte-open-licence/
+  attribution: "Base Sirene des entreprises, Insee, Licence Ouverte 2.0"
+  url_telechargement: https://static.data.gouv.fr/resources/base-sirene-des-entreprises-et-de-leurs-etablissements-siren-siret/20261201-074150/stock-stockunitelegale-csv.zip
+  sha256: b5e5bd0e469c74895a4df8091795dc95c72a2adae9607564011b578a05e97a94
+  date_donnees: "2026-12-01"
+  note: >-
+    Le répertoire Sirene identifie les entreprises (nom, activité, création,
+    effectif) mais ne dit pas qui les possède.
+  # Activités retenues (NAF rév. 2, colonne activitePrincipaleUniteLegale).
+  secteurs:
+    "58.11Z": "Édition de livres"
+    "58.13Z": "Édition de journaux"
+    "58.14Z": "Édition de revues et périodiques"
+    "60.10Z": "Édition et diffusion de programmes radio"
+    "60.20A": "Édition de chaînes généralistes"
+    "60.20B": "Édition de chaînes thématiques"
+  # Unités retenues : actives, diffusibles, personnes morales.
+  etat: A
+  exclure_categories_juridiques: ["1000"]   # entrepreneurs individuels

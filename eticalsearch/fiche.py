@@ -21,6 +21,10 @@ AUCUN_FAIT = ("Aucun fait recensé dans nos sources. Cela ne veut pas dire "
 AUCUN_DETENTEUR = ("Aucun détenteur recensé dans nos sources. Cela ne veut pas "
                    "dire que cette entité n'a pas de propriétaire.")
 
+SIRENE_SANS_ACTIONNAIRES = ("Le répertoire Sirene identifie cette entreprise mais ne recense "
+                            "pas ses actionnaires. La liste des actionnaires d'une société non "
+                            "cotée n'est pas publique en France.")
+
 PORTEFEUILLE_MAX = 40
 
 STATUTS = {
@@ -180,6 +184,8 @@ def construire(eid: str, ctx: Contexte, faits_par_entite: dict[str, list[dict]])
         "detention": {
             "detenue": d.detenue,
             "message": None if d.detenue else AUCUN_DETENTEUR,
+            "precision": SIRENE_SANS_ACTIONNAIRES
+            if not d.detenue and "sirene" in ctx.entites[eid].get("sources", []) else None,
             "tetes": [{"entite": ctx.ref(t.entite),
                        "chemins": [ctx.chemin(c) for c in t.chemins]} for t in d.tetes],
             "boucles": [ctx.chemin(c) for c in d.boucles],

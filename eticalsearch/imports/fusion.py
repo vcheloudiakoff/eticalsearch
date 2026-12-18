@@ -23,7 +23,8 @@ class RapprochementManquant(Exception):
     pass
 
 
-def fusionner(mdiplo: dict, carte: dict | None, rapprochements: dict) -> dict:
+def fusionner(mdiplo: dict, carte: dict | None, rapprochements: dict,
+              sirene: dict | None = None) -> dict:
     entites = {e.id: e for e in mdiplo["entites"]}
     liens = list(mdiplo["liens"])
     faits: list[Fait] = list(mdiplo["faits"])
@@ -89,6 +90,13 @@ def fusionner(mdiplo: dict, carte: dict | None, rapprochements: dict) -> dict:
             ))
         if erreurs:
             raise RapprochementManquant("Rapprochements incohérents :\n  " + "\n  ".join(erreurs))
+
+    if sirene is not None:
+        sources.append(sirene["source"])
+        for e in sirene["entites"]:
+            if e.id in entites:
+                raise RapprochementManquant(f"Sirene : identifiant en double {e.id}")
+            entites[e.id] = e
 
     return {
         "sources": sources,

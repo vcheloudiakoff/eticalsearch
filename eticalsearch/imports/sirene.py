@@ -1,0 +1,143 @@
+"""Import du répertoire Sirene (Insee, Licence Ouverte 2.0), par secteurs.
+
+Lit le stock des unités légales (CSV dans une archive zip, ~30 millions de
+lignes) en flux, sans tout charger en mémoire, et ne garde que :
+- les activités listées dans config/sources.yaml (`secteurs`) ;
+- les unités actives (`etat`) et diffusibles (statut de diffusion « O ») ;
+- les personnes morales (les entrepreneurs individuels sont exclus).
+
+Sirene identifie l'entreprise ; il ne dit rien de ses propriétaires. Les
+entités créées ici n'ont donc ni lien ni fait de détention.
+
+Identifiant : `organisation:siren-<SIREN>` (deux sociétés peuvent porter le
+même nom). Le rapprochement avec les entités des autres sources se fera par
+config/rapprochements.yaml, jamais par le nom seul.
+"""
+
+from __future__ import annotations
+
+import csv
+import io
+import zipfile
+from datetime import datetime, timezone
+from pathlib import Path
+
+from ..modele import Entite, Source
+from ..normalisation import nettoyer
+from .telechargement import sha256, telecharger
+
+SOURCE_ID = "sirene"
+
+TRANCHES_EFFECTIFS = {
+    "NN": "non employeuse ou effectif inconnu", "00": "0 salarié",
+    "01": "1 ou 2 salariés", "02": "3 à 5 salariés", "03": "6 à 9 salariés",
+    "11": "10 à 19 salariés", "12": "20 à 49 salariés", "21": "50 à 99 salariés",
+    "22": "100 à 199 salariés", "31": "200 à 249 salariés", "32": "250 à 499 salariés",
+    "41": "500 à 999 salariés", "42": "1 000 à 1 999 salariés", "51": "2 000 à 4 999 salariés",
+    "52": "5 000 à 9 999 salariés", "53": "10 000 salariés et plus",
+}
+
+# Libellés des catégories juridiques les plus courantes ; les autres codes
+# sont affichés tels quels.
+CATEGORIES_JURIDIQUES = {
+    "5202": "Société en nom collectif",
+    "5498": "SARL unipersonnelle",
+    "5499": "Société à responsabilité limitée (SARL)",
+    "5599": "SA à conseil d'administration",
+    "5699": "SA à directoire",
+    "5710": "Société par actions simplifiée (SAS)",
+    "5720": "SAS à associé unique",
+    "6540": "Société civile immobilière",
+    "9220": "Association déclarée",
+}
+
+CATEGORIES_ENTREPRISE = {"PME": "PME", "ETI": "ETI", "GE": "grande entreprise"}
+
+
+def telecharger_source(config: dict, dossier_raw: Path) -> Path:
+    destination = dossier_raw / SOURCE_ID / config["date_donnees"] / "StockUniteLegale_utf8.zip"
+    return telecharger(config["url_telechargement"], destination, config.get("sha256"))
+
+
+def construire_source(config: dict, date_consultation: str, version: str) -> Source:
+    return Source(
+        id=SOURCE_ID, nom=config["nom"], producteur=config["producteur"], url=config["url"],
+        licence=config["licence"], licence_url=config["licence_url"],
+        attribution=config["attribution"], date_donnees=config["date_donnees"],
+        date_consultation=date_consultation, version=version,
+        url_telechargement=config["url_telechargement"], note=config.get("note"),
+    )
+
+
+def lignes_csv(chemin: Path):
+    """Lignes du CSV, que `chemin` soit l'archive zip ou un CSV (tests)."""
+    if chemin.suffix == ".zip":
+        with zipfile.ZipFile(chemin) as z:
+            (nom,) = [n for n in z.namelist() if n.lower().endswith(".csv")]
+            with z.open(nom) as brut:
+                yield from csv.DictReader(io.TextIOWrapper(brut, encoding="utf-8", newline=""))
+    else:
+        with chemin.open(encoding="utf-8", newline="") as f:
+            yield from csv.DictReader(f)
+
+
+def entite_depuis_ligne(l: dict, secteurs: dict[str, str]) -> Entite:
+    siren = l["siren"]
+    nom = nettoyer(l["denominationUniteLegale"])
+    alias = []
+    for cle in ("denominationUsuelle1UniteLegale", "denominationUsuelle2UniteLegale",
+                "denominationUsuelle3UniteLegale", "sigleUniteLegale"):
+        a = nettoyer(l.get(cle) or "")
+        if a and a != nom and a not in alias:
+            alias.append(a)
+    activite = l["activitePrincipaleUniteLegale"]
+    cj = l["categorieJuridiqueUniteLegale"]
+    tranche = l.get("trancheEffectifsUniteLegale") or "NN"
+    attributs = {
+        "siren": siren,
+        "activite": activite,
+        "activite_libelle": secteurs.get(activite, activite),
+        "activite_naf25": l.get("activitePrincipaleNAF25UniteLegale") or None,
+        "categorie_juridique": cj,
+        "categorie_juridique_libelle": CATEGORIES_JURIDIQUES.get(cj, f"catégorie juridique {cj}"),
+        "date_creation": l.get("dateCreationUniteLegale") or None,
+        "effectif": TRANCHES_EFFECTIFS.get(tranche, tranche),
+        "annee_effectif": l.get("anneeEffectifsUniteLegale") or None,
+        "categorie_entreprise": CATEGORIES_ENTREPRISE.get(l.get("categorieEntreprise") or "") or None,
+        "ess": l.get("economieSocialeSolidaireUniteLegale") == "O",
+    }
+    return Entite(
+        id=f"organisation:siren-{siren}", nom=nom, genre="organisation", alias=alias,
+        identifiants={"siren": siren},
+        attributs={SOURCE_ID: {k: v for k, v in attributs.items() if v not in (None, "")}},
+        sources=[SOURCE_ID],
+    )
+
+
+def normaliser_source(chemin: Path, config: dict, date_consultation: str | None = None) -> dict:
+    date_consultation = date_consultation or datetime.now(timezone.utc).isoformat(timespec="seconds")
+    secteurs = {str(k): v for k, v in config["secteurs"].items()}
+    exclues = {str(c) for c in config.get("exclure_categories_juridiques", [])}
+    etat = config.get("etat", "A")
+    entites, avertissements = [], []
+    lues = 0
+    for l in lignes_csv(chemin):
+        lues += 1
+        if l["activitePrincipaleUniteLegale"] not in secteurs:
+            continue
+        if l.get("nomenclatureActivitePrincipaleUniteLegale") not in ("NAFRev2", "", None):
+            continue
+        if l["etatAdministratifUniteLegale"] != etat or l["statutDiffusionUniteLegale"] != "O":
+            continue
+        if l["categorieJuridiqueUniteLegale"] in exclues:
+            continue
+        if not nettoyer(l.get("denominationUniteLegale") or ""):
+            avertissements.append(f"SIREN {l['siren']} : sans dénomination, ignoré")
+            continue
+        entites.append(entite_depuis_ligne(l, secteurs))
+    return {
+        "source": construire_source(config, date_consultation, config.get("sha256") or sha256(chemin)),
+        "entites": entites,
+        "lues": lues,
+        "avertissements": avertissements,
+    }

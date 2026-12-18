@@ -1,0 +1,8 @@
+siren,statutDiffusionUniteLegale,unitePurgeeUniteLegale,dateCreationUniteLegale,sigleUniteLegale,sexeUniteLegale,prenom1UniteLegale,prenom2UniteLegale,prenom3UniteLegale,prenom4UniteLegale,prenomUsuelUniteLegale,pseudonymeUniteLegale,identifiantAssociationUniteLegale,trancheEffectifsUniteLegale,anneeEffectifsUniteLegale,dateDernierTraitementUniteLegale,nombrePeriodesUniteLegale,categorieEntreprise,anneeCategorieEntreprise,dateDebut,etatAdministratifUniteLegale,nomUniteLegale,nomUsageUniteLegale,denominationUniteLegale,denominationUsuelle1UniteLegale,denominationUsuelle2UniteLegale,denominationUsuelle3UniteLegale,categorieJuridiqueUniteLegale,activitePrincipaleUniteLegale,nomenclatureActivitePrincipaleUniteLegale,nicSiegeUniteLegale,economieSocialeSolidaireUniteLegale,societeMissionUniteLegale,caractereEmployeurUniteLegale,activitePrincipaleNAF25UniteLegale
+775662604,O,,1957-01-01,,,,,,,,,,21,2024,,,ETI,,,A,,,GROUPE EYROLLES SA,EDITIONS EYROLLES,,,5599,58.11Z,NAFRev2,,N,,,
+111111111,O,,,,,,,,,,,,,,,,,,,A,,,SCI EYROLLES,,,,6540,68.20B,NAFRev2,,,,,
+222222222,O,,,,,JEAN,,,,,,,,,,,,,,A,DUPONT,,,,,,1000,58.11Z,NAFRev2,,,,,
+333333333,O,,,,,,,,,,,,,,,,,,,C,,,EDITIONS FERMEES,,,,5710,58.11Z,NAFRev2,,,,,
+444444444,P,,,,,,,,,,,,,,,,,,,A,,,EDITIONS PROTEGEES,,,,5710,58.11Z,NAFRev2,,,,,
+555555555,O,,,RA,,,,,,,,,,,,,,,,A,,,RADIO ASSO,,,,9220,60.10Z,NAFRev2,,O,,,
+666666666,O,,,,,,,,,,,,,,,,,,,A,,,,,,,5710,58.11Z,NAFRev2,,,,,

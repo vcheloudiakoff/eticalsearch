@@ -174,6 +174,27 @@ avant l'étape 2 si vous préférez, elle ne dépend que de l'étape 1).
 *Livrable : tableau moteur × modèle, recommandation, liste des sites
 ayant fourni les bonnes réponses.*
 
+### Après l'étape 1 : les entreprises hors médias (décidé le 18/12/2026)
+
+Constat (test manuel « eyrolles ») : une maison d'édition est absente des
+sources médias. Wikidata connaît Eyrolles (Q3062796) mais sans propriétaire
+(ni P127 ni P749). Le registre public identifie GROUPE EYROLLES SA (SIREN
+775 662 604) et ses dirigeants, mais pas ses actionnaires : la liste des
+actionnaires d'une société non cotée n'est pas publique, et le registre
+des bénéficiaires effectifs n'est plus ouvert depuis 2022.
+
+Décisions :
+- **Import Sirene par secteurs** (Insee, Licence Ouverte 2.0), à l'avance,
+  jamais d'interrogation en direct : les recherches ne quittent pas le
+  serveur. Premiers secteurs : édition, presse, radio, télévision ; liste
+  dans `config/sources.yaml`.
+- **Ordre** : registre d'abord (trouver et identifier l'entreprise), puis
+  l'étape 3 (repli web ciblé sur « qui possède »), puis Wikidata.
+- Les entrepreneurs individuels (personnes physiques) ne sont pas importés.
+- Dirigeants : **non importés pour l'instant**. Source et licence du champ
+  « dirigeants » de l'API Recherche d'entreprises non vérifiées ; un
+  dirigeant n'est de toute façon pas un propriétaire.
+
 ## 5. Décisions à prendre avant de coder (difficiles à défaire)
 
 1. ~~Licence du code~~ — **décidé le 18/12/2026 : AGPL-3.0** (`LICENSE`),

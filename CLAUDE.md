@@ -31,7 +31,8 @@ Lire avant toute action :
 
 ```sh
 docker compose up -d --build                # index + API/interface → http://localhost:8000
-docker compose run --rm imports tout        # télécharger, fusionner, indexer
+docker compose run --rm imports tout        # télécharger, fusionner, indexer (≈ 2 min)
+docker compose run --rm imports tout --sans-sirene   # idem sans Sirene (≈ 10 s)
 docker compose run --rm imports verifier    # idem sans écrire l'index
 docker compose run --rm imports proposer    # libellés à ajouter aux rapprochements
 

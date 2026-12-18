@@ -37,6 +37,12 @@ d'origine reste dans `qualificatif` et `valeur_brute`.
   entités mdiplo uniquement par `config/rapprochements.yaml`. Les médias
   absents de mdiplo deviennent des entités dont la seule source est
   `carte2025`.
+- **Sirene** (Insee, 1er déc. 2026) : une entité `organisation:siren-<SIREN>`
+  par société des secteurs retenus (`config/sources.yaml`), active,
+  diffusible, personne morale. Identité seulement (`attributs.sirene` :
+  activité, forme, création, effectif, catégorie) : ni lien ni fait de
+  détention. Pas encore rapprochée des entités mdiplo (ex. le média « BFM TV »
+  et la société éditrice « BFM TV » sont deux entités).
 - **Arcom** : reporté (pas de licence ouverte, voir `docs/PLAN.md` §6).
 
 Aucune source n'écrase une autre : une entité garde la liste de ses sources,

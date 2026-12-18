@@ -155,6 +155,25 @@ function blocComparaison(c) {
       `Non rapproché d'une entité connue : ${c.non_rapproches.join(" ; ")}`) : null);
 }
 
+const dateFr = (iso) => iso.slice(0, 10).split("-").reverse().join("/");
+
+function blocIdentite(s, source) {
+  const ligne = (titre, valeur) => valeur ? [h("dt", {}, titre), h("dd", {}, valeur)] : null;
+  return h("div", { class: "carte" },
+    h("dl", { class: "identite" },
+      ligne("SIREN", s.siren.replace(/(\d{3})(\d{3})(\d{3})/, "$1 $2 $3")),
+      ligne("Activité", `${s.activite_libelle} (${s.activite})`),
+      ligne("Forme", s.categorie_juridique_libelle),
+      ligne("Créée le", s.date_creation ? dateFr(s.date_creation) : null),
+      ligne("Effectif", s.effectif + (s.annee_effectif ? ` (${s.annee_effectif})` : "")),
+      ligne("Catégorie", s.categorie_entreprise),
+      ligne("Économie sociale et solidaire", s.ess ? "oui" : null)),
+    h("p", { class: "source" },
+      source ? `Sirene (Insee), données du ${dateFr(source.date_donnees)}. ` : "Sirene (Insee). ",
+      h("a", { href: `https://annuaire-entreprises.data.gouv.fr/entreprise/${encodeURIComponent(s.siren)}`,
+        rel: "noopener noreferrer" }, "Fiche officielle")));
+}
+
 function blocFait(f) {
   return h("div", { class: "carte" },
     h("p", {}, f.texte),
@@ -172,12 +191,17 @@ function rendreFiche(f, conteneur) {
   sections.push(h("h1", {}, e.nom), h("p", {}, badgeGenre(e.genre),
     e.alias.length ? h("span", { class: "note" }, ` Aussi : ${e.alias.join(", ")}`) : null));
 
+  const sir = (e.attributs || {}).sirene;
+  if (sir) sections.push(blocIdentite(sir, f.sources.find((s) => s.id === "sirene")));
+
   // désaccords d'abord : c'est ce qu'il ne faut pas manquer
   const graves = f.comparaisons.filter((c) => c.statut !== "concordant");
   if (graves.length) sections.push(...graves.map(blocComparaison));
 
   sections.push(h("h2", {}, `Qui détient ${e.nom} ?`));
-  if (!f.detention.detenue) sections.push(h("p", { class: "encadre" }, f.detention.message));
+  if (!f.detention.detenue) sections.push(h("div", { class: "encadre" },
+    h("p", {}, f.detention.message),
+    f.detention.precision ? h("p", {}, f.detention.precision) : null));
   sections.push(...messagesAnciennete(f));
   sections.push(...f.detention.tetes.map(blocTete));
   for (const b of f.detention.boucles) {

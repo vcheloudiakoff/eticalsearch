@@ -151,3 +151,7 @@ summary { cursor: pointer; color: var(--lien); }
   body { font-size: 16px; }
   h1 { font-size: 2rem; }
 }
+
+.identite { display: grid; grid-template-columns: max-content 1fr; gap: .25rem .75rem; margin: 0; }
+.identite dt { color: var(--doux); }
+.identite dd { margin: 0; }

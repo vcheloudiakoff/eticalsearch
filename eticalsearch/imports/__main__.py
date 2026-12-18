@@ -19,7 +19,7 @@ from pathlib import Path
 
 import yaml
 
-from . import carte2025, fusion, mdiplo
+from . import carte2025, fusion, mdiplo, sirene
 
 RACINE = Path(os.environ.get("ETICALSEARCH_RACINE", Path(__file__).resolve().parents[2]))
 CONFIG = RACINE / "config"
@@ -31,16 +31,21 @@ def _yaml(nom: str) -> dict:
         return yaml.safe_load(f) or {}
 
 
-def charger() -> tuple[dict, dict]:
+def charger(avec_sirene: bool = True) -> tuple[dict, dict, dict | None]:
     sources = _yaml("sources.yaml")
     raw = DATA / "raw"
     m = mdiplo.normaliser_source(mdiplo.telecharger_source(sources["mdiplo"], raw), sources["mdiplo"])
     c = carte2025.normaliser_source(
         carte2025.telecharger_source(sources["carte2025"], raw), sources["carte2025"])
-    return m, c
+    s = None
+    if avec_sirene:
+        print("Lecture de Sirene (quelques minutes)…", file=sys.stderr, flush=True)
+        s = sirene.normaliser_source(
+            sirene.telecharger_source(sources["sirene"], raw), sources["sirene"])
+    return m, c, s
 
 
-def rapport(m: dict, c: dict, f: dict) -> str:
+def rapport(m: dict, c: dict, f: dict, sir: dict | None = None) -> str:
     lignes = ["# Rapport d'import", ""]
     for s in f["sources"]:
         lignes.append(f"- {s.id} : {s.nom} — données du {s.date_donnees}, version {s.version[:12]}, "
@@ -64,8 +69,17 @@ def rapport(m: dict, c: dict, f: dict) -> str:
     lignes.append(f"- propriétaire final déclaré : {len(faits)} médias")
     lignes.append(f"- libellés de propriétaire rapprochés : {sum(1 for r in refs if r['entites'])}"
                   f" / {len(refs)}")
+    if sir is not None:
+        lignes += ["", "## Sirene", ""]
+        lignes.append(f"- unités légales lues : {sir['lues']:,}".replace(",", " "))
+        lignes.append(f"- retenues (secteurs, actives, diffusibles, personnes morales) : {len(sir['entites'])}")
+        for code, n in sorted(Counter(e.attributs["sirene"]["activite"] for e in sir["entites"]).items()):
+            lignes.append(f"  - {code} : {n}")
     lignes += ["", "## Avertissements", ""]
-    for a in m["avertissements"] + c["avertissements"] + f["journal"]:
+    avert_sirene = sir["avertissements"] if sir else []
+    if len(avert_sirene) > 20:
+        avert_sirene = avert_sirene[:20] + [f"… et {len(sir['avertissements']) - 20} autres (Sirene)"]
+    for a in m["avertissements"] + c["avertissements"] + avert_sirene + f["journal"]:
         lignes.append(f"- {a}")
     return "\n".join(lignes) + "\n"
 
@@ -88,19 +102,20 @@ def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(prog="imports", description=__doc__,
                                 formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("commande", choices=["tout", "verifier", "proposer"])
+    p.add_argument("--sans-sirene", action="store_true", help="ne pas lire Sirene (plus rapide)")
     args = p.parse_args(argv)
 
-    m, c = charger()
+    m, c, s = charger(avec_sirene=not args.sans_sirene and args.commande != "proposer")
     regles = _yaml("rapprochements.yaml")
     if args.commande == "proposer":
         sys.stdout.write(fusion.proposer(m, c, regles))
         return 0
     try:
-        f = fusion.fusionner(m, c, regles)
+        f = fusion.fusionner(m, c, regles, s)
     except fusion.RapprochementManquant as e:
         print(e, file=sys.stderr)
         return 2
-    texte = rapport(m, c, f)
+    texte = rapport(m, c, f, s)
     dossier = sauver(f, texte)
     print(texte)
     print(f"Résultat écrit dans {dossier}")

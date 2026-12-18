@@ -215,6 +215,21 @@ Comptes annuels (vérifié le 18/12/2026, via data.gouv.fr) :
 - L'API « Actes et bilans » du bouquet API Entreprise est réservée aux
   administrations : non utilisable.
 
+### Étape 3 : moteurs web (vérifié le 18/12/2026)
+
+| Moteur | API de résultats web | Conditions |
+|---|---|---|
+| Brave | oui | clé + carte bancaire ; 5 $ / 1 000 requêtes, petit crédit gratuit mensuel (5 $ ou 20 $ selon la page) |
+| Mojeek | oui | carte bancaire ; 2 £ / 1 000 requêtes ; stockage interdit sans offre dédiée ; pas d'attribution |
+| Qwant | non trouvée | centre d'aide inaccessible aux robots |
+| DuckDuckGo | non trouvée | conditions : interdit d'afficher ses résultats dans un autre service |
+
+Conséquence : le repli fonctionne d'abord en **mode « lien »** (le serveur
+n'interroge aucun moteur ; l'utilisateur ouvre la recherche préparée). Le
+mode API (Brave, Mojeek) s'ajoutera derrière la même interface si une clé est
+fournie. Modèles : `config/requetes/*.yaml` ; moteurs : `config/moteurs.yaml`.
+Sites privilégiés provisoires, à corriger d'après le banc d'essai.
+
 ## 5. Décisions à prendre avant de coder (difficiles à défaire)
 
 1. ~~Licence du code~~ — **décidé le 18/12/2026 : AGPL-3.0** (`LICENSE`),

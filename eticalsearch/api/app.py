@@ -3,6 +3,7 @@
     GET /api/recherche?q=…&genre=…   entités trouvées
     GET /api/entite/{id}             fiche complète
     GET /api/sources                 sources, licences, dates
+    GET /api/repli?nom=…             liens de recherche web préparés (repli)
     GET /                            interface (web/)
 
 Lancement : uvicorn --factory eticalsearch.api.app:creer_app
@@ -30,6 +31,7 @@ from .. import fiche, index
 from ..graphe import Graphe
 from ..modele import GENRES
 from ..recherche import REGLES, chercher
+from ..repli import modeles as repli_modeles
 
 RACINE = Path(os.environ.get("ETICALSEARCH_RACINE", Path(__file__).resolve().parents[2]))
 
@@ -95,6 +97,7 @@ def creer_app(es: Elasticsearch | None = None, prefixe: str | None = None,
     aujourdhui = aujourdhui or date.today
     donnees = Donnees(es, prefixe)
     peremption = lire_peremption()
+    reglages_repli = repli_modeles.charger(RACINE / "config")
 
     app = FastAPI(title="Eticalsearch", docs_url="/api/docs", redoc_url=None,
                   openapi_url="/api/openapi.json")
@@ -135,7 +138,13 @@ def creer_app(es: Elasticsearch | None = None, prefixe: str | None = None,
         detention = d.graphe.detention(eid)
         au_dessus = {eid} | {e for t in detention.tetes for c in t.chemins for e in c.entites} \
             | {e for c in detention.boucles for e in c.entites}
-        return fiche.construire(eid, ctx, d.faits(sorted(au_dessus)))
+        sortie = fiche.construire(eid, ctx, d.faits(sorted(au_dessus)))
+        sortie["repli"] = repli_modeles.repli(reglages_repli, d.entites[eid]["nom"])
+        return sortie
+
+    @app.get("/api/repli")
+    def repli(nom: str = Query(..., min_length=1, max_length=200)):
+        return repli_modeles.repli(reglages_repli, nom)
 
     @app.get("/api/sources")
     def sources():

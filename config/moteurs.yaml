@@ -1,0 +1,31 @@
+# Moteurs de recherche web du repli. Mode « lien » : on fabrique l'adresse
+# d'une recherche que l'utilisateur ouvre lui-même ; le serveur n'interroge
+# aucun moteur. Vérifié le 18/12/2026 : Brave et Mojeek ont une API payante
+# (clé + carte bancaire) ; Qwant et DuckDuckGo n'en ont pas de publique, et
+# les conditions de DuckDuckGo interdisent d'afficher ses résultats ailleurs.
+#
+# Les opérateurs (guillemets, site:, -site:, OR) ne sont pas vérifiés moteur
+# par moteur : c'est le rôle du banc d'essai.
+
+moteurs:
+  qwant:
+    nom: Qwant
+    lien: "https://www.qwant.com/?q={requete}"
+  mojeek:
+    nom: Mojeek
+    lien: "https://www.mojeek.com/search?q={requete}"
+  brave:
+    nom: Brave Search
+    lien: "https://search.brave.com/search?q={requete}"
+  duckduckgo:
+    nom: DuckDuckGo
+    lien: "https://duckduckgo.com/?q={requete}"
+
+# Ordre d'affichage ; le premier est le moteur par défaut (à fixer par le
+# banc d'essai).
+ordre: [qwant, mojeek, brave, duckduckgo]
+
+# Mots retirés du nom avant de chercher (formes juridiques), comparés sans
+# accents ni casse, en fin ou en début de nom.
+formes_juridiques: [sa, sas, sasu, sarl, eurl, sci, snc, sca, scop, scic, selarl,
+                    "societe anonyme", "societe par actions simplifiee"]

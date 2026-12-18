@@ -1,0 +1,15 @@
+# Intention 3 : sanctions, condamnations, rappels.
+# Sites privilégiés : liste provisoire (18/12/2026), à corriger d'après le banc d'essai.
+intention: sanctions
+ordre: 3
+titre: "{nom} a-t-il été sanctionné ?"
+termes:
+  - '"{nom}"'
+  - '(condamné OR condamnation OR amende OR sanction OR "rappel conso" OR DGCCRF OR CNIL)'
+exclure_sites: ["{site_entite}"]
+privilegier_sites:
+  - economie.gouv.fr
+  - rappel.conso.gouv.fr
+  - cnil.fr
+  - autoritedelaconcurrence.fr
+  - quechoisir.org

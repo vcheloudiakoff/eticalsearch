@@ -1,0 +1,14 @@
+# Intention 2 : d'où ça vient, où c'est fabriqué ?
+# Sites privilégiés : liste provisoire (18/12/2026), à corriger d'après le banc d'essai.
+intention: origine
+ordre: 2
+titre: "D'où vient {nom}, où est-ce fabriqué ?"
+termes:
+  - '"{nom}"'
+  - '(usine OR "fabriqué en" OR "made in" OR "site de production" OR "origine")'
+exclure_sites: ["{site_entite}"]
+privilegier_sites:
+  - lsa-conso.fr
+  - usinenouvelle.com
+  - fr.openfoodfacts.org
+  - quechoisir.org

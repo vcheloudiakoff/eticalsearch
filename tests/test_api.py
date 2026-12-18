@@ -83,6 +83,17 @@ def test_fiche_bfm_desaccord_affiche(client):
     assert {s["id"] for s in f["sources"]} == {"mdiplo", "carte2025"}
 
 
+def test_fiche_porte_le_repli(client):
+    f = client.get("/api/entite/media:bfm-tv").json()
+    assert f["repli"]["intentions"][0]["intention"] == "propriete"
+
+
+def test_repli_api(client):
+    r = client.get("/api/repli", params={"nom": "GROUPE EYROLLES SA"}).json()
+    assert r["nom"] == "GROUPE EYROLLES" and len(r["intentions"]) == 5
+    assert client.get("/api/repli").status_code == 422
+
+
 def test_fiche_identifiant_encode(client):
     assert client.get("/api/entite/media%3Abfm-tv").status_code == 200
 

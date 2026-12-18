@@ -1,0 +1,88 @@
+"""Repli web : modèles de requête (config/requetes) et moteurs en mode lien."""
+
+import urllib.parse
+from pathlib import Path
+
+import pytest
+
+from eticalsearch.repli import modeles
+from eticalsearch.repli.moteurs.base import Moteur, NonDisponible
+
+CONFIG = Path(__file__).resolve().parents[1] / "config"
+
+
+@pytest.fixture(scope="module")
+def reglages():
+    return modeles.charger(CONFIG)
+
+
+def test_intentions_dans_l_ordre_du_brief(reglages):
+    # propriété d'abord, puis origine, puis les pratiques
+    assert [m.intention for m in reglages.modeles] == [
+        "propriete", "origine", "sanctions", "social", "environnement"]
+
+
+def test_quatre_moteurs_interchangeables(reglages):
+    assert [m.id for m in reglages.moteurs] == ["qwant", "mojeek", "brave", "duckduckgo"]
+
+
+@pytest.mark.parametrize("nom, attendu", [
+    ("GROUPE EYROLLES SA", "GROUPE EYROLLES"),
+    ("SA METROPOLE TELEVISION", "METROPOLE TELEVISION"),
+    ("SAS L'EQUIPE", "L'EQUIPE"),
+    ("Famille Eyrolles Holding (F.E.H)", "Famille Eyrolles Holding"),
+    ("EDITIONS SAS DU MONDE", "EDITIONS SAS DU MONDE"),   # forme au milieu : gardée
+    ("Le Monde", "Le Monde"),
+    ("Samsara", "Samsara"),                              # « sa » doit être un mot entier
+])
+def test_nom_de_recherche(reglages, nom, attendu):
+    assert modeles.nom_de_recherche(nom, reglages.formes_juridiques) == attendu
+
+
+MODELE = modeles.Modele(
+    intention="propriete", ordre=1, titre="Qui possède {nom} ?",
+    termes=['"{nom}"', "(actionnaire OR \"détenu par\")"],
+    exclure_sites=["{site_entite}", "exemple-pub.fr"],
+    privilegier_sites=["lesechos.fr", "https://www.lemonde.fr/"])
+
+
+def test_requete_generale_exclut_le_site_de_l_entite():
+    r = modeles.requetes(MODELE, "Eyrolles", "https://www.eyrolles.com/")
+    assert r["generale"] == ('"Eyrolles" (actionnaire OR "détenu par") '
+                             "-site:eyrolles.com -site:exemple-pub.fr")
+
+
+def test_requete_sans_site_connu():
+    r = modeles.requetes(MODELE, "Eyrolles")
+    assert r["generale"].endswith("-site:exemple-pub.fr") and "-site: " not in r["generale"] + " "
+
+
+def test_requete_sources_choisies():
+    r = modeles.requetes(MODELE, "Eyrolles")
+    assert r["sources_choisies"].endswith("(site:lesechos.fr OR site:lemonde.fr)")
+
+
+def test_lien_encode_la_requete():
+    m = Moteur("x", "X", "https://moteur.example/?q={requete}")
+    url = m.lien('"Groupe Eyrolles" détenu & co')
+    assert url.startswith("https://moteur.example/?q=")
+    assert urllib.parse.parse_qs(urllib.parse.urlsplit(url).query)["q"] == ['"Groupe Eyrolles" détenu & co']
+
+
+def test_mode_lien_ne_cherche_pas():
+    with pytest.raises(NonDisponible):
+        Moteur("x", "X", "https://moteur.example/?q={requete}").chercher("eyrolles")
+
+
+def test_repli_complet(reglages):
+    r = modeles.repli(reglages, "GROUPE EYROLLES SA")
+    assert r["nom"] == "GROUPE EYROLLES"
+    premiere = r["intentions"][0]
+    assert premiere["titre"] == "Qui possède GROUPE EYROLLES ?"
+    assert [q["type"] for q in premiere["requetes"]] == ["generale", "sources_choisies"]
+    assert [l["moteur"] for l in premiere["requetes"][0]["liens"]] == [
+        "qwant", "mojeek", "brave", "duckduckgo"]
+    # aucun site privilégié militant : des faits, pas de jugement
+    for i in r["intentions"]:
+        for q in i["requetes"]:
+            assert "greenpeace" not in q["texte"]

@@ -1,0 +1,20 @@
+# Intention 1 : qui possède ? Toujours proposée en premier.
+# Sites privilégiés : liste provisoire (18/12/2026), à corriger d'après le banc d'essai.
+intention: propriete
+ordre: 1
+titre: "Qui possède {nom} ?"
+# Termes de la requête. {nom} = nom de l'entité sans forme juridique, entre guillemets.
+termes:
+  - '"{nom}"'
+  - '(actionnaire OR actionnaires OR "détenu par" OR "filiale de" OR "racheté par" OR "propriétaire")'
+# Sites exclus : {site_entite} = site de l'entité elle-même, s'il est connu.
+exclure_sites: ["{site_entite}"]
+# Sites à privilégier : une seconde requête limitée à ces sites est proposée.
+privilegier_sites:
+  - lesechos.fr
+  - lemonde.fr
+  - challenges.fr
+  - lsa-conso.fr
+  - livreshebdo.fr
+  - acrimed.org
+  - monde-diplomatique.fr

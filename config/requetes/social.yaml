@@ -1,0 +1,14 @@
+# Intention 4 : conditions de travail, relations sociales.
+# Sites privilégiés : liste provisoire (18/12/2026), à corriger d'après le banc d'essai.
+intention: social
+ordre: 4
+titre: "Conditions de travail chez {nom}"
+termes:
+  - '"{nom}"'
+  - '(salariés OR grève OR licenciements OR "plan social" OR syndicat OR "conditions de travail")'
+exclure_sites: ["{site_entite}"]
+privilegier_sites:
+  - liberation.fr
+  - lemonde.fr
+  - mediapart.fr
+  - lefigaro.fr

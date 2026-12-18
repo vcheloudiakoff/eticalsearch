@@ -155,3 +155,16 @@ summary { cursor: pointer; color: var(--lien); }
 .identite { display: grid; grid-template-columns: max-content 1fr; gap: .25rem .75rem; margin: 0; }
 .identite dt { color: var(--doux); }
 .identite dd { margin: 0; }
+
+details.carte > summary { font-weight: 600; }
+.requete { margin-top: .5rem; }
+.requete code {
+  font-size: .8rem; word-break: break-word; background: var(--fond);
+  padding: .1rem .3rem; border-radius: 4px;
+}
+.moteurs { display: flex; flex-wrap: wrap; gap: .4rem; margin: .4rem 0 .75rem; }
+.bouton-lien {
+  display: inline-block; padding: .45rem .8rem; border-radius: 999px;
+  border: 1px solid var(--accent); text-decoration: none; font-weight: 600; font-size: .9rem;
+}
+.bouton-lien:hover, .bouton-lien:focus { background: var(--accent); color: var(--fond); }

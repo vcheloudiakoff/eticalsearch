@@ -52,6 +52,7 @@ function pageRecherche() {
   const champ = document.getElementById("q");
   const etat = document.getElementById("etat");
   const liste = document.getElementById("resultats");
+  const repli = document.getElementById("repli");
   let minuteur = null;
   let derniere = 0;
 
@@ -60,6 +61,7 @@ function pageRecherche() {
     const url = new URL(location.href);
     if (q) url.searchParams.set("q", q); else url.searchParams.delete("q");
     history.replaceState(null, "", url);
+    repli.replaceChildren();
     if (!q.trim()) { liste.replaceChildren(); etat.textContent = ""; return; }
     etat.textContent = "Recherche…";
     try {
@@ -71,6 +73,10 @@ function pageRecherche() {
           badgeGenre(r.genre),
           r.approximatif ? h("span", { class: "note" }, "nom approchant") : null))));
       etat.textContent = d.message || `${d.resultats.length} résultat${d.resultats.length > 1 ? "s" : ""}`;
+      if (!d.resultats.length) {
+        const r = await api(`/api/repli?nom=${encodeURIComponent(q)}`);
+        if (numero === derniere) repli.replaceChildren(...blocRepli(r, "Chercher sur le web"));
+      }
     } catch (e) {
       if (numero === derniere) etat.textContent = `Recherche impossible : ${e.message}`;
     }
@@ -87,6 +93,27 @@ function pageRecherche() {
   });
   const q = new URLSearchParams(location.search).get("q");
   if (q) { champ.value = q; lancer(q); }
+}
+
+/* ---------- repli web ---------- */
+
+const TYPES_REQUETE = { generale: "Recherche générale", sources_choisies: "Dans des sources choisies" };
+
+function blocRepli(r, titre) {
+  const intention = (i, ouverte) => h("details", { class: "carte", open: ouverte ? "" : null },
+    h("summary", {}, i.titre),
+    i.requetes.map((q) => h("div", { class: "requete" },
+      h("p", { class: "note" }, `${TYPES_REQUETE[q.type] || q.type} : `, h("code", {}, q.texte)),
+      h("p", { class: "moteurs" }, q.liens.map((l) =>
+        h("a", { class: "bouton-lien", href: l.url, rel: "noopener noreferrer", target: "_blank" }, l.nom))))));
+  return [
+    h("h2", {}, titre),
+    h("p", { class: "note" },
+      "Ces liens ouvrent un moteur de recherche externe dans votre navigateur. Eticalsearch ne lui ",
+      "transmet rien ; le moteur reçoit seulement la requête affichée. Les résultats ne sont ni ",
+      "vérifiés ni classés par Eticalsearch."),
+    ...r.intentions.map((i, n) => intention(i, n === 0)),
+  ];
 }
 
 /* ---------- fiche ---------- */
@@ -270,12 +297,17 @@ function rendreFiche(f, conteneur) {
     }
   }
 
+  // quand la base ne connaît pas de détenteur, le repli web vient tout de suite
+  if (!f.detention.detenue && f.repli) sections.push(...blocRepli(f.repli, "Chercher le propriétaire sur le web"));
+
   sections.push(h("h2", {}, "Faits"));
   if (f.faits.message) sections.push(h("p", { class: "encadre" }, f.faits.message));
   sections.push(...blocFaits(f.faits.propres));
   if (f.faits.herites.length) {
     sections.push(h("h3", {}, "Hérités des détenteurs"), ...blocFaits(f.faits.herites));
   }
+
+  if (f.detention.detenue && f.repli) sections.push(...blocRepli(f.repli, "Chercher sur le web"));
 
   sections.push(h("h2", {}, "Sources de cette fiche"), listeSources(f.sources));
   conteneur.replaceChildren(...sections);

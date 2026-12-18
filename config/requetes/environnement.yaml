@@ -1,0 +1,14 @@
+# Intention 5 : environnement.
+# Sites privilégiés : liste provisoire (18/12/2026), à corriger d'après le banc d'essai.
+intention: environnement
+ordre: 5
+titre: "{nom} et l'environnement"
+termes:
+  - '"{nom}"'
+  - '(pollution OR émissions OR "bilan carbone" OR déforestation OR "greenwashing" OR environnement)'
+exclure_sites: ["{site_entite}"]
+privilegier_sites:
+  - reporterre.net
+  - novethic.fr
+  - lemonde.fr
+  - lefigaro.fr

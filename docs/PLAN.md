@@ -199,6 +199,22 @@ Décisions :
   « dirigeants » de l'API Recherche d'entreprises non vérifiées ; un
   dirigeant n'est de toute façon pas un propriétaire.
 
+Comptes annuels (vérifié le 18/12/2026, via data.gouv.fr) :
+- Jeu INPI « Documents et comptes des entreprises », **Licence Ouverte 2.0**,
+  donnée de forte valeur (règlement d'exécution UE 2023/138). Contient les
+  états financiers « y compris la liste des participations, des entreprises
+  filiales et des entreprises associées […] et la fraction du capital
+  détenue ». C'est la seule source ouverte qui donne des **parts de capital**
+  d'une société non cotée, lues dans les comptes de la société qui détient.
+- Accès par l'API de data.inpi.fr **après création d'un compte** (sans
+  validation). La ressource CSV listée sur data.gouv.fr est vide (0 ligne).
+- Les comptes déclarés confidentiels ne sont pas diffusés.
+- Non vérifié (data.inpi.fr et Légifrance refusent les accès automatisés) :
+  format exact (PDF seuls, ou données structurées ?), quotas, et si la loi
+  impose à l'annexe de nommer la société mère consolidante.
+- L'API « Actes et bilans » du bouquet API Entreprise est réservée aux
+  administrations : non utilisable.
+
 ## 5. Décisions à prendre avant de coder (difficiles à défaire)
 
 1. ~~Licence du code~~ — **décidé le 18/12/2026 : AGPL-3.0** (`LICENSE`),

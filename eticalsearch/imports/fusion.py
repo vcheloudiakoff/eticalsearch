@@ -8,9 +8,17 @@ Un libellé absent arrête la fusion ; `proposer` aide à compléter le fichier.
 
 Aucune source n'en écrase une autre : la carte 2025 n'ajoute que des faits
 « propriétaire final » datés, à côté des liens mdiplo.
+
+mdiplo_sirene : une organisation de mdiplo rapprochée d'un SIREN (liste
+« surs », relue à la main) prend l'identifiant `organisation:siren-…` du
+registre et de Sirene ; elle garde son nom, ses liens et ses faits, et
+reçoit les données Sirene de la société. La liste « a_confirmer » n'est
+pas appliquée. L'identifiant ne dépend pas de la présence de Sirene.
 """
 
 from __future__ import annotations
+
+import re
 
 from ..modele import Entite, Fait
 from ..normalisation import identifiant, normaliser
@@ -91,12 +99,21 @@ def fusionner(mdiplo: dict, carte: dict | None, rapprochements: dict,
         if erreurs:
             raise RapprochementManquant("Rapprochements incohérents :\n  " + "\n  ".join(erreurs))
 
+    renommees = renommer_par_siren(entites, liens, faits, (rapprochements or {}).get("mdiplo_sirene"))
+    journal += [f"rapprochée de son SIREN : {a} → {b}" for a, b in renommees.items()]
+    a_confirmer = ((rapprochements or {}).get("mdiplo_sirene") or {}).get("a_confirmer") or {}
+    journal += [f"SIREN à confirmer, non appliqué : {a} → {b}" for a, b in a_confirmer.items()]
+
     if sirene is not None:
         sources.append(sirene["source"])
+        cibles = set(renommees.values())
         for e in sirene["entites"]:
-            if e.id in entites:
+            if e.id in cibles:  # même société : données Sirene ajoutées à la fiche mdiplo
+                completer(entites[e.id], e)
+            elif e.id in entites:
                 raise RapprochementManquant(f"Sirene : identifiant en double {e.id}")
-            entites[e.id] = e
+            else:
+                entites[e.id] = e
 
     if bodacc is not None:
         sources.append(bodacc["source"])
@@ -112,6 +129,49 @@ def fusionner(mdiplo: dict, carte: dict | None, rapprochements: dict,
         "faits": faits,
         "journal": journal,
     }
+
+
+def renommer_par_siren(entites: dict, liens: list, faits: list, regles: dict | None) -> dict[str, str]:
+    """Applique mdiplo_sirene.surs ; renvoie {ancien identifiant: nouveau}."""
+    surs = (regles or {}).get("surs") or {}
+    erreurs, vus, renommees = [], {}, {}
+    for ancien, siren in surs.items():
+        siren = str(siren)
+        if not re.fullmatch(r"\d{9}", siren):
+            erreurs.append(f"{ancien} : SIREN invalide {siren!r}")
+        elif ancien not in entites:
+            erreurs.append(f"{ancien} : entité inconnue")
+        elif siren in vus:
+            erreurs.append(f"{ancien} et {vus[siren]} : même SIREN {siren}")
+        else:
+            vus[siren] = ancien
+            renommees[ancien] = f"organisation:siren-{siren}"
+    if erreurs:
+        raise RapprochementManquant("mdiplo_sirene incohérent :\n  " + "\n  ".join(erreurs))
+    for ancien, nouveau in renommees.items():
+        e = entites.pop(ancien)
+        e.id = nouveau
+        e.identifiants = {**e.identifiants, "siren": nouveau.rsplit("-", 1)[1]}
+        entites[nouveau] = e
+    r = lambda x: renommees.get(x, x)
+    for l in liens:
+        l.de, l.vers = r(l.de), r(l.vers)
+    for f in faits:
+        f.entite = r(f.entite)
+        for ref in f.references:
+            ref["entites"] = [r(x) for x in ref.get("entites") or []]
+    return renommees
+
+
+def completer(e: Entite, sir: Entite) -> None:
+    """Ajoute à une fiche mdiplo ce que Sirene sait de la même société."""
+    for cle, val in sir.identifiants.items():
+        e.identifiants.setdefault(cle, val)
+    e.attributs = {**e.attributs, **sir.attributs}
+    for nom in [sir.nom, *sir.alias]:
+        if normaliser(nom) != normaliser(e.nom) and nom not in e.alias:
+            e.alias.append(nom)
+    e.sources += [s for s in sir.sources if s not in e.sources]
 
 
 def proposer(mdiplo: dict, carte: dict, rapprochements: dict) -> str:

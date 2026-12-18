@@ -252,10 +252,11 @@ def en_bref(eid: str, d, ctx: "Contexte", rep: list[dict]) -> dict | None:
         else:
             nature = {"organisation": "une organisation", "media": "un média"}.get(tete.get("genre"), "?")
         reperes.append({"titre": "Tête de chaîne connue", "texte": nature})
-        if (c := classements(tete)):
+        if tete.get("genre") == "personne" and (c := classements(tete)):
             reperes.append({"titre": "Classements de fortune", "texte": c})
+    # seules les organisations sont immatriculées ; un titre de presse ne l'est pas
     societes = {e for c in chemins for e in c.entites
-                if (ctx.entites.get(e) or {}).get("genre") != "personne"}
+                if (ctx.entites.get(e) or {}).get("genre") == "organisation"}
     sans = sorted(ctx.ref(e)["nom"] for e in societes
                   if not ((ctx.entites.get(e) or {}).get("identifiants") or {}).get("siren"))
     if societes and len(sans) < len(societes):  # rien à dire si aucune n'a de SIREN

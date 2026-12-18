@@ -270,6 +270,16 @@ la « Licence de réutilisation des informations du RNE » (2024, homologuée) :
   F.E.H → Groupe Eyrolles (apports de 3 159 actions le 14/05/2024 et 3 915 le
   12/05/2026, sur 63 180). Actes scannés : signalés, non lus ; sur Éditions
   Eyrolles, les 4 actes lus (2014-2018) sont scannés.
+- **Organisations de mdiplo rapprochées de leur SIREN (18/12/2026)** :
+  table `mdiplo_sirene` de `config/rapprochements.yaml`, relue à la main.
+  Candidats cherchés dans l'annuaire des entreprises
+  (recherche-entreprises.api.gouv.fr, au moment de la préparation
+  seulement, jamais par le site), chaque SIREN revérifié. 33 « surs »
+  appliqués : la fiche mdiplo prend l'identifiant `organisation:siren-…`,
+  garde son nom et reçoit les données Sirene et du registre. 14
+  « a_confirmer » non appliqués (nom différent, plusieurs sociétés
+  possibles), 31 « sans » (étrangères, États, introuvables), raison donnée.
+  Conséquence : les adresses des fiches de ces organisations changent.
 - **Remontée de la chaîne (18/12/2026)** : après chaque consultation, les
   sociétés qui pourraient détenir celle-ci sont mises dans une file de fond,
   traitée après les demandes des visiteurs : sociétés dirigeantes (hors

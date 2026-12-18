@@ -162,3 +162,41 @@ def test_fusion_refuse_entite_inconnue(m, c):
                                               "Xavier Niel": ["personne:inconnu"]}}}
     with pytest.raises(fusion.RapprochementManquant, match="entité inconnue"):
         fusion.fusionner(m, c, regles)
+
+
+# --- mdiplo_sirene -----------------------------------------------------------------
+
+def test_mdiplo_sirene_renomme_et_complete(m, c):
+    from eticalsearch.modele import Entite, Source
+    sirene = {"source": Source("sirene", "s", "p", "u", "l", "lu", "a", "2026-12-01", "x", "v", "u"),
+              "entites": [Entite("organisation:siren-527678262", "LE MONDE LIBRE", "organisation",
+                                 identifiants={"siren": "527678262"},
+                                 attributs={"sirene": {"activite": "70.10Z"}}, sources=["sirene"])]}
+    regles = {**REGLES, "mdiplo_sirene": {
+        "surs": {"organisation:le-monde-libre": "527678262"},
+        "a_confirmer": {"organisation:groupe-le-monde": "349163162"}}}
+    f = fusion.fusionner(m, c, regles, sirene)
+    ids = {e.id: e for e in f["entites"]}
+    assert "organisation:le-monde-libre" not in ids
+    e = ids["organisation:siren-527678262"]  # une seule fiche, nom de mdiplo
+    assert e.nom == "Le Monde libre" and e.sources == ["mdiplo", "sirene"]
+    assert e.identifiants["siren"] == "527678262" and e.attributs["sirene"]["activite"] == "70.10Z"
+    assert "organisation:groupe-le-monde" in ids  # à confirmer : non appliqué
+    assert ("organisation:siren-527678262", "organisation:groupe-le-monde") in [(l.de, l.vers) for l in f["liens"]]
+    assert not [l for l in f["liens"] if "le-monde-libre" in l.de + l.vers]
+
+
+def test_mdiplo_sirene_sans_sirene_meme_identifiant(m, c):
+    regles = {**REGLES, "mdiplo_sirene": {"surs": {"organisation:le-monde-libre": "527678262"}}}
+    f = fusion.fusionner(m, c, regles)
+    assert "organisation:siren-527678262" in {e.id for e in f["entites"]}
+
+
+@pytest.mark.parametrize("surs, message", [
+    ({"organisation:inconnue": "527678262"}, "entité inconnue"),
+    ({"organisation:le-monde-libre": "52767826"}, "SIREN invalide"),
+    ({"organisation:le-monde-libre": "527678262", "organisation:groupe-le-monde": "527678262"}, "même SIREN"),
+])
+def test_mdiplo_sirene_incoherent(m, c, surs, message):
+    with pytest.raises(fusion.RapprochementManquant, match=message):
+        fusion.fusionner(m, c, {**REGLES, "mdiplo_sirene": {"surs": surs}})

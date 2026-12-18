@@ -197,3 +197,13 @@ def test_herites_limites_au_capital():
         {**fait("organisation:groupe", [], fid="jur"), "theme": "juridique"}]}
     f = fiche.construire("media:journal", c, faits)
     assert [x["id"] for x in f["faits"]["herites"]] == ["cap"]
+
+
+def test_reperes_classements_et_pays_seulement_pour_qui_les_concerne():
+    entites = {**ENTITES, "organisation:groupe": {**ENTITES["organisation:groupe"],
+                                                   "identifiants": {"siren": "123456789"}}}
+    c = fiche.Contexte(Graphe([L(1, "organisation:groupe", "media:journal", 100)]),
+                       entites, SOURCES, AUJOURDHUI, REGLAGES)
+    r = {x["titre"]: x["texte"] for x in fiche.construire("media:journal", c, {})["en_bref"]["reperes"]}
+    assert "Classements de fortune" not in r  # tête : une organisation
+    assert r["Pays"].startswith("toutes les sociétés")  # le titre de presse ne compte pas

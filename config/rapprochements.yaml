@@ -216,3 +216,96 @@ carte2025:
     "État français": [organisation:republique-francaise]  # mdiplo : « République française »
     "État français (Radio France)": [organisation:republique-francaise]  # Radio France = intermédiaire
     "État français (via France Médias Monde)": [organisation:republique-francaise]  # « via » = intermédiaire
+
+# mdiplo_sirene : organisation de mdiplo → SIREN de la société au registre.
+# Les deux fiches n'en font plus qu'une, d'identifiant organisation:siren-…
+# (celui du registre et de Sirene) ; le nom de mdiplo est gardé.
+# Candidats trouvés le 18/12/2026 dans l'annuaire des entreprises
+# (recherche-entreprises.api.gouv.fr), relus un par un par l'agent.
+#   surs       : même nom au registre (ou nom donné par mdiplo en commentaire)
+#                et activité cohérente ; appliqués à l'import ;
+#   a_confirmer: probable mais nom différent ou plusieurs sociétés possibles ;
+#                NON appliqués : à déplacer dans « surs » après relecture ;
+#   sans       : relu, aucune société française à retenir (raison donnée).
+mdiplo_sirene:
+  surs:
+    organisation:association-gunter-holzmann: "992527788"  # ASSOCIATION GUNTER HOLZMANN, Paris
+    organisation:bayard: "542042486"  # BAYARD, SA à directoire, édition de revues, 1 000 à 1 999 salariés, 1954
+    organisation:berlys-media: "524193075"  # BERLYS MEDIA, holding, Paris
+    organisation:bollore: "055804124"  # BOLLORE SE, Ergué-Gabéric
+    organisation:bouygues: "572015246"  # BOUYGUES, sièges sociaux, Paris
+    organisation:cma-cgm: "562024422"  # CMA CGM, Marseille
+    organisation:fiducial: "328084074"  # FIDUCIAL, sièges sociaux, Courbevoie
+    organisation:fondation-varenne: "394824437"  # FONDATION VARENNE
+    organisation:fonds-de-dotation-pour-une-presse-independante: "888436003"  # FDPI, créé en 2020 (mdiplo : 2020)
+    organisation:fonds-pour-l-independance-de-la-presse: "920911617"  # créé en 2021 (mdiplo : 2021)
+    organisation:france-medias-monde: "501524029"  # FRANCE MEDIAS MONDE (FMM)
+    organisation:france-television: "432766947"  # FRANCE TELEVISIONS
+    organisation:groupe-canal: "420624777"  # GROUPE CANAL+
+    organisation:groupe-ebra: "489375261"  # EBRA, sièges sociaux, Strasbourg
+    organisation:groupe-la-depeche: "570804542"  # GROUPE LA DEPECHE DU MIDI, Toulouse
+    organisation:groupe-sebdo-le-point: "312408784"  # SOCIETE D'EXPLOITATION DE L'HEBDOMADAIRE LE POINT (SEBDO)
+    organisation:humanoid: "524781200"  # HUMANOID, Paris (Frandroid, Numerama)
+    organisation:la-voix-du-nord-sa: "457507267"  # LA VOIX DU NORD, édition de journaux, Lille
+    organisation:lagardere-news: "834289373"  # LAGARDERE MEDIA NEWS (LAGARDERE NEWS)
+    organisation:lagardere-sa: "320366446"  # LAGARDERE SA
+    organisation:le-monde-libre: "527678262"  # LE MONDE LIBRE, sièges sociaux, Paris
+    organisation:les-amis-du-monde-diplomatique: "404928194"  # LES AMIS DU MONDE DIPLOMATIQUE
+    organisation:les-editions-croque-futur: "325033298"  # LES EDITIONS CROQUE FUTUR
+    organisation:lvmh: "775670417"  # LVMH MOET HENNESSY LOUIS VUITTON
+    organisation:njj: "524805850"  # NJJ PRESSE (mdiplo : « NJJ Presse »)
+    organisation:nrj-group: "332036128"  # NRJ GROUP
+    organisation:prisma-media: "318826187"  # PRISMA MEDIA
+    organisation:pyrenees-presse: "095880365"  # PYRENEES PRESSE, Pau
+    organisation:radio-france: "326094471"  # SOCIETE NATIONALE DE RADIODIFFUSION RADIO FRANCE
+    organisation:renault: "441639465"  # RENAULT, holding, Boulogne-Billancourt (Renault SA)
+    organisation:sofiouest: "549200509"  # SOFIOUEST, holding, Rennes, 1954
+    organisation:vivendi: "343134763"  # VIVENDI SE
+    organisation:arte-france: "334689122"  # ARTE FRANCE, Issy-les-Moulineaux
+  a_confirmer:
+    organisation:groupe-le-monde: "349163162"  # LE MONDE, holding, 1989 (mdiplo : « Le Monde SA ») ; ou SOCIETE EDITRICE DU MONDE 433891850 ?
+    organisation:groupe-tf1: "326300159"  # TELEVISION FRANCAISE 1 (TF1), société de tête du groupe ?
+    organisation:groupe-m6: "339012452"  # METROPOLE TELEVISION (M6), société de tête du groupe ?
+    organisation:groupe-les-echos-le-parisien: "432526903"  # LES ECHOS LE PARISIEN MEDIAS (nom proche)
+    organisation:groupe-sud-ouest-france: "414151696"  # GROUPE SUD OUEST SA (GSO SA), Bordeaux
+    organisation:groupe-telegramme: "423754241"  # LE TELEGRAMME, Morlaix : la société ou le groupe ?
+    organisation:groupe-valmonde: "775658412"  # VALMONDE ET CIE (VALEURS ACTUELLES)
+    organisation:groupe-l-opinion: "792109241"  # BEY MEDIAS PRESSE & INTERNET (L'OPINION) ; holding Bey Médias ?
+    organisation:groupe-nrco: "584800122"  # LA NOUVELLE REPUBLIQUE DU CENTRE OUEST, Tours
+    organisation:groupe-la-provence: "056806813"  # LA PROVENCE, édition de journaux, Marseille
+    organisation:groupe-dassault: "400628079"  # GROUPE INDUSTRIEL MARCEL DASSAULT (GIMD)
+    organisation:les-augustins-de-l-assomption: "799234067"  # PROVINCE DE FRANCE DES AUGUSTINS DE L'ASSOMPTION (la province française, pas la congrégation)
+    organisation:credit-agricole: "784608416"  # CREDIT AGRICOLE SA ; pour la Voix du Nord, plutôt la caisse régionale Nord de France ?
+    organisation:credit-mutuel: "355801929"  # BANQUE FEDERATIVE DU CREDIT MUTUEL (BFCM) ; ou la Confédération 784646689 ?
+  sans:
+    organisation:altice: "groupe de tête étranger (Pays-Bas, Luxembourg) ; plusieurs sociétés Altice en France"
+    organisation:altice-media: "introuvable sous ce nom (devenu RMC BFM ?)"
+    organisation:ard-zdf: "étrangère (Allemagne)"
+    organisation:arte-deutschland-tv-gmbh: "étrangère (Allemagne) ; un SIREN existe pour son immatriculation en France, non retenu"
+    organisation:artemis: "plusieurs sociétés ARTEMIS n ; la holding de tête n'a pas été trouvée"
+    organisation:bertelsmann: "étrangère (Allemagne)"
+    organisation:combat-solutions: "introuvable sous ce nom (COMBAT HOLDING 823370192 est une autre société ?)"
+    organisation:czech-media-invest: "étrangère (République tchèque) ; CMI FRANCE est sa filiale, pas elle"
+    organisation:edi-invest: "introuvable avec certitude"
+    organisation:editions-suisses-holding: "étrangère (Suisse)"
+    organisation:esh-medias: "étrangère (Suisse)"
+    organisation:ghosn-capital: "introuvable"
+    organisation:groupe-cadjee: "introuvable"
+    organisation:groupe-filanosa: "étrangère (Suisse)"
+    organisation:groupe-hersant-media: "liquidé en 2020 (mdiplo)"
+    organisation:groupe-jeandot: "Nouvelle-Calédonie : RIDET, pas de SIREN"
+    organisation:groupe-la-montagne: "introuvable sous ce nom (Centre France ?)"
+    organisation:groupe-perdriel: "introuvable sous ce nom"
+    organisation:groupe-rossel: "étrangère (Belgique)"
+    organisation:groupe-rossel-la-voix: "introuvable sous ce nom (ROSSEL FRANCE INVESTISSEMENT 395184492 ?)"
+    organisation:hima-groupe: "introuvable"
+    organisation:lampsane-investissement-sa: "étrangère (Suisse)"
+    organisation:les-journaux-du-midi: "introuvable sous ce nom"
+    organisation:nethys: "étrangère (Belgique)"
+    organisation:privinvest: "étrangère"
+    organisation:province-de-liege: "collectivité étrangère (Belgique)"
+    organisation:publifin: "étrangère (Belgique)"
+    organisation:qatar-investment-authority: "fonds souverain étranger (Qatar)"
+    organisation:republique-federale-d-allemagne: "État"
+    organisation:republique-francaise: "État"
+    organisation:rtl-group: "étrangère (Luxembourg)"

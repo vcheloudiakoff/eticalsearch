@@ -320,3 +320,4 @@ wikidata:
   Q1674003: personne:iskandar-safa  # nom identique : Iskandar Safa
   Q1490400: organisation:siren-320366446  # « Lagardère » (Wikidata, sans SIREN) = Lagardère SA (mdiplo, SIREN 320 366 446) ; relu à la main
   Q621534: organisation:siren-562023705  # « Éditions Grasset » (Wikidata, sans SIREN) = SOCIETE DES EDITIONS GRASSET ET FASQUELLE (Sirene) ; relu à la main
+  Q3062796: organisation:siren-808652267  # « Eyrolles » (Wikidata, sans SIREN, préfixe ISBN 978-2-416) = EDITIONS EYROLLES (Sirene, édition de livres) ; relu à la main

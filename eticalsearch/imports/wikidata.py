@@ -159,6 +159,9 @@ def _infos(e: dict) -> dict:
             "siren": sirens[0] if sirens else None,
             "humain": "oui" if "Q5" in [_valeur(c["mainsnak"]) for c in meilleures(e, "P31")] else None,
             "pays_qid": [_valeur(c["mainsnak"]) for c in meilleures(e, "P17")],
+            # préfixes ISBN d'éditeur (P3035), sans tirets : « 978-2-246 » → « 9782246 »
+            "prefixes_isbn": sorted({str(_valeur(c["mainsnak"])).replace("-", "").replace(" ", "")
+                                     for c in meilleures(e, "P3035") if _valeur(c["mainsnak"])}),
             "description": (desc.get("fr") or {}).get("value")}
 
 
@@ -166,7 +169,9 @@ def extraire(config: dict, sirens_a_verifier: list[str], requeter) -> dict:
     """Interroge Wikidata ; renvoie l'extraction brute (JSON sérialisable)."""
     print("Wikidata : maisons d'édition françaises…", file=sys.stderr, flush=True)
     graines = sorted({q for c in config["classes"]
-                      for q in chercher_tous(requeter, f"haswbstatement:P31={c} haswbstatement:P17=Q142")})
+                      for q in chercher_tous(requeter, f"haswbstatement:P31={c} haswbstatement:P17=Q142")}
+                     # éditeurs français qui ont un préfixe ISBN, quelle que soit leur classe
+                     | set(chercher_tous(requeter, "haswbstatement:P3035 haswbstatement:P17=Q142")))
     declarations, elements, a_voir = [], {}, list(graines)
     for niveau in range(config.get("profondeur_max", 6)):
         a_voir = sorted(q for q in set(a_voir) if q not in elements)
@@ -288,7 +293,8 @@ def normaliser_source(chemin: Path, config: dict) -> dict:
             identifiants={"qid": q, **({"siren": siren} if siren else {})},
             attributs={SOURCE_ID: {k: v for k, v in {
                 "qid": q, "pays": i.get("pays") or None, "description": i.get("description"),
-                "maison_edition": q in x["graines"] or None}.items() if v}},
+                "maison_edition": q in x["graines"] or None,
+                "prefixes_isbn": i.get("prefixes_isbn") or None}.items() if v}},
             sources=[SOURCE_ID])
 
     liens, avertissements, vus = [], [], set()

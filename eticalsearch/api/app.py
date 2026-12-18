@@ -4,6 +4,7 @@
     GET /api/entite/{id}             fiche complète
     GET /api/sources                 sources, licences, dates
     GET /api/repli?nom=…             liens de recherche web préparés (repli)
+    GET /api/isbn/{isbn}             livre → éditeur (préfixe ISBN, notice BnF)
     GET /api/registre/{siren}        état de la consultation du registre (INPI)
     POST /api/registre/{siren}       demande la consultation (fiche ouverte)
     GET /                            interface (web/)
@@ -34,7 +35,7 @@ from fastapi import FastAPI, HTTPException, Query
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 
-from .. import fiche, index
+from .. import fiche, index, isbn as isbn_mod
 from ..graphe import Graphe
 from ..inpi import registre as inpi_registre
 from ..inpi.client import Client as ClientInpi
@@ -270,6 +271,54 @@ def creer_app(es: Elasticsearch | None = None, prefixe: str | None = None,
                 "Aucune entité trouvée. Cela ne veut pas dire qu'elle n'a pas de propriétaire, "
                 "seulement que nos sources ne la connaissent pas."),
         }
+
+    bnf = isbn_mod.Bnf()
+    prefixes = {"quand": 0.0, "table": {}}
+
+    def table_prefixes() -> dict[str, list[str]]:
+        """Préfixe ISBN d'éditeur → entités (plusieurs quand des éditeurs d'un
+        même groupe le partagent) ; relu toutes les 10 minutes."""
+        if time.monotonic() - prefixes["quand"] > 600:
+            table = {}
+            for h in helpers.scan(es, index=f"{prefixe}entites", _source=["attributs.wikidata.prefixes_isbn"],
+                                  query={"query": {"exists": {"field": "attributs.wikidata.prefixes_isbn"}}}):
+                p = (h["_source"].get("attributs") or {}).get("wikidata", {}).get("prefixes_isbn") or []
+                for x in [p] if isinstance(p, str) else p:
+                    table.setdefault(x, []).append(h["_id"])
+            prefixes.update(quand=time.monotonic(), table=table)
+        return prefixes["table"]
+
+    @app.get("/api/isbn/{texte}")
+    def livre(texte: str):
+        """Aucun ISBN n'est gardé ni journalisé ; la BnF est interrogée par le serveur."""
+        numero = isbn_mod.normaliser(texte)
+        if not numero:
+            raise HTTPException(400, "ISBN invalide : 13 chiffres commençant par 978 ou 979 (ou 10 caractères)")
+        table = table_prefixes()
+        pref = isbn_mod.plus_long_prefixe(numero, set(table))
+        notice = bnf.notice(numero)
+        d = donnees.a_jour()
+        editeur, candidats = None, []
+        def nom_de(eid):
+            return d.entites[eid]["nom"] if eid in d.entites else (
+                es.get(index=f"{prefixe}entites", id=eid, source_includes=["nom"])["_source"]["nom"])
+
+        if pref:
+            ids = table[pref]
+            eid, par = isbn_mod.departager(
+                ids, nom_de, (notice or {}).get("editeur_nom"),
+                lambda e: {x for t in d.graphe.detention(e).tetes for c in t.chemins for x in c.entites})
+            if eid:
+                editeur = {"id": eid, "nom": nom_de(eid), "prefixe": isbn_mod.avec_tirets(numero, pref).rsplit("-", 2)[0],
+                           "par": par}
+            else:
+                candidats = [{"id": x, "nom": nom_de(x), "detail": "même préfixe ISBN, d'après Wikidata"} for x in ids]
+        if not editeur and not candidats and notice and notice.get("editeur_nom"):
+            candidats = [{"id": r.id, "nom": r.nom, "detail": r.detail}
+                         for r in chercher(es, notice["editeur_nom"], ["organisation"], 3, prefixe)]
+        return {"isbn": numero, "isbn_affiche": isbn_mod.avec_tirets(numero, pref),
+                "livre": notice, "consulte_le": aujourdhui().isoformat(),
+                "editeur": editeur, "candidats": candidats}
 
     @app.get("/api/entite/{eid:path}")
     def entite(eid: str):

@@ -69,6 +69,7 @@ function pageRecherche() {
     history.replaceState(null, "", url);
     repli.replaceChildren();
     if (!q.trim()) { liste.replaceChildren(); etat.textContent = ""; return; }
+    if (ressembleIsbn(q)) { await chercherLivre(q, numero); return; }
     etat.textContent = "Recherche…";
     try {
       const d = await api(`/api/recherche?q=${encodeURIComponent(q)}`);
@@ -98,6 +99,55 @@ function pageRecherche() {
     }
   }
 
+  async function chercherLivre(q, numero) {
+    etat.textContent = "Recherche du livre…";
+    let d;
+    try {
+      d = await api(`/api/isbn/${encodeURIComponent(q.replace(/[\s-]/g, ""))}`);
+    } catch (e) {
+      if (numero === derniere) { liste.replaceChildren(); etat.textContent = e.message; }
+      return;
+    }
+    if (numero !== derniere) return;
+    etat.textContent = "";
+    const l = d.livre;
+    const carte = h("li", { class: "livre" },
+      h("p", { class: "livre-isbn" }, `ISBN ${d.isbn_affiche}`),
+      l ? [h("p", { class: "livre-titre" }, l.titre || "Titre non renseigné",
+             l.auteurs.length ? h("span", { class: "note" }, ` · ${l.auteurs.join(", ")}`) : null),
+           h("p", { class: "note" }, `Éditeur : ${l.editeur || "non renseigné"}${l.date ? ` · ${l.date}` : ""} · `,
+             l.url ? h("a", { href: l.url, target: "_blank", rel: "noopener" }, "notice de la Bibliothèque nationale de France")
+                   : "notice de la Bibliothèque nationale de France",
+             `, consultée le ${dateFr(d.consulte_le)}.`)]
+        : h("p", { class: "note" }, "Ce livre n'a pas été trouvé au catalogue de la Bibliothèque nationale de France."),
+      d.editeur ? h("p", { class: "livre-editeur" }, "Éditeur dans nos sources : ", lienFiche(d.editeur),
+        h("span", { class: "note" }, ` (préfixe ISBN ${d.editeur.prefixe}, ${d.editeur.par}).`)) : null,
+      !d.editeur && d.candidats.length ? [h("p", {}, d.livre ? "Éditeurs au nom proche, à vérifier :" : "Éditeurs possibles, à vérifier :"),
+        h("ul", { class: "resultats" }, d.candidats.map((c) => h("li", {},
+          h("a", { href: `fiche.html?id=${encodeURIComponent(c.id)}` }, h("span", { class: "nom" }, c.nom),
+            c.detail ? h("span", { class: "detail" }, c.detail) : null))))] : null,
+      !d.editeur && !d.candidats.length ? h("p", {}, "Éditeur non retrouvé dans nos sources.") : null,
+      !d.editeur && l?.editeur_nom ? h("p", {}, h("a", { href: `./?q=${encodeURIComponent(l.editeur_nom)}` },
+        `Chercher « ${l.editeur_nom} » parmi les sociétés`)) : null,
+      h("p", { class: "note" }, "Le numéro est transmis à la BnF par notre serveur, sans rien qui vous identifie, et n'est pas gardé."));
+    liste.replaceChildren(carte);
+    if (!d.editeur) return;
+    try {
+      const f = await api(`/api/entite/${encodeURIComponent(d.editeur.id)}`);
+      if (numero !== derniere) return;
+      carte.append(f.en_bref ? blocReponse(f) : h("p", { class: "etat" }, "Aucun détenteur connu de cet éditeur dans nos sources. ",
+        "La fiche peut en chercher au registre."),
+        h("p", {}, h("a", { href: `fiche.html?id=${encodeURIComponent(d.editeur.id)}` }, "Fiche complète de l'éditeur →")));
+    } catch (e) { /* la carte du livre suffit */ }
+  }
+
+  // Scan du code-barres : détecteur du navigateur seulement (aucune bibliothèque tierce)
+  if ("BarcodeDetector" in window && navigator.mediaDevices?.getUserMedia) {
+    const bouton = h("button", { type: "button", class: "scanner" }, "Scanner un livre");
+    document.querySelector("#formulaire .champ").after(bouton);
+    bouton.addEventListener("click", () => scanner((code) => { champ.value = code; lancer(code); }));
+  }
+
   champ.addEventListener("input", () => {
     clearTimeout(minuteur);
     minuteur = setTimeout(() => lancer(champ.value), 200);
@@ -109,6 +159,37 @@ function pageRecherche() {
   });
   const q = new URLSearchParams(location.search).get("q");
   if (q) { champ.value = q; lancer(q); }
+}
+
+const ressembleIsbn = (q) => /^(97[89]\d{10}|\d{9}[\dXx])$/.test(q.replace(/[\s-]/g, ""));
+
+async function scanner(trouve) {
+  let flux;
+  try {
+    flux = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment" }, audio: false });
+  } catch (e) {
+    alert("Caméra indisponible. Tapez les chiffres sous le code-barres.");
+    return;
+  }
+  const video = h("video", { playsinline: "", muted: "", class: "scan-video" });
+  const fermer = h("button", { type: "button" }, "Fermer");
+  const fond = h("div", { class: "scan", role: "dialog", "aria-label": "Scanner le code-barres d'un livre" },
+    video, h("p", {}, "Visez le code-barres au dos du livre."), fermer);
+  document.body.append(fond);
+  video.srcObject = flux;
+  await video.play();
+  const detecteur = new BarcodeDetector({ formats: ["ean_13"] });
+  let actif = true;
+  const arreter = () => { actif = false; flux.getTracks().forEach((t) => t.stop()); fond.remove(); };
+  fermer.addEventListener("click", arreter);
+  while (actif) {
+    try {
+      const codes = await detecteur.detect(video);
+      const livre = codes.find((c) => /^97[89]\d{10}$/.test(c.rawValue));
+      if (livre) { arreter(); trouve(livre.rawValue); return; }
+    } catch (e) { /* image pas encore prête */ }
+    await new Promise((r) => setTimeout(r, 250));
+  }
 }
 
 /* ---------- repli web ---------- */

@@ -280,6 +280,18 @@ la « Licence de réutilisation des informations du RNE » (2024, homologuée) :
   « a_confirmer » non appliqués (nom différent, plusieurs sociétés
   possibles), 31 « sans » (étrangères, États, introuvables), raison donnée.
   Conséquence : les adresses des fiches de ces organisations changent.
+- **Recherche par ISBN (étape 3, 18/12/2026)** : un ISBN tapé ou scanné
+  (détecteur de code-barres du navigateur, `BarcodeDetector`, aucune
+  bibliothèque tierce ; absent de Firefox et Safari : saisie seule) →
+  éditeur par le plus long préfixe d'éditeur connu de Wikidata (P3035, 660
+  éditeurs français) ; préfixe partagé (ex. 978-2-07, 5 éditeurs du groupe
+  Gallimard) départagé par le nom d'éditeur de la notice BnF, sinon par
+  celui qui détient les autres, sinon liste sans choix. Notice du catalogue
+  général de la BnF (SRU, Licence Ouverte, conditions lues : source et date
+  de récupération mentionnées) lue par le serveur à la demande, une requête
+  par seconde au plus, rien de gardé. Essai sur 13 éditeurs : 8 retrouvés
+  directement, 3 avec une liste à vérifier, 2 non retrouvés (Bayard
+  jeunesse, Éditions du Rocher : pas de préfixe dans Wikidata).
 - **Wikidata (étape 2, commencée le 18/12/2026)** : licence CC0 lue
   (Wikidata:Licensing). Graines : maisons d'édition (Q2085381, Q1320047) de
   pays France (2 054), puis leurs « organisation mère » (P749) et

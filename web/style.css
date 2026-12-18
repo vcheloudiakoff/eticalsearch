@@ -89,7 +89,7 @@ input:focus-visible, button:focus-visible, a:focus-visible {
 
 .resultats { list-style: none; padding: 0; margin: .5rem 0; }
 .resultats li { border-bottom: 1px solid var(--bord); }
-.resultats a {
+.resultats > li > a, .resultats li.autres a, li.livre .resultats a {
   display: flex; align-items: baseline; gap: .5rem; flex-wrap: wrap;
   padding: .8rem .25rem; text-decoration: none; color: var(--texte);
 }
@@ -259,3 +259,17 @@ details.suivi[open] > summary { margin-bottom: .5rem; }
 .resultats li.autres { border-bottom: 0; padding: .8rem .25rem; }
 .resultats li.autres > details > summary { color: var(--doux); cursor: pointer; }
 .resultats li.autres .resultats { margin-left: .5rem; }
+
+/* livre (ISBN) et scan */
+li.livre { border: 1px solid var(--bord); background: var(--surface); border-radius: 8px; padding: 1rem; list-style: none; }
+.livre-isbn { font-size: .85rem; color: var(--doux); margin: 0; }
+.livre-titre { font-size: 1.2rem; font-weight: 600; margin: .2rem 0; }
+.livre-editeur { font-size: 1.05rem; }
+li.livre .reponse { margin-top: 1rem; }
+.scanner { margin-top: .5rem; }
+.scan { position: fixed; inset: 0; background: rgba(0,0,0,.85); color: #fff; display: flex;
+  flex-direction: column; align-items: center; justify-content: center; gap: 1rem; z-index: 10; padding: 1rem; }
+.scan-video { max-width: 100%; max-height: 60vh; border-radius: 8px; }
+li.livre a { color: var(--lien); }
+li.livre .livre-editeur a { font-weight: 600; }
+li.livre .reponse-texte { font-size: 1rem; }

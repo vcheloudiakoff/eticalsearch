@@ -16,7 +16,7 @@ recherche tolérante, API et fiche). Étape 2 à venir.
 
 ```sh
 docker compose up -d --build              # Elasticsearch + API et interface
-docker compose run --rm imports tout      # télécharge (≈ 1 Go) et indexe les sources (≈ 2 min)
+docker compose run --rm imports tout      # télécharge (≈ 1 Go) et indexe les sources (≈ 4 min la 1re fois)
 ```
 
 Puis ouvrir <http://localhost:8000>. Documentation de l'API :
@@ -30,6 +30,7 @@ Puis ouvrir <http://localhost:8000>. Documentation de l'API :
 | [Arcom, base de transparence des médias](https://www.arcom.fr/nous-connaitre-notre-institution/regulation-europeenne-et-internationale/base-de-donnees-sur-la-transparence-des-medias) | aucune licence ouverte : reportée | — |
 | [data.gouv.fr, carte v21.1 recopiée](https://www.data.gouv.fr/datasets/medias-francais-qui-possede-quoi) | ODC-By 1.0 | 1 |
 | [Base Sirene](https://www.data.gouv.fr/datasets/base-sirene-des-entreprises-et-de-leurs-etablissements-siren-siret) (Insee), secteurs édition, presse, radio, télévision | Licence Ouverte 2.0 | 1 bis |
+| [BODACC](https://www.data.gouv.fr/datasets/bodacc) (DILA), annonces des sociétés connues | Licence Ouverte 2.0 | 1 bis |
 | Wikidata (P127, P749) | CC0 | 2 |
 | Open Food Facts | ODbL 1.0 | 2 |
 | RappelConso | Licence Ouverte 2.0 | 2 |

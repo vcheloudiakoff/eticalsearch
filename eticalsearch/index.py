@@ -108,6 +108,7 @@ MAPPINGS = {
                     "entites": {"type": "keyword"},
                 }
             },
+            "url": {"type": "keyword", "index": False},
         },
     },
     "sources": {

@@ -109,6 +109,7 @@ class Fait:
     texte: str
     source: str
     references: list[dict] = field(default_factory=list)  # [{"libelle": ..., "entites": [...]}]
+    url: str | None = None     # lien vers le document source (ex. annonce BODACC)
 
     def __post_init__(self) -> None:
         if self.theme not in THEMES:

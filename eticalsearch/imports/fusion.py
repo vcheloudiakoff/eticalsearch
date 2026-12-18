@@ -24,7 +24,7 @@ class RapprochementManquant(Exception):
 
 
 def fusionner(mdiplo: dict, carte: dict | None, rapprochements: dict,
-              sirene: dict | None = None) -> dict:
+              sirene: dict | None = None, bodacc: dict | None = None) -> dict:
     entites = {e.id: e for e in mdiplo["entites"]}
     liens = list(mdiplo["liens"])
     faits: list[Fait] = list(mdiplo["faits"])
@@ -97,6 +97,13 @@ def fusionner(mdiplo: dict, carte: dict | None, rapprochements: dict,
             if e.id in entites:
                 raise RapprochementManquant(f"Sirene : identifiant en double {e.id}")
             entites[e.id] = e
+
+    if bodacc is not None:
+        sources.append(bodacc["source"])
+        for x in bodacc["faits"]:
+            if x.entite not in entites:
+                raise RapprochementManquant(f"BODACC : fait {x.id} pour une entité inconnue")
+            faits.append(x)
 
     return {
         "sources": sources,

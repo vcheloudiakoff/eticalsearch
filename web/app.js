@@ -9,7 +9,7 @@ const GENRES = {
 const NATURES = {
   capital: "capital", controle: "contrôle", participation: "participation", marque: "marque",
 };
-const SOURCES_COURTES = { mdiplo: "mdiplo", carte2025: "carte 2025" };
+const SOURCES_COURTES = { mdiplo: "mdiplo", carte2025: "carte 2025", sirene: "Sirene", bodacc: "BODACC" };
 const MOIS_COURTS = ["janv.", "févr.", "mars", "avr.", "mai", "juin", "juil.", "août",
   "sept.", "oct.", "nov.", "déc."];
 
@@ -178,9 +178,34 @@ function blocFait(f) {
   return h("div", { class: "carte" },
     h("p", {}, f.texte),
     f.via ? h("p", { class: "note" }, "Hérité de ", lienFiche(f.via)) : null,
+    f.source === "bodacc" && f.references.length ? h("p", { class: "note" }, "Société citée : ",
+      f.references.flatMap((r) => r.entites).map((x, i) => [i ? ", " : "", lienFiche(x)])) : null,
     h("p", { class: "source" },
-      `${nomSource(f.source)}, ${f.anciennete.texte}`,
-      f.nature === "proprietaire_final" ? " Propriétaire final déclaré." : ""));
+      f.source === "bodacc" ? `BODACC, publié le ${dateFr(f.date)}. `
+        : `${nomSource(f.source)}, ${f.anciennete.texte}`,
+      f.nature === "proprietaire_final" ? " Propriétaire final déclaré." : "",
+      f.url ? h("a", { href: f.url, rel: "noopener noreferrer" }, "Voir l'annonce") : null));
+}
+
+const VISIBLES = 5;
+
+function blocFaits(faits) {
+  // les annonces BODACC, nombreuses, sont regroupées ; les autres faits d'abord
+  const bodacc = faits.filter((f) => f.source === "bodacc");
+  const autres = faits.filter((f) => f.source !== "bodacc");
+  const sortie = autres.map(blocFait);
+  if (bodacc.length) {
+    sortie.push(h("h3", {}, `Annonces légales (BODACC) : ${bodacc.length}`),
+      h("p", { class: "note" }, "Événements légaux publiés au BODACC : création, capital, ",
+        "administration, ventes, procédures. Le BODACC ne publie pas les actionnaires."),
+      ...bodacc.slice(0, VISIBLES).map(blocFait));
+    if (bodacc.length > VISIBLES) {
+      sortie.push(h("details", {},
+        h("summary", {}, `Voir les ${bodacc.length - VISIBLES} annonces plus anciennes`),
+        bodacc.slice(VISIBLES).map(blocFait)));
+    }
+  }
+  return sortie;
 }
 
 function rendreFiche(f, conteneur) {
@@ -247,9 +272,9 @@ function rendreFiche(f, conteneur) {
 
   sections.push(h("h2", {}, "Faits"));
   if (f.faits.message) sections.push(h("p", { class: "encadre" }, f.faits.message));
-  sections.push(...f.faits.propres.map(blocFait));
+  sections.push(...blocFaits(f.faits.propres));
   if (f.faits.herites.length) {
-    sections.push(h("h3", {}, "Hérités des détenteurs"), ...f.faits.herites.map(blocFait));
+    sections.push(h("h3", {}, "Hérités des détenteurs"), ...blocFaits(f.faits.herites));
   }
 
   sections.push(h("h2", {}, "Sources de cette fiche"), listeSources(f.sources));

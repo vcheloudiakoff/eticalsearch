@@ -16,6 +16,7 @@ compatible avec les licences des autres sources.
 | [Base de transparence des médias](https://www.arcom.fr/nous-connaitre-notre-institution/regulation-europeenne-et-internationale/base-de-donnees-sur-la-transparence-des-medias) | Arcom | **non importée** : aucune licence ouverte, accord exprès de l'Arcom requis |
 | [Médias français : qui possède quoi ? (carte v21.1 recopiée)](https://www.data.gouv.fr/datasets/medias-francais-qui-possede-quoi) | compte data.gouv.fr « jeanne-dumonta », d'après Le Monde diplomatique et Acrimed | ODC-By 1.0 |
 | [Base Sirene des entreprises](https://www.data.gouv.fr/datasets/base-sirene-des-entreprises-et-de-leurs-etablissements-siren-siret) | Insee | Licence Ouverte 2.0 |
+| [BODACC, annonces commerciales](https://www.data.gouv.fr/datasets/bodacc) | DILA | Licence Ouverte 2.0 |
 | [Wikidata](https://www.wikidata.org/) | Contributeurs de Wikidata | CC0 1.0 |
 | [Open Food Facts](https://world.openfoodfacts.org/) | Contributeurs d'Open Food Facts | ODbL 1.0 |
 | [RappelConso](https://rappel.conso.gouv.fr/) | DGCCRF, via data.gouv.fr | Licence Ouverte 2.0 |

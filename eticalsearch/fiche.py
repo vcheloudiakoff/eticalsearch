@@ -110,6 +110,7 @@ class Contexte:
                             "entites": [self.ref(e) for e in r["entites"]]}
                            for r in f.get("references", [])],
             "anciennete": self.anciennete(f["date"], f["source"]),
+            "url": f.get("url"),
         }
         if via:
             sortie["via"] = self.ref(via)

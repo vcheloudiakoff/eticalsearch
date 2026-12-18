@@ -191,7 +191,11 @@ Décisions :
 - **Ordre** : registre d'abord (trouver et identifier l'entreprise), puis
   l'étape 3 (repli web ciblé sur « qui possède »), puis Wikidata.
 - Les entrepreneurs individuels (personnes physiques) ne sont pas importés.
-- Dirigeants : **non importés pour l'instant**. Source et licence du champ
+- **BODACC** (DILA, Licence Ouverte), décidé le 18/12/2026 : annonces
+  légales des sociétés connues, en faits datés avec lien vers l'annonce.
+  Dépôts de comptes exclus (sans contenu). Ne donne jamais les actionnaires.
+- Dirigeants : **non importés pour l'instant** comme entités (ils
+  apparaissent dans le texte des annonces BODACC, tels que publiés). Source et licence du champ
   « dirigeants » de l'API Recherche d'entreprises non vérifiées ; un
   dirigeant n'est de toute façon pas un propriétaire.
 

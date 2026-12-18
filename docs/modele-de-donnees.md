@@ -43,6 +43,10 @@ d'origine reste dans `qualificatif` et `valeur_brute`.
   activité, forme, création, effectif, catégorie) : ni lien ni fait de
   détention. Pas encore rapprochée des entités mdiplo (ex. le média « BFM TV »
   et la société éditrice « BFM TV » sont deux entités).
+- **BODACC** (DILA, extraction du 18/12/2026) : un **fait** par annonce et
+  par société connue citée (thème « juridique », nature `bodacc_<famille>`),
+  texte officiel mis en forme sans interprétation, lien `url` vers
+  l'annonce. Les autres sociétés connues citées sont dans `references`.
 - **Arcom** : reporté (pas de licence ouverte, voir `docs/PLAN.md` §6).
 
 Aucune source n'écrase une autre : une entité garde la liste de ses sources,

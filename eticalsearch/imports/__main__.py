@@ -19,7 +19,7 @@ from pathlib import Path
 
 import yaml
 
-from . import carte2025, fusion, mdiplo, sirene
+from . import bodacc, carte2025, fusion, mdiplo, sirene
 
 RACINE = Path(os.environ.get("ETICALSEARCH_RACINE", Path(__file__).resolve().parents[2]))
 CONFIG = RACINE / "config"
@@ -31,7 +31,7 @@ def _yaml(nom: str) -> dict:
         return yaml.safe_load(f) or {}
 
 
-def charger(avec_sirene: bool = True) -> tuple[dict, dict, dict | None]:
+def charger(avec_sirene: bool = True) -> tuple[dict, dict, dict | None, dict | None]:
     sources = _yaml("sources.yaml")
     raw = DATA / "raw"
     m = mdiplo.normaliser_source(mdiplo.telecharger_source(sources["mdiplo"], raw), sources["mdiplo"])
@@ -42,10 +42,16 @@ def charger(avec_sirene: bool = True) -> tuple[dict, dict, dict | None]:
         print("Lecture de Sirene (quelques minutes)…", file=sys.stderr, flush=True)
         s = sirene.normaliser_source(
             sirene.telecharger_source(sources["sirene"], raw), sources["sirene"])
-    return m, c, s
+    b = None
+    if s is not None:
+        connus = {e.identifiants["siren"]: e.id for e in s["entites"]}
+        print(f"Annonces BODACC de {len(connus)} sociétés…", file=sys.stderr, flush=True)
+        chemins = bodacc.telecharger_source(sources["bodacc"], list(connus), raw)
+        b = bodacc.normaliser_source(chemins, connus, sources["bodacc"])
+    return m, c, s, b
 
 
-def rapport(m: dict, c: dict, f: dict, sir: dict | None = None) -> str:
+def rapport(m: dict, c: dict, f: dict, sir: dict | None = None, bod: dict | None = None) -> str:
     lignes = ["# Rapport d'import", ""]
     for s in f["sources"]:
         lignes.append(f"- {s.id} : {s.nom} — données du {s.date_donnees}, version {s.version[:12]}, "
@@ -75,6 +81,13 @@ def rapport(m: dict, c: dict, f: dict, sir: dict | None = None) -> str:
         lignes.append(f"- retenues (secteurs, actives, diffusibles, personnes morales) : {len(sir['entites'])}")
         for code, n in sorted(Counter(e.attributs["sirene"]["activite"] for e in sir["entites"]).items()):
             lignes.append(f"  - {code} : {n}")
+    if bod is not None:
+        lignes += ["", "## BODACC", ""]
+        lignes.append(f"- annonces lues (hors dépôts de comptes) : {bod['lues']}")
+        lignes.append(f"- faits créés : {len(bod['faits'])}, pour "
+                      f"{len({x.entite for x in bod['faits']})} sociétés")
+        for nature, n in sorted(Counter(x.nature for x in bod["faits"]).items()):
+            lignes.append(f"  - {nature} : {n}")
     lignes += ["", "## Avertissements", ""]
     avert_sirene = sir["avertissements"] if sir else []
     if len(avert_sirene) > 20:
@@ -105,17 +118,17 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--sans-sirene", action="store_true", help="ne pas lire Sirene (plus rapide)")
     args = p.parse_args(argv)
 
-    m, c, s = charger(avec_sirene=not args.sans_sirene and args.commande != "proposer")
+    m, c, s, b = charger(avec_sirene=not args.sans_sirene and args.commande != "proposer")
     regles = _yaml("rapprochements.yaml")
     if args.commande == "proposer":
         sys.stdout.write(fusion.proposer(m, c, regles))
         return 0
     try:
-        f = fusion.fusionner(m, c, regles, s)
+        f = fusion.fusionner(m, c, regles, s, b)
     except fusion.RapprochementManquant as e:
         print(e, file=sys.stderr)
         return 2
-    texte = rapport(m, c, f, s)
+    texte = rapport(m, c, f, s, b)
     dossier = sauver(f, texte)
     print(texte)
     print(f"Résultat écrit dans {dossier}")

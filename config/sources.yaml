@@ -74,3 +74,20 @@ sirene:
   # Unités retenues : actives, diffusibles, personnes morales.
   etat: A
   exclure_categories_juridiques: ["1000"]   # entrepreneurs individuels
+
+# BODACC : annonces légales (création, capital, administration, ventes,
+# scissions, procédures collectives, radiations) des sociétés déjà connues.
+# Jamais les actionnaires. Décidé le 18/12/2026.
+bodacc:
+  nom: "BODACC, annonces commerciales"
+  producteur: "Direction de l'information légale et administrative (DILA)"
+  url: https://www.data.gouv.fr/datasets/bodacc
+  licence: Licence-Ouverte-2.0
+  licence_url: https://www.etalab.gouv.fr/licence-ouverte-open-licence/
+  attribution: "BODACC, DILA, Licence Ouverte 2.0"
+  # Les annonces sont publiées en continu : on fige la date d'extraction.
+  # Changer cette date = retélécharger les annonces.
+  date_extraction: "2026-12-18"
+  note: >-
+    Le BODACC publie les événements légaux des sociétés (création, capital,
+    dirigeants, ventes, procédures). Il ne publie pas leurs actionnaires.

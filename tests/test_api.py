@@ -112,9 +112,10 @@ def test_interface_et_politique_de_contenu(client):
     assert r.status_code == 200 and "À qui appartient" in r.text
     csp = r.headers["content-security-policy"]
     assert "default-src 'self'" in csp
-    # Aucune ressource externe. Seule exception : un lien cliquable (pas un
-    # chargement) vers la fiche officielle de l'annuaire des entreprises.
-    liens_autorises = ["https://annuaire-entreprises.data.gouv.fr/entreprise/"]
+    # Aucune ressource externe. Seules exceptions : des liens cliquables (pas
+    # des chargements) vers les fiches officielles (annuaire, registre INPI).
+    liens_autorises = ["https://annuaire-entreprises.data.gouv.fr/entreprise/",
+                       "https://data.inpi.fr/entreprises/"]
     for page in ("index.html", "fiche.html", "sources.html", "style.css", "app.js"):
         texte = client.get(f"/{page}").text
         for lien in liens_autorises:

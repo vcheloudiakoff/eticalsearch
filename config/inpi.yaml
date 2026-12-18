@@ -1,0 +1,52 @@
+# Registre national des entreprises (INPI), consulté à la demande : la fiche
+# d'une société est demandée au registre quand quelqu'un l'ouvre, puis gardée
+# sur le serveur pour tous. Décidé le 18/12/2026 (docs/PLAN.md).
+
+source:
+  nom: "Registre national des entreprises (RNE)"
+  producteur: "Institut national de la propriété industrielle (INPI)"
+  url: https://data.inpi.fr
+  licence: "Licence de réutilisation des données du RNE (2024)"
+  licence_url: https://www.inpi.fr/sites/default/files/Licence%20donn%C3%A9es%20RNE_2024_0.pdf
+  attribution: "Registre national des entreprises, INPI"
+  url_telechargement: https://registre-national-entreprises.inpi.fr/api
+  note: >-
+    Consulté société par société, à la demande. La date affichée avec chaque
+    information est celle de la dernière mise à jour de la société au registre.
+
+api: https://registre-national-entreprises.inpi.fr/api
+# CGU de data.inpi.fr, art. 6.1 : au plus 10 requêtes par minute.
+requetes_par_minute: 10
+# Une société consultée n'est redemandée qu'après ce délai.
+redemander_apres_jours: 90
+# Après une erreur, attendre avant de réessayer la même société.
+reessayer_apres_heures: 6
+
+# Lien affiché vers la fiche publique de la société.
+url_fiche: "https://data.inpi.fr/entreprises/{siren}"
+
+# Rôles (roleEntreprise). Seuls les codes dont le sens a été vérifié sur un
+# document officiel ont un libellé ; les autres sont affichés avec leur code.
+roles:
+  "65":
+    libelle: Administrateur
+    verifie: "libelleSecondRoleEntreprise renvoyé par l'API (Groupe Eyrolles, 18/12/2026)"
+  "73":
+    libelle: Président
+    verifie: "attestation RNE de F.E.H (985 385 574), 18/12/2026"
+
+# Observations du greffe exclues de l'affichage : elles peuvent viser des
+# personnes (capacité, sanctions, interdictions ; art. A.123-69 du code de
+# commerce et RGPD art. 10). Comparaison sans accents ni majuscules.
+observations_exclues:
+  - faillite personnelle
+  - interdiction de gerer
+  - interdiction de diriger
+  - interdiction d'exercer
+  - incapacite
+  - tutelle
+  - curatelle
+  - condamn
+  - sanction
+  - penal
+  - casier

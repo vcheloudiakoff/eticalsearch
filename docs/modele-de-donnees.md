@@ -47,6 +47,24 @@ d'origine reste dans `qualificatif` et `valeur_brute`.
   par société connue citée (thème « juridique », nature `bodacc_<famille>`),
   texte officiel mis en forme sans interprétation, lien `url` vers
   l'annonce. Les autres sociétés connues citées sont dans `references`.
+- **Registre national des entreprises** (INPI, consulté à la demande) : quand
+  une fiche de société est ouverte, l'API du registre est interrogée (au plus
+  10 requêtes par minute pour tout le site) et un **résumé** est gardé dans
+  l'index `registre`, que les imports ne touchent pas. Il est fusionné à la
+  lecture, sans rien remplacer (l'entité de l'import garde son nom) :
+  - dirigeants actifs : entités `personne:rne-<slug>-<empreinte>` (nom et
+    premier prénom seulement ; l'empreinte, calculée sur nom, prénoms, mois
+    et année de naissance, reconnaît la même personne d'une société à
+    l'autre ; la date n'est pas gardée) et faits `rne_role`, `rne_dirigeants` ;
+  - **lien** `capital` [100, 100] seulement si la société déclare un associé
+    unique qui est aussi son dirigeant et qu'elle n'a qu'un dirigeant ; sinon
+    fait `rne_associe_unique` ;
+  - mentions du greffe (`rne_observation`), sauf celles qui peuvent viser
+    une personne (liste dans `config/inpi.yaml`) ;
+  - actes et comptes déposés (`rne_acte`, `rne_comptes`) : type et date,
+    lien vers data.inpi.fr, contenu jamais recopié.
+  Les rôles n'ont un libellé que si son sens a été vérifié sur un document
+  officiel (`config/inpi.yaml`) ; sinon le code est affiché.
 - **Arcom** : reporté (pas de licence ouverte, voir `docs/PLAN.md` §6).
 
 Aucune source n'écrase une autre : une entité garde la liste de ses sources,

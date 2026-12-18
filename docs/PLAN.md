@@ -239,7 +239,21 @@ la « Licence de réutilisation des informations du RNE » (2024, homologuée) :
   sociétés anciennes servies (pas seulement le flux) ; fiche JSON (dont
   indicateurAssocieUnique, pouvoirs), liste des actes typés (typeRdd :
   type d'acte et décision), comptes (C sociaux, K consolidés), comptes saisis
-  en JSON, PDF téléchargeables. Aucun quota visible dans les en-têtes.
+  en JSON, PDF téléchargeables. Aucun quota visible dans les en-têtes ; la
+  documentation (v3.0, janv. 2024) cite un code 429 « quotas journaliers ».
+  La recherche par dénomination (« contient ») est inutilisable pour nous :
+  684 résultats en vrac pour « EYROLLES », dont des entrepreneurs individuels.
+- **Décidé le 18/12/2026** : consultation **à la demande**. Ouvrir la fiche
+  d'une société de la base déclenche sa consultation (file unique, 10
+  requêtes/min) ; le résumé est gardé sur le serveur pour tous (index
+  `registre`, hors imports), redemandé après 90 jours. Rien de ce que tape ou
+  ouvre une personne n'est enregistré. Lecture des PDF par règles fixes
+  (pypdf, BSD) validée ; reconnaissance de texte (Tesseract) écartée pour
+  l'instant, à revoir après mesure de la part de PDF scannés.
+- Codes de rôle (roleEntreprise) : aucune table officielle trouvée dans la
+  documentation v3.0. Vérifiés : 65 Administrateur (libellé renvoyé par
+  l'API), 73 Président (attestation RNE de F.E.H). Les autres sont affichés
+  avec leur code.
 - Le registre indique « associé unique dirigeant personne physique » : pour
   une SASU ou une EURL, l'actionnaire est connu sans lire de PDF (essai :
   F.E.H, 985385574, détenue par son président).

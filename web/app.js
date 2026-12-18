@@ -9,7 +9,10 @@ const GENRES = {
 const NATURES = {
   capital: "capital", controle: "contrôle", participation: "participation", marque: "marque",
 };
-const SOURCES_COURTES = { mdiplo: "mdiplo", carte2025: "carte 2025", sirene: "Sirene", bodacc: "BODACC" };
+const SOURCES_COURTES = {
+  mdiplo: "mdiplo", carte2025: "carte 2025", sirene: "Sirene", bodacc: "BODACC",
+  inpi: "registre (INPI)",
+};
 const MOIS_COURTS = ["janv.", "févr.", "mars", "avr.", "mai", "juin", "juil.", "août",
   "sept.", "oct.", "nov.", "déc."];
 
@@ -28,8 +31,8 @@ function h(tag, attrs, ...enfants) {
   return el;
 }
 
-async function api(chemin) {
-  const r = await fetch(chemin, { headers: { Accept: "application/json" } });
+async function api(chemin, methode = "GET") {
+  const r = await fetch(chemin, { method: methode, headers: { Accept: "application/json" } });
   const corps = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error(corps.erreur || `erreur ${r.status}`);
   return corps;
@@ -205,38 +208,90 @@ function blocIdentite(s, source) {
         rel: "noopener noreferrer" }, "Fiche officielle")));
 }
 
+function blocRegistreIdentite(r, siren, avecSiren) {
+  const ligne = (titre, valeur) => valeur ? [h("dt", {}, titre), h("dd", {}, valeur)] : null;
+  const montant = (x) => x.toLocaleString("fr-FR", { maximumFractionDigits: 2 });
+  return h("div", { class: "carte" },
+    h("dl", { class: "identite" },
+      avecSiren ? ligne("SIREN", siren.replace(/(\d{3})(\d{3})(\d{3})/, "$1 $2 $3")) : null,
+      ligne("Capital", r.capital !== null && r.capital !== undefined
+        ? `${montant(r.capital)} ${r.devise || ""}`.trim() : null),
+      ligne("Associé unique", r.associe_unique === true ? "oui"
+        : r.associe_unique === false ? "non (plusieurs associés)" : null)),
+    h("p", { class: "source" },
+      `Registre national des entreprises (INPI)${r.mis_a_jour ? `, mis à jour le ${dateFr(r.mis_a_jour)}` : ""}. `,
+      h("a", { href: `https://data.inpi.fr/entreprises/${encodeURIComponent(siren)}`,
+        rel: "noopener noreferrer", target: "_blank" }, "Voir sur data.inpi.fr")));
+}
+
 function blocFait(f) {
   return h("div", { class: "carte" },
     h("p", {}, f.texte),
     f.via ? h("p", { class: "note" }, "Hérité de ", lienFiche(f.via)) : null,
     f.source === "bodacc" && f.references.length ? h("p", { class: "note" }, "Société citée : ",
       f.references.flatMap((r) => r.entites).map((x, i) => [i ? ", " : "", lienFiche(x)])) : null,
-    h("p", { class: "source" },
-      f.source === "bodacc" ? `BODACC, publié le ${dateFr(f.date)}. `
-        : `${nomSource(f.source)}, ${f.anciennete.texte}`,
+    f.source === "inpi" && f.nature === "rne_role" && f.references.length ? h("p", { class: "note" },
+      "Société : ", f.references.flatMap((r) => r.entites).map((x, i) => [i ? ", " : "", lienFiche(x)])) : null,
+    f.source === "inpi" && f.nature === "rne_dirigeants" ? h("p", { class: "note" },
+      "Fiches : ", f.references.flatMap((r) => r.entites).map((x, i) => [i ? ", " : "", lienFiche(x)])) : null,
+    h("p", { class: "source" }, sourceFait(f),
       f.nature === "proprietaire_final" ? " Propriétaire final déclaré." : "",
-      f.url ? h("a", { href: f.url, rel: "noopener noreferrer" }, "Voir l'annonce") : null));
+      f.url ? h("a", f.source === "inpi"
+        // CGU de data.inpi.fr, art. 8.1 : source citée, nouvelle fenêtre
+        ? { href: f.url, rel: "noopener noreferrer", target: "_blank" }
+        : { href: f.url, rel: "noopener noreferrer" },
+      f.source === "inpi" ? "Voir sur data.inpi.fr" : "Voir l'annonce") : null));
+}
+
+function sourceFait(f) {
+  if (f.source === "bodacc") return `BODACC, publié le ${dateFr(f.date)}. `;
+  if (f.source === "inpi") {
+    if (f.nature === "rne_acte" || f.nature === "rne_comptes")
+      return `Registre national des entreprises (INPI), déposé le ${dateFr(f.date)}. `;
+    if (f.nature === "rne_observation")
+      return `Registre national des entreprises (INPI), mention du ${dateFr(f.date)}. `;
+    return `Registre national des entreprises (INPI), mis à jour le ${dateFr(f.date)}. `;
+  }
+  return `${nomSource(f.source)}, ${f.anciennete.texte}`;
 }
 
 const VISIBLES = 5;
 
-function blocFaits(faits) {
-  // les annonces BODACC, nombreuses, sont regroupées ; les autres faits d'abord
-  const bodacc = faits.filter((f) => f.source === "bodacc");
-  const autres = faits.filter((f) => f.source !== "bodacc");
-  const sortie = autres.map(blocFait);
-  if (bodacc.length) {
-    sortie.push(h("h3", {}, `Annonces légales (BODACC) : ${bodacc.length}`),
-      h("p", { class: "note" }, "Événements légaux publiés au BODACC : création, capital, ",
-        "administration, ventes, procédures. Le BODACC ne publie pas les actionnaires."),
-      ...bodacc.slice(0, VISIBLES).map(blocFait));
-    if (bodacc.length > VISIBLES) {
-      sortie.push(h("details", {},
-        h("summary", {}, `Voir les ${bodacc.length - VISIBLES} annonces plus anciennes`),
-        bodacc.slice(VISIBLES).map(blocFait)));
-    }
+function groupe(liste, titre, note, plusAnciens) {
+  if (!liste.length) return [];
+  const sortie = [h("h3", {}, `${titre} : ${liste.length}`), h("p", { class: "note" }, note),
+    ...liste.slice(0, VISIBLES).map(blocFait)];
+  if (liste.length > VISIBLES) {
+    sortie.push(h("details", {},
+      h("summary", {}, liste.length - VISIBLES === 1
+        ? `Voir ${plusAnciens[0]}` : `Voir les ${liste.length - VISIBLES} ${plusAnciens[1]}`),
+      liste.slice(VISIBLES).map(blocFait)));
   }
   return sortie;
+}
+
+const DEPOTS = new Set(["rne_acte", "rne_comptes"]);
+
+function blocFaits(faits) {
+  // les annonces et les dépôts, nombreux, sont regroupés ; les autres faits d'abord
+  const bodacc = faits.filter((f) => f.source === "bodacc");
+  const depots = faits.filter((f) => f.source === "inpi" && DEPOTS.has(f.nature));
+  const mentions = faits.filter((f) => f.nature === "rne_observation");
+  const autres = faits.filter((f) => f.source !== "bodacc" && !DEPOTS.has(f.nature)
+    && f.nature !== "rne_observation");
+  return [
+    ...autres.map(blocFait),
+    ...groupe(mentions, "Mentions inscrites par le greffe (registre INPI)",
+      "Recopiées telles quelles. Certaines concernent un établissement secondaire et non la "
+      + "société entière (par exemple une « radiation » d'établissement).", ["la mention plus ancienne", "mentions plus anciennes"]),
+    ...groupe(depots, "Actes et comptes déposés au greffe (registre INPI)",
+      "Liste des documents officiels déposés. Leur contenu n'est pas recopié ici : il peut "
+      + "contenir des données personnelles. Il se consulte sur data.inpi.fr (compte gratuit).",
+      ["le dépôt plus ancien", "dépôts plus anciens"]),
+    ...groupe(bodacc, "Annonces légales (BODACC)",
+      "Événements légaux publiés au BODACC : création, capital, administration, ventes, "
+      + "procédures. Le BODACC ne publie pas les actionnaires.", ["l'annonce plus ancienne", "annonces plus anciennes"]),
+  ];
 }
 
 function rendreFiche(f, conteneur) {
@@ -249,12 +304,15 @@ function rendreFiche(f, conteneur) {
 
   const sir = (e.attributs || {}).sirene;
   if (sir) sections.push(blocIdentite(sir, f.sources.find((s) => s.id === "sirene")));
+  const rne = (e.attributs || {}).inpi;
+  if (rne) sections.push(blocRegistreIdentite(rne, e.identifiants.siren, !sir));
 
   // désaccords d'abord : c'est ce qu'il ne faut pas manquer
   const graves = f.comparaisons.filter((c) => c.statut !== "concordant");
   if (graves.length) sections.push(...graves.map(blocComparaison));
 
   sections.push(h("h2", {}, `Qui détient ${e.nom} ?`));
+  if (f.registre) sections.push(h("div", { id: "registre" }, blocRegistre(f.registre)));
   if (!f.detention.detenue) sections.push(h("div", { class: "encadre" },
     h("p", {}, f.detention.message),
     f.detention.precision ? h("p", {}, f.detention.precision) : null));
@@ -329,15 +387,71 @@ function listeSources(sources) {
   ]));
 }
 
+/* ---------- registre (INPI), consulté à la demande ---------- */
+
+const heureFr = (iso) => new Date(iso).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" });
+
+function blocRegistre(r) {
+  const consulte = r.consulte_le ? ` le ${dateFr(r.consulte_le)}` : "";
+  switch (r.etat) {
+    case "a_demander":
+    case "en_attente":
+    case "en_cours": {
+      const attente = r.pause_jusqua
+        ? `Le quota quotidien de l'INPI est atteint : reprise vers ${heureFr(r.pause_jusqua)}.`
+        : r.position > 0 ? `${r.position} société${r.position > 1 ? "s" : ""} avant celle-ci, `
+          + `environ ${Math.max(1, Math.round(r.attente_estimee_s / 60))} min.`
+          : "Quelques secondes.";
+      return h("p", { class: "encadre attente" },
+        h("strong", {}, "Consultation du registre national des entreprises (INPI) en cours… "),
+        attente, " La fiche se complétera d'elle-même. Le registre est interrogé au plus ",
+        "10 fois par minute pour tout le site ; le résultat est ensuite gardé pour tous.");
+    }
+    case "fait":
+      return h("p", { class: "source" }, `Registre national des entreprises (INPI) consulté${consulte}.`);
+    case "inconnu":
+      return h("p", { class: "encadre" },
+        `Société introuvable au registre national des entreprises (consulté${consulte}).`);
+    case "erreur":
+      return h("p", { class: "encadre" },
+        `Le registre national des entreprises n'a pas pu être consulté${consulte}. `,
+        "Un nouvel essai sera fait plus tard.");
+    default:
+      return null; // consultation non configurée sur ce serveur
+  }
+}
+
+async function suivreRegistre(f, id, conteneur) {
+  // ouvrir la fiche vaut demande de consultation ; rien d'autre n'est envoyé
+  let r = f.registre;
+  if (!r || !["a_demander", "en_attente", "en_cours"].includes(r.etat)) return;
+  try {
+    if (r.etat === "a_demander") r = await api(`/api/registre/${r.siren}`, "POST");
+    while (["a_demander", "en_attente", "en_cours"].includes(r.etat)) {
+      document.getElementById("registre")?.replaceChildren(blocRegistre(r));
+      await new Promise((ok) => setTimeout(ok, r.position > 3 ? 15000 : 3000));
+      r = await api(`/api/registre/${r.siren}`);
+    }
+    rendreFiche(await api(`/api/entite/${encodeURIComponent(id)}`), conteneur);
+  } catch (e) {
+    document.getElementById("registre")?.replaceChildren(
+      h("p", { class: "encadre" }, `Suivi de la consultation du registre interrompu : ${e.message}`));
+  }
+}
+
 async function pageFiche() {
   const conteneur = document.getElementById("fiche");
   const id = new URLSearchParams(location.search).get("id");
   if (!id) { conteneur.replaceChildren(h("p", { class: "etat" }, "Aucune entité demandée.")); return; }
+  let f;
   try {
-    rendreFiche(await api(`/api/entite/${encodeURIComponent(id)}`), conteneur);
+    f = await api(`/api/entite/${encodeURIComponent(id)}`);
+    rendreFiche(f, conteneur);
   } catch (e) {
     conteneur.replaceChildren(h("p", { class: "etat" }, `Fiche indisponible : ${e.message}`));
+    return;
   }
+  suivreRegistre(f, id, conteneur);
 }
 
 async function pageSources() {

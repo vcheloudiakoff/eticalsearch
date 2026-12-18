@@ -4,12 +4,17 @@
     GET /api/entite/{id}             fiche complète
     GET /api/sources                 sources, licences, dates
     GET /api/repli?nom=…             liens de recherche web préparés (repli)
+    GET /api/registre/{siren}        état de la consultation du registre (INPI)
+    POST /api/registre/{siren}       demande la consultation (fiche ouverte)
     GET /                            interface (web/)
 
 Lancement : uvicorn --factory eticalsearch.api.app:creer_app
 
 Les liens, les noms des entités et les sources sont gardés en mémoire (la
-base est petite) et rechargés quand un nouvel import a basculé les alias.
+base est petite) et rechargés quand un nouvel import a basculé les alias ou
+quand une société vient d'être consultée au registre. Les données du
+registre (index `registre`, hors imports) s'ajoutent à celles de l'import
+sans les remplacer.
 Aucune ressource tierce : la politique de sécurité du contenu l'interdit.
 """
 
@@ -29,6 +34,9 @@ from fastapi.staticfiles import StaticFiles
 
 from .. import fiche, index
 from ..graphe import Graphe
+from ..inpi import registre as inpi_registre
+from ..inpi.client import Client as ClientInpi
+from ..inpi.service import Registre
 from ..modele import GENRES
 from ..recherche import REGLES, chercher
 from ..repli import modeles as repli_modeles
@@ -44,8 +52,11 @@ class Donnees:
 
     VERIFIER_TOUTES_LES = 10.0  # secondes
 
-    def __init__(self, es: Elasticsearch, prefixe: str):
+    def __init__(self, es: Elasticsearch, prefixe: str, registre: Registre | None = None,
+                 reglages_inpi: dict | None = None):
         self.es, self.prefixe = es, prefixe
+        self.registre, self.reglages_inpi = registre, reglages_inpi or {}
+        self.faits_registre: dict[str, list[dict]] = {}
         self._verrou = threading.Lock()
         self._version: str | None = None
         self._verifie = 0.0
@@ -54,7 +65,8 @@ class Donnees:
         self.sources: dict[str, dict] = {}
 
     def _version_courante(self) -> str:
-        return ",".join(sorted(self.es.indices.get_alias(name=f"{self.prefixe}liens").keys()))
+        version = ",".join(sorted(self.es.indices.get_alias(name=f"{self.prefixe}liens").keys()))
+        return f"{version}|{self.registre.generation if self.registre else 0}"
 
     def _tout(self, nom: str) -> list[dict]:
         return [h["_source"] for h in helpers.scan(
@@ -62,16 +74,51 @@ class Donnees:
 
     def a_jour(self) -> "Donnees":
         with self._verrou:
-            if time.monotonic() - self._verifie < self.VERIFIER_TOUTES_LES and self._version:
+            generation = f"|{self.registre.generation if self.registre else 0}"
+            # une consultation du registre se voit tout de suite ; un import, en 10 s
+            if (time.monotonic() - self._verifie < self.VERIFIER_TOUTES_LES and self._version
+                    and self._version.endswith(generation)):
                 return self
             version = self._version_courante()
             if version != self._version:
-                self.graphe = Graphe.depuis_dicts(self._tout("liens"))
+                liens = self._tout("liens")
                 self.entites = {e["id"]: e for e in self._tout("entites")}
                 self.sources = {s["id"]: s for s in self._tout("sources")}
+                liens += self._ajouter_registre()
+                self.graphe = Graphe.depuis_dicts(liens)
                 self._version = version
             self._verifie = time.monotonic()
         return self
+
+    def _ajouter_registre(self) -> list[dict]:
+        """Fusionne les sociétés consultées au registre ; renvoie leurs liens."""
+        self.faits_registre = {}
+        if not self.registre:
+            return []
+        resumes = self.registre.tout()
+        liens: list[dict] = []
+        for resume in resumes:
+            m = inpi_registre.vers_modele(resume, self.reglages_inpi)
+            for e in m["entites"]:
+                e = e.vers_dict()
+                base = self.entites.get(e["id"])
+                if base is None:
+                    self.entites[e["id"]] = e
+                    continue
+                # l'entité de l'import garde son nom ; le registre s'ajoute
+                if inpi_registre.SOURCE_ID not in base["sources"]:
+                    base["sources"] = base["sources"] + [inpi_registre.SOURCE_ID]
+                base["attributs"] = {**e["attributs"], **base["attributs"]}
+                base["identifiants"] = {**e["identifiants"], **base["identifiants"]}
+            liens += [l.vers_dict() for l in m["liens"]]
+            for f in m["faits"]:
+                self.faits_registre.setdefault(f.entite, []).append(f.vers_dict())
+        if resumes:
+            self.sources[inpi_registre.SOURCE_ID] = inpi_registre.construire_source(
+                self.reglages_inpi,
+                max(r.get("mis_a_jour") or r["consulte_le"][:10] for r in resumes),
+                max(r["consulte_le"] for r in resumes)).vers_dict()
+        return liens
 
     def faits(self, ids: list[str]) -> dict[str, list[dict]]:
         if not ids:
@@ -81,6 +128,12 @@ class Donnees:
         sortie: dict[str, list[dict]] = {}
         for h in r["hits"]["hits"]:
             sortie.setdefault(h["_source"]["entite"], []).append(h["_source"])
+        for eid in ids:
+            if eid in self.faits_registre:
+                tous = sortie.get(eid, []) + self.faits_registre[eid]
+                tous.sort(key=lambda f: f["id"])
+                tous.sort(key=lambda f: f["date"], reverse=True)
+                sortie[eid] = tous
         return sortie
 
 
@@ -89,13 +142,24 @@ def lire_peremption() -> dict:
     return yaml.safe_load(chemin.read_text("utf-8")) or {}
 
 
+def lire_reglages_inpi() -> dict:
+    return yaml.safe_load((RACINE / "config" / "inpi.yaml").read_text("utf-8")) or {}
+
+
 def creer_app(es: Elasticsearch | None = None, prefixe: str | None = None,
-              aujourdhui=None, web: Path | None = None) -> FastAPI:
-    """`aujourdhui` : fonction renvoyant la date du jour (remplaçable en test)."""
+              aujourdhui=None, web: Path | None = None, client_inpi=None) -> FastAPI:
+    """`aujourdhui` : fonction renvoyant la date du jour (remplaçable en test).
+    `client_inpi` : client du registre ; par défaut, construit d'après
+    l'environnement (absent si INPI_UTILISATEUR n'est pas défini)."""
     es = es or index.client()
     prefixe = index.PREFIXE if prefixe is None else prefixe
     aujourdhui = aujourdhui or date.today
-    donnees = Donnees(es, prefixe)
+    reglages_inpi = lire_reglages_inpi()
+    if client_inpi is None:
+        client_inpi = ClientInpi.depuis_environnement(
+            reglages_inpi["api"], reglages_inpi.get("requetes_par_minute", 10))
+    registre = Registre(es, prefixe, client_inpi, reglages_inpi)
+    donnees = Donnees(es, prefixe, registre, reglages_inpi)
     peremption = lire_peremption()
     reglages_repli = repli_modeles.charger(RACINE / "config")
 
@@ -142,7 +206,25 @@ def creer_app(es: Elasticsearch | None = None, prefixe: str | None = None,
         e = d.entites[eid]
         sortie["repli"] = repli_modeles.repli(reglages_repli, e["nom"],
                                               secteurs=repli_modeles.secteurs_de(e))
+        siren = (e.get("identifiants") or {}).get("siren")
+        sortie["registre"] = registre.etat(siren) if siren else None
         return sortie
+
+    def siren_connu(siren: str) -> str:
+        if not (len(siren) == 9 and siren.isdigit()):
+            raise HTTPException(400, "SIREN invalide : 9 chiffres attendus")
+        # seulement les sociétés de la base : pas de consultation arbitraire
+        if inpi_registre.id_societe(siren) not in donnees.a_jour().entites:
+            raise HTTPException(404, "société inconnue de la base")
+        return siren
+
+    @app.get("/api/registre/{siren}")
+    def registre_etat(siren: str):
+        return registre.etat(siren_connu(siren))
+
+    @app.post("/api/registre/{siren}")
+    def registre_demander(siren: str):
+        return registre.demander(siren_connu(siren))
 
     @app.get("/api/repli")
     def repli(nom: str = Query(..., min_length=1, max_length=200)):

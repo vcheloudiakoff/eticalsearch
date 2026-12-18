@@ -1,0 +1,21 @@
+# Licence des données
+
+Le **code** d'Eticalsearch est sous licence AGPL-3.0 (voir `LICENSE`).
+
+La **base de données** construite par Eticalsearch (entités, liens, faits)
+est mise à disposition sous la licence
+[Open Database License (ODbL) 1.0](https://opendatacommons.org/licenses/odbl/1-0/).
+Ce choix est imposé par Open Food Facts (ODbL, partage à l'identique) et
+compatible avec les licences des autres sources.
+
+## Attributions
+
+| Source | Producteur | Licence |
+|---|---|---|
+| [Médias français : qui possède quoi ?](https://github.com/mdiplo/Medias_francais) | Le Monde diplomatique et Acrimed | ODC-By 1.0 |
+| [Wikidata](https://www.wikidata.org/) | Contributeurs de Wikidata | CC0 1.0 |
+| [Open Food Facts](https://world.openfoodfacts.org/) | Contributeurs d'Open Food Facts | ODbL 1.0 |
+| [RappelConso](https://rappel.conso.gouv.fr/) | DGCCRF, via data.gouv.fr | Licence Ouverte 2.0 |
+
+Chaque information affichée par Eticalsearch renvoie à sa source et à sa
+date de consultation.

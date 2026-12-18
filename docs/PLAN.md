@@ -150,17 +150,12 @@ ayant fourni les bonnes réponses.*
 
 ## 5. Décisions à prendre avant de coder (difficiles à défaire)
 
-1. **Licence du code.** Je propose **AGPL-3.0** : c'est un service web, l'AGPL
-   oblige quiconque l'héberge à publier ses modifications. Alternative : EUPL-1.2.
-2. **Licence des données publiées.** Dès qu'on mélange Open Food Facts (ODbL,
-   partage à l'identique), la base dérivée doit être publiée sous **ODbL**.
-   ODC-By (mdiplo), CC0 (Wikidata) et Licence Ouverte (RappelConso) sont
-   compatibles avec ce choix. Je propose ODbL pour l'ensemble dès le départ.
-3. **Elasticsearch ou OpenSearch.** Le brief dit Elasticsearch. Depuis
-   fin 2024, Elasticsearch est aussi distribué sous AGPL-3.0 (en plus de
-   SSPL et Elastic License), donc compatible avec « code libre ».
-   OpenSearch (Apache-2.0) est l'alternative. Je propose de rester sur
-   Elasticsearch, image officielle, en version AGPL.
+1. ~~Licence du code~~ — **décidé le 18/12/2026 : AGPL-3.0** (`LICENSE`),
+   la même que celle qu'Elasticsearch propose.
+2. ~~Licence des données~~ — **décidé le 18/12/2026 : ODbL 1.0**
+   (`DATA_LICENSE.md`), imposée par Open Food Facts.
+3. ~~Elasticsearch ou OpenSearch~~ — **décidé le 18/12/2026 : Elasticsearch**,
+   utilisé sous sa licence AGPL-3.0.
 4. **Maillons périmés.** mdiplo n'a pas de date par lien. Je propose : date
    du maillon = date de la version du jeu de données (dernier commit), et
    « périmé » au-delà de 12 mois, seuil réglable dans `config/peremption.yaml`.

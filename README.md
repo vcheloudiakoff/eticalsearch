@@ -19,3 +19,8 @@ ses sources.
 | Wikidata (P127, P749) | CC0 | 2 |
 | Open Food Facts | ODbL 1.0 | 2 |
 | RappelConso | Licence Ouverte 2.0 | 2 |
+
+## Licences
+
+- Code : [AGPL-3.0](LICENSE)
+- Données : [ODbL 1.0](DATA_LICENSE.md), avec l'attribution de chaque source

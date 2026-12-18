@@ -243,8 +243,22 @@ la « Licence de réutilisation des informations du RNE » (2024, homologuée) :
 - Le registre indique « associé unique dirigeant personne physique » : pour
   une SASU ou une EURL, l'actionnaire est connu sans lire de PDF (essai :
   F.E.H, 985385574, détenue par son président).
-- Compte : portail unique INPI Connect. CGU : lien du formulaire cassé ;
-  page https://data.inpi.fr/content/editorial/cgu non lue (refuse les robots).
+- Compte : portail unique INPI Connect. CGU de data.inpi.fr (« Portail V 3 »,
+  janvier 2023) lues le 18/12/2026 sur une copie enregistrée par l'utilisateur
+  (le lien du formulaire est cassé, la page refuse les robots). Points utiles :
+  - art. 6.1 : interdit l'extraction d'une partie « substantielle » des bases,
+    soit plus de 10 % du flux annuel par an et/ou **plus de 10 requêtes par
+    minute**. Non tranché : si cette limite vise aussi l'API (l'art. 6.4
+    renvoie à la licence open data). **Règle du projet** : au plus 10
+    requêtes par minute vers l'API, cache local, aucune requête répétée ;
+  - art. 9.1 : informations ni altérées ni dénaturées, source et date de
+    dernière mise à jour mentionnées (comme la licence) ;
+  - art. 8.1 : lien profond permis si la source est mentionnée, ouverture
+    dans une nouvelle fenêtre, pas de cadre (iframe) ;
+  - art. 5.1 : la date de naissance diffusée est tronquée du jour et la
+    commune de résidence peut figurer ; on n'importe ni l'une ni l'autre ;
+  - art. 3 : usage « personnel pour ses besoins propres » du service de
+    recherche ; la réutilisation relève de la licence (art. 4.4, 6.4).
 
 ### Étape 3 : moteurs web (vérifié le 18/12/2026)
 

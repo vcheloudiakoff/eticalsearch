@@ -221,16 +221,30 @@ la « Licence de réutilisation des informations du RNE » (2024, homologuée) :
   transformation, combinaison et publication autorisées (art. 2.1, 2.2).
 - Obligations : citer la source et la date de dernière mise à jour ; ne pas
   suggérer de caution de l'INPI ; ne pas induire en erreur (art. 2.4, 4.4).
-- **À vérifier avant import** : art. 2.5, restrictions sur les critères de
-  recherche de l'article A.123-69 du code de commerce (de mémoire : pas de
-  recherche par nom de personne physique) ; art. 3, RGPD (n'afficher que
-  nom et rôle, jamais date de naissance ni commune).
+- Art. 2.5 → article A.123-69 du code de commerce (lu le 18/12/2026, en
+  vigueur depuis le 21/01/2009) : ne peuvent être utilisés comme critères de
+  recherche 1° la capacité des personnes ; 2° les sanctions personnelles ou
+  patrimoniales des procédures collectives visant commerçants ou dirigeants ;
+  3° les mesures d'incapacité ou d'interdiction de gérer ; 4° les poursuites
+  et sanctions pénales. La recherche par nom reste permise. **Règle du
+  projet** : aucune recherche ni aucun filtre sur ces informations, quelle que
+  soit la source (BODACC compris) ; le texte des faits n'est pas indexé pour
+  la recherche.
+- Art. 3, RGPD : n'afficher que nom et rôle, jamais date de naissance ni
+  commune. Le masquage des PDF par l'INPI est incomplet (essai : date de
+  naissance et adresse non masquées dans un rapport d'apport) : ne jamais
+  republier les PDF ni en recopier des extraits ; lien vers data.inpi.fr.
+- API RNE testée le 18/12/2026 (accès demandé, accordé automatiquement) :
+  connexion identifiant + mot de passe sans double authentification ;
+  sociétés anciennes servies (pas seulement le flux) ; fiche JSON (dont
+  indicateurAssocieUnique, pouvoirs), liste des actes typés (typeRdd :
+  type d'acte et décision), comptes (C sociaux, K consolidés), comptes saisis
+  en JSON, PDF téléchargeables. Aucun quota visible dans les en-têtes.
 - Le registre indique « associé unique dirigeant personne physique » : pour
   une SASU ou une EURL, l'actionnaire est connu sans lire de PDF (essai :
   F.E.H, 985385574, détenue par son président).
-- Compte : portail unique INPI, double authentification ou FranceConnect+.
-  Non vérifié : identifiants techniques pour l'API (un serveur ne peut pas
-  recevoir de SMS), CGU (introuvables depuis la page d'accueil).
+- Compte : portail unique INPI Connect. CGU : lien du formulaire cassé ;
+  page https://data.inpi.fr/content/editorial/cgu non lue (refuse les robots).
 
 ### Étape 3 : moteurs web (vérifié le 18/12/2026)
 

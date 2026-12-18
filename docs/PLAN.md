@@ -251,9 +251,30 @@ la « Licence de réutilisation des informations du RNE » (2024, homologuée) :
   (pypdf, BSD) validée ; reconnaissance de texte (Tesseract) écartée pour
   l'instant, à revoir après mesure de la part de PDF scannés.
 - Codes de rôle (roleEntreprise) : aucune table officielle trouvée dans la
-  documentation v3.0. Vérifiés : 65 Administrateur (libellé renvoyé par
-  l'API), 73 Président (attestation RNE de F.E.H). Les autres sont affichés
-  avec leur code.
+  documentation v3.0. Vérifiés en recoupant le registre et des annonces
+  BODACC nommant les mêmes personnes ou sociétés : 51 Président du conseil
+  d'administration, 65 Administrateur (libellé renvoyé par l'API), 70
+  Directeur général délégué, 71 et 72 Commissaire aux comptes titulaire et
+  suppléant, 73 Président. Les autres sont affichés avec leur code. Les
+  commissaires aux comptes ne comptent pas comme dirigeants pour la règle de
+  l'associé unique (`config/inpi.yaml`).
+- Dépôts du guichet unique (depuis 2023) : type dans `libelle`, pas dans
+  `typeRdd`.
+- **Lecture des actes (18/12/2026)** : jusqu'à 5 actes par société (rapports
+  d'apport, apports, augmentations de capital, statuts), lus en mémoire par
+  pypdf, jamais écrits sur disque. Une règle : « apport de N titres de la
+  société X (SIREN) » dans un acte déposé par B → lien B → X « au moins »
+  N / total (total lu juste après le SIREN de X), ou part non chiffrée si le
+  total manque. Nombre en lettres et en chiffres comparés ; en cas d'écart,
+  la valeur la plus basse sert de borne et l'écart est affiché. Essai réel :
+  F.E.H → Groupe Eyrolles (apports de 3 159 actions le 14/05/2024 et 3 915 le
+  12/05/2026, sur 63 180). Actes scannés : signalés, non lus ; sur Éditions
+  Eyrolles, les 4 actes lus (2014-2018) sont scannés.
+- **Holdings dans Sirene (18/12/2026)** : 64.20Z, 66.30Z, 70.10Z ajoutés
+  (≈ 385 000 sociétés, base à 404 691 entités) pour que les sociétés de tête
+  soient trouvables et consultables. BODACC téléchargé pour les secteurs
+  suivis seulement. L'API lit désormais les entités à la demande (cache) au
+  lieu de tout garder en mémoire.
 - Le registre indique « associé unique dirigeant personne physique » : pour
   une SASU ou une EURL, l'actionnaire est connu sans lire de PDF (essai :
   F.E.H, 985385574, détenue par son président).

@@ -71,6 +71,14 @@ sirene:
     "60.10Z": "Édition et diffusion de programmes radio"
     "60.20A": "Édition de chaînes généralistes"
     "60.20B": "Édition de chaînes thématiques"
+  # Sociétés holdings, ajoutées le 18/12/2026 pour que les sociétés de tête
+  # (ex. « Famille Eyrolles Holding », classée 66.30Z) soient trouvables par
+  # la recherche et consultables au registre. Pas d'annonces BODACC pour
+  # elles (trop nombreuses : environ 385 000).
+  holdings:
+    "64.20Z": "Activités des sociétés holding"
+    "66.30Z": "Gestion de fonds"
+    "70.10Z": "Activités des sièges sociaux"
   # Unités retenues : actives, diffusibles, personnes morales.
   etat: A
   exclure_categories_juridiques: ["1000"]   # entrepreneurs individuels

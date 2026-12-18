@@ -2,7 +2,7 @@
 
 Lit le stock des unités légales (CSV dans une archive zip, ~30 millions de
 lignes) en flux, sans tout charger en mémoire, et ne garde que :
-- les activités listées dans config/sources.yaml (`secteurs`) ;
+- les activités listées dans config/sources.yaml (`secteurs`, `holdings`) ;
 - les unités actives (`etat`) et diffusibles (statut de diffusion « O ») ;
 - les personnes morales (les entrepreneurs individuels sont exclus).
 
@@ -117,6 +117,7 @@ def entite_depuis_ligne(l: dict, secteurs: dict[str, str]) -> Entite:
 def normaliser_source(chemin: Path, config: dict, date_consultation: str | None = None) -> dict:
     date_consultation = date_consultation or datetime.now(timezone.utc).isoformat(timespec="seconds")
     secteurs = {str(k): v for k, v in config["secteurs"].items()}
+    secteurs |= {str(k): v for k, v in (config.get("holdings") or {}).items()}
     exclues = {str(c) for c in config.get("exclure_categories_juridiques", [])}
     etat = config.get("etat", "A")
     entites, avertissements = [], []

@@ -149,7 +149,9 @@ def ecrire(es: Elasticsearch, donnees: dict[str, list[dict]], prefixe: str = PRE
             )
             neufs[nom] = neuf
             actions = ({"_index": neuf, "_id": d["id"], "_source": d} for d in donnees.get(nom, []))
-            comptes[nom], _ = helpers.bulk(es, actions, raise_on_error=True, refresh="wait_for")
+            # un seul rafraîchissement à la fin (par paquet, c'est ~1 s chacun)
+            comptes[nom], _ = helpers.bulk(es, actions, raise_on_error=True, chunk_size=2000)
+            es.indices.refresh(index=neuf)
     except Exception:
         if neufs:
             es.indices.delete(index=",".join(neufs.values()))

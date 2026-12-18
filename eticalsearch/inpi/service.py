@@ -20,7 +20,7 @@ from datetime import datetime, timedelta, timezone
 
 from elasticsearch import Elasticsearch, NotFoundError, helpers
 
-from . import registre
+from . import actes, registre
 from .client import Client, ErreurRegistre, QuotaDepasse
 
 journal = logging.getLogger("eticalsearch.inpi")
@@ -114,8 +114,9 @@ class Registre:
                   "etat_dernier": doc["etat"] if doc else None,
                   "erreur": doc.get("erreur") if doc else None}
         if attente:
-            # 2 requêtes par société (fiche, documents)
-            sortie.update(attente, attente_estimee_s=int((attente["position"] + 1) * 2 * intervalle))
+            # par société : fiche, documents, puis quelques actes
+            par_societe = 2 + self.reglages.get("actes_lus_max", 0)
+            sortie.update(attente, attente_estimee_s=int((attente["position"] + 1) * par_societe * intervalle))
             if pause:
                 sortie["pause_jusqua"] = pause.isoformat(timespec="seconds")
         elif not self.actif:
@@ -196,4 +197,29 @@ class Registre:
             return
         resume = registre.resumer(siren, fiche, documents, self.reglages)
         resume["consulte_le"] = horodatage
+        resume["lectures"], resume["lecture_incomplete"] = self._lire_actes(siren, resume["actes"])
         self._ecrire({"siren": siren, "etat": "fait", "consulte_le": horodatage, "resume": resume})
+
+    def _lire_actes(self, siren: str, liste: list[dict]) -> tuple[list[dict], bool]:
+        """Télécharge et lit les actes les plus utiles ; le PDF reste en mémoire."""
+        lectures = []
+        for a in actes.a_lire(liste, self.reglages.get("actes_lus_max", 0)):
+            base = {"acte": a["id"], "date_depot": a["date_depot"],
+                    "types": [t["type"] for t in a["types"]]}
+            try:
+                pdf = self.client.pdf_acte(a["id"])
+            except QuotaDepasse:
+                with self._verrou:
+                    self._pause_jusqua = self.horloge() + PAUSE_QUOTA
+                return lectures, True
+            except ErreurRegistre as e:
+                lectures.append({**base, "erreur": str(e)})
+                continue
+            try:
+                lectures.append({**base, **actes.lire(pdf, siren)})
+            except Exception as e:  # PDF illisible : on le note, on continue
+                journal.warning("acte %s illisible : %s", a["id"], type(e).__name__)
+                lectures.append({**base, "erreur": f"PDF illisible ({type(e).__name__})"})
+            finally:
+                del pdf
+        return lectures, False

@@ -38,7 +38,7 @@ d'origine reste dans `qualificatif` et `valeur_brute`.
   absents de mdiplo deviennent des entités dont la seule source est
   `carte2025`.
 - **Sirene** (Insee, 1er déc. 2026) : une entité `organisation:siren-<SIREN>`
-  par société des secteurs retenus (`config/sources.yaml`), active,
+  par société des secteurs retenus et des holdings (`config/sources.yaml`), active,
   diffusible, personne morale. Identité seulement (`attributs.sirene` :
   activité, forme, création, effectif, catégorie) : ni lien ni fait de
   détention. Pas encore rapprochée des entités mdiplo (ex. le média « BFM TV »
@@ -63,6 +63,10 @@ d'origine reste dans `qualificatif` et `valeur_brute`.
     une personne (liste dans `config/inpi.yaml`) ;
   - actes et comptes déposés (`rne_acte`, `rne_comptes`) : type et date,
     lien vers data.inpi.fr, contenu jamais recopié.
+  - apports lus dans les actes (`rne_apport`, sur les deux sociétés) et
+    **lien** « au moins » de la société déposante vers la société dont elle a
+    reçu des titres (`capital` [N/total, 100], ou `participation` non
+    chiffrée si le total manque) ; détail dans `eticalsearch/inpi/actes.py`.
   Les rôles n'ont un libellé que si son sens a été vérifié sur un document
   officiel (`config/inpi.yaml`) ; sinon le code est affiché.
 - **Arcom** : reporté (pas de licence ouverte, voir `docs/PLAN.md` §6).

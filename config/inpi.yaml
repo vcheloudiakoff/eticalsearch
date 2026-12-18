@@ -19,6 +19,10 @@ api: https://registre-national-entreprises.inpi.fr/api
 requetes_par_minute: 10
 # Une société consultée n'est redemandée qu'après ce délai.
 redemander_apres_jours: 90
+# Actes lus par société (rapports d'apport, apports, augmentations de
+# capital, statuts ; les plus utiles puis les plus récents). Une requête
+# chacun : à 10 requêtes par minute, 5 actes = 30 secondes de plus.
+actes_lus_max: 5
 # Après une erreur, attendre avant de réessayer la même société.
 reessayer_apres_heures: 6
 
@@ -33,7 +37,25 @@ roles:
     verifie: "libelleSecondRoleEntreprise renvoyé par l'API (Groupe Eyrolles, 18/12/2026)"
   "73":
     libelle: Président
-    verifie: "attestation RNE de F.E.H (985 385 574), 18/12/2026"
+    verifie: "attestation RNE de F.E.H (985 385 574), 18/12/2026 ; BODACC du 13/01/2015 (808 652 267)"
+  "51":
+    libelle: Président du conseil d'administration
+    verifie: "BODACC du 18/01/2023 (775 662 604), même personne"
+  "70":
+    libelle: Directeur général délégué
+    verifie: "BODACC du 23/09/2009 (775 662 604), même personne, second rôle 65 Administrateur"
+  "71":
+    libelle: Commissaire aux comptes titulaire
+    controle: true
+    verifie: "BODACC du 13/01/2015 (808 652 267) : BEWIZ AUDIT, code 71 au registre"
+  "72":
+    libelle: Commissaire aux comptes suppléant
+    controle: true
+    verifie: "BODACC du 13/01/2015 (808 652 267) : SOCIETE AUXILIAIRE DE GESTION ET D'EXPERTISE, code 72"
+# `controle: true` : rôle de contrôle, pas de direction. Un commissaire aux
+# comptes ne dirige pas la société et ne peut pas en être associé (règles
+# d'indépendance du code de commerce) : il n'est pas compté parmi les
+# dirigeants pour la règle « associé unique, seul dirigeant ».
 
 # Observations du greffe exclues de l'affichage : elles peuvent viser des
 # personnes (capacité, sanctions, interdictions ; art. A.123-69 du code de

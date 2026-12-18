@@ -91,6 +91,19 @@ def test_actes_dedoublonnes_et_confidentiels_exclus():
     assert r["bilans"][0]["type"] == "K"
 
 
+def test_actes_du_guichet_unique():
+    docs = {"actes": [
+        {"id": "g1", "dateDepot": "2026-05-12", "confidentiality": "Public", "deleted": False,
+         "typeDocument": "PJ_163", "libelle": "Le rapport du commissaire aux apports"},
+        {"id": "g2", "dateDepot": "2026-05-12", "confidentiality": "Public", "deleted": False,
+         "typeDocument": "PJ_02", "libelle": "Copie des statuts mis à jour"},
+        {"id": "g3", "dateDepot": "2026-05-12", "confidentiality": "Public", "deleted": False}]}
+    r = registre.resumer("1", fiche(), docs, REGLAGES)
+    assert [(a["id"], [t["type"] for t in a["types"]]) for a in r["actes"]] == [
+        ("g1", ["Le rapport du commissaire aux apports"]), ("g2", ["Copie des statuts mis à jour"]),
+        ("g3", [])]
+
+
 def test_observations_sensibles_exclues():
     obs = [{"dateAjout": "2020-01-02", "etatObs": "Ajout", "texte": "Apport partiel d'actif à la société X"},
            {"dateAjout": "2021-01-02", "etatObs": "Ajout",
@@ -133,16 +146,28 @@ def test_associe_unique_societe_dirigeante():
     assert l.de == "organisation:siren-987654321"
 
 
+def test_commissaires_aux_comptes_ne_comptent_pas_comme_dirigeants():
+    societe = lambda role, nom, siren: {"roleEntreprise": role, "typeDePersonne": "ENTREPRISE", "actif": True,
+                                        "entreprise": {"denomination": nom, "siren": siren}}
+    m = modele(pouvoirs=[societe("73", "MERE SA", "987654321"), societe("71", "AUDIT A", "111111111"),
+                         societe("72", "AUDIT B", "222222222")], unique=True, unique_dirigeant=True)
+    (l,) = m["liens"]
+    assert l.de == "organisation:siren-987654321"
+    (f,) = [f for f in m["faits"] if f.nature == "rne_dirigeants"]
+    assert f.texte == ("Dirigeants déclarés au registre : MERE SA (Président). Contrôle des comptes : "
+                       "AUDIT A (commissaire aux comptes titulaire) ; AUDIT B (commissaire aux comptes suppléant).")
+
+
 def test_pas_d_associe_unique_pas_de_lien():
     m = modele(pouvoirs=[personne("73", "Dupont", ["Jean"])])
     assert m["liens"] == []
 
 
 def test_roles_non_verifies_affiches_avec_leur_code():
-    m = modele(pouvoirs=[personne("73", "Dupont", ["Jean"]), personne("51", "Durand", ["Anne"])])
+    m = modele(pouvoirs=[personne("73", "Dupont", ["Jean"]), personne("28", "Durand", ["Anne"])])
     (f,) = [f for f in m["faits"] if f.nature == "rne_dirigeants"]
     assert f.texte == ("Dirigeants déclarés au registre : Jean Dupont (Président) ; "
-                       "Anne Durand (rôle de code 51).")
+                       "Anne Durand (rôle de code 28).")
     roles = [f for f in m["faits"] if f.nature == "rne_role"]
     assert {f.entite.split("-")[1] for f in roles} == {"jean", "anne"}
 
@@ -192,6 +217,37 @@ class FauxClient:
         self.appels.append(("documents", siren))
         return DOCUMENTS
 
+    def pdf_acte(self, identifiant):
+        self.appels.append(("acte", identifiant))
+        return pdf_minimal([
+            "Par decisions de l'associe unique en date du 12 mai 2026, apport en nature de",
+            "trois mille neuf cent quinze (3.915) actions de la societe Groupe Test SA",
+            "(775 662 604 RCS Paris). Groupe Test SA (775 662 604 RCS Paris). Son capital",
+            "s'eleve a 1.832.220 euros, divise en 63.180 actions ordinaires.",
+        ] * 3)
+
+
+def pdf_minimal(lignes: list[str]) -> bytes:
+    """Un PDF d'une page avec du texte (Helvetica, ASCII)."""
+    flux = "BT /F1 9 Tf 40 800 Td 12 TL " + " ".join(
+        "(" + l.replace("\\", "\\\\").replace("(", "\\(").replace(")", "\\)") + ") '" for l in lignes) + " ET"
+    objets = [
+        "<< /Type /Catalog /Pages 2 0 R >>",
+        "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+        "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>",
+        "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
+        f"<< /Length {len(flux)} >>\nstream\n{flux}\nendstream",
+    ]
+    sortie, positions = "%PDF-1.4\n", []
+    for i, o in enumerate(objets, 1):
+        positions.append(len(sortie))
+        sortie += f"{i} 0 obj\n{o}\nendobj\n"
+    xref = len(sortie)
+    sortie += f"xref\n0 {len(objets) + 1}\n0000000000 65535 f \n" + "".join(
+        f"{p:010d} 00000 n \n" for p in positions)
+    sortie += f"trailer\n<< /Size {len(objets) + 1} /Root 1 0 R >>\nstartxref\n{xref}\n%%EOF\n"
+    return sortie.encode("latin-1")
+
 
 @pytest.fixture
 def es():
@@ -216,7 +272,7 @@ def test_file_consulte_garde_et_ne_redemande_pas(es):
     assert reg.traiter_un() == "123456789"
     assert reg.etat("123456789")["etat"] == "fait"
     assert reg.demander("123456789")["etat"] == "fait"  # mémoire partagée
-    assert len(client.appels) == 2
+    assert [a[0] for a in client.appels] == ["fiche", "documents", "acte"]
     (resume,) = reg.tout()
     assert resume["dirigeants"][0]["nom"] == "Dupont"
     h[0] += timedelta(days=91)  # trop ancien : redemandé
@@ -287,3 +343,118 @@ def test_api_fiche_puis_registre(es):
         restes = list(es.indices.get(index=f"{prefixe}*").keys())
         if restes:
             es.indices.delete(index=",".join(restes))
+
+
+# --- nombres en lettres -----------------------------------------------------------------
+
+@pytest.mark.parametrize("lettres, valeur", [
+    ("trois mille neuf cent quinze", 3915),
+    ("trois mille cent cinquante-neuf", 3159),
+    ("quatre millions huit cent soixante-seize mille sept cent dix-neuf", 4876719),
+    ("neuf millions cent quarante et un mille trois cent soixante- dix", 9141370),
+    ("quatre-vingt-dix-neuf", 99), ("quatre-vingts", 80), ("deux cents", 200), ("un", 1),
+    ("soixante et onze", 71), ("mille", 1000),
+])
+def test_nombres_en_lettres(lettres, valeur):
+    from eticalsearch.inpi.nombres import en_chiffres
+    assert en_chiffres(lettres) == valeur
+
+
+def test_nombres_divers():
+    from eticalsearch.inpi.nombres import en_chiffres, entier, queue_en_lettres
+    assert en_chiffres("trois actions") is None
+    assert queue_en_lettres("l'apport en nature de trois mille neuf cent quinze") == "trois mille neuf cent quinze"
+    assert (entier("3.915"), entier("63 180"), entier("4.876.719"), entier("12")) == (3915, 63180, 4876719, 12)
+
+
+# --- règle d'apport (texte des pages) ------------------------------------------------------
+
+def test_apport_lettres_et_chiffres_differents():
+    from eticalsearch.inpi.actes import apports
+    pages = ["relative à l'apport en nature de trois mille cent cinquante-neuf (3.915) actions "
+             "de la société Groupe Test, nous avons établi le présent rapport. La société Groupe "
+             "Test SA, société anonyme au capital de 1.832.220 euros, immatriculée au registre du "
+             "commerce et des sociétés sous le numéro 775 662 604 RCS Paris. Son capital s'élève "
+             "à 1.832.220 euros, divisé en 63.180 actions ordinaires. L'apport représente 6 % du "
+             "capital de Groupe Test SA."]
+    (c,) = apports(pages, "985385574")
+    assert (c["siren"], c["nombre"], c["nombre_lettres"], c["total"], c["pourcent_ecrit"]) == \
+        ("775662604", 3915, 3159, 63180, 6.0)
+
+
+def test_apport_de_ses_propres_titres_ignore():
+    from eticalsearch.inpi.actes import apports
+    pages = ["apport de cent (100) actions de la société Holding Test (123 456 789 RCS Paris)."]
+    assert apports(pages, "123456789") == []
+
+
+def test_total_d_une_autre_societe_non_retenu():
+    from eticalsearch.inpi.actes import apports
+    pages = ["apport de cent (100) actions de la société Cible SA (775 662 604 RCS Paris) "
+             "évaluées à un montant de cent euros. " + "x " * 120 +
+             "Le capital social est fixé à 9.141.370 euros, divisé en 9.141.370 actions."]
+    (c,) = apports(pages, "985385574")
+    assert c["total"] is None
+
+
+def test_acte_scanne_signale():
+    from eticalsearch.inpi import actes
+    r = actes.lire(pdf_minimal([]), "1")
+    assert r["scanne"] and r["constats"] == []
+
+
+def test_actes_a_lire_par_priorite():
+    from eticalsearch.inpi.actes import a_lire
+    liste = [{"id": "s", "date_depot": "2026-01-01", "types": [{"type": "Statuts mis à jour"}]},
+             {"id": "p", "date_depot": "2026-02-01", "types": [{"type": "Procès-verbal d'AGO"}]},
+             {"id": "r", "date_depot": "2020-01-01", "types": [{"type": "Rapport du commissaire aux apports"}]},
+             {"id": "s2", "date_depot": "2025-01-01", "types": [{"type": "Statuts mis à jour"}]}]
+    assert [a["id"] for a in a_lire(liste, 3)] == ["r", "s", "s2"]
+
+
+# --- apports dans le modèle -------------------------------------------------------------------
+
+def constat(nombre, lettres, date=None, total=63180, page=1):
+    return {"regle": "apport_titres", "page": page, "siren": "775662604", "nom": "Groupe Test",
+            "titres": "actions", "date_operation": date, "nombre": nombre, "nombre_lettres": lettres,
+            "lettres": "…", "total": total, "pourcent_ecrit": None}
+
+
+def resume_avec(lectures):
+    return {"siren": "985385574", "denomination": "HOLDING TEST", "mis_a_jour": "2026-09-27",
+            "consulte_le": "2026-12-18T10:00:00+00:00", "dirigeants": [], "lectures": lectures}
+
+
+def test_apport_donne_un_lien_au_moins():
+    lect = [{"acte": "a", "date_depot": "2026-05-20", "types": ["Statuts mis à jour"],
+             "constats": [constat(3159, 3159, "14 mai 2024", total=None),
+                          constat(3915, 3915, "12 mai 2026", total=None)]},
+            {"acte": "b", "date_depot": "2026-05-20", "types": ["Rapport du commissaire aux apports"],
+             "constats": [constat(3915, 3915)]}]
+    m = registre.vers_modele(resume_avec(lect), REGLAGES)
+    (l,) = m["liens"]
+    assert (l.de, l.vers, l.part_min, l.part_max) == (
+        "organisation:siren-985385574", "organisation:siren-775662604", 6.2, 100.0)
+    assert l.qualificatif == "au moins" and l.ids_source == ["a", "b"]
+    f = next(f for f in m["faits"] if f.entite == "organisation:siren-985385574" and f.nature == "rne_apport")
+    assert "apport de 3\u202f915 actions le 12 mai 2026" in f.texte
+    assert "au moins 7\u202f074, soit 11,2 %" in f.texte
+    # le fait est aussi sur la société détenue
+    assert any(f.entite == "organisation:siren-775662604" for f in m["faits"])
+
+
+def test_apport_ecart_lettres_chiffres_borne_basse():
+    lect = [{"acte": "b", "date_depot": "2026-05-20", "types": ["Rapport du commissaire aux apports"],
+             "constats": [constat(3915, 3159)]}]
+    m = registre.vers_modele(resume_avec(lect), REGLAGES)
+    (l,) = m["liens"]
+    assert l.part_min == 5.0  # 3 159 / 63 180 : on ne choisit pas
+    f = next(f for f in m["faits"] if f.nature == "rne_apport")
+    assert "Nombre en lettres et en chiffres différents" in f.texte
+
+
+def test_apport_sans_total_part_non_chiffree():
+    lect = [{"acte": "a", "date_depot": "2026-05-20", "types": ["Statuts"],
+             "constats": [constat(100, 100, total=None)]}]
+    (l,) = registre.vers_modele(resume_avec(lect), REGLAGES)["liens"]
+    assert (l.nature, l.part_min, l.qualificatif) == ("participation", None, "au moins 100 actions")

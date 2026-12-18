@@ -116,8 +116,10 @@ def resumer(siren: str, fiche: dict, documents: dict | None, reglages: dict) -> 
             continue
         types = [{"type": nettoyer(t.get("typeActe") or ""), "decision": nettoyer(t.get("decision") or "") or None}
                  for t in a.get("typeRdd") or [] if t.get("typeActe")]
+        if not types and a.get("libelle"):  # dépôts du guichet unique (depuis 2023)
+            types = [{"type": nettoyer(a["libelle"]), "decision": None}]
         date = _date(a.get("dateDepot"))
-        cle = (date, tuple((t["type"], t["decision"]) for t in types))
+        cle = (date, tuple((t["type"], t["decision"]) for t in types)) if types else a.get("id")
         if not date or cle in vus:  # même dépôt enregistré plusieurs fois
             continue
         vus.add(cle)
@@ -233,15 +235,23 @@ def vers_modele(resume: dict, reglages: dict) -> dict:
                       f"de {nom_societe} (SIREN {siren}), selon le registre.",
                 references=[{"libelle": nom_societe, "entites": [societe]}]))
 
+    controle = [d for d in dirigeants if (roles.get(d.get("role") or "") or {}).get("controle")]
+    direction = [d for d in dirigeants if d not in controle]
     if dirigeants:
-        texte = "Dirigeants déclarés au registre : " + " ; ".join(
-            f"{d['_nom']} ({libelle_role(d, roles)})" for d in dirigeants) + "."
+        parties = []
+        if direction:
+            parties.append("Dirigeants déclarés au registre : " + " ; ".join(
+                f"{d['_nom']} ({libelle_role(d, roles)})" for d in direction) + ".")
+        if controle:
+            parties.append("Contrôle des comptes : " + " ; ".join(
+                f"{d['_nom']} ({libelle_role(d, roles).lower()})" for d in controle) + ".")
+        texte = " ".join(parties)
         faits.append(Fait(id=f"{SOURCE_ID}:{siren}:dirigeants", entite=societe, theme="juridique",
                           nature="rne_dirigeants", date=date, texte=texte, source=SOURCE_ID,
                           references=refs, url=url))
 
     # détention : associé unique qui est aussi le seul dirigeant
-    seul = dirigeants[0] if len(dirigeants) == 1 else None
+    seul = direction[0] if len(direction) == 1 else None
     if resume.get("associe_unique") and resume.get("associe_unique_dirigeant") and seul and seul["_id"]:
         liens.append(Lien(
             id=f"{SOURCE_ID}:{siren}:associe-unique", de=seul["_id"], vers=societe,
@@ -281,4 +291,100 @@ def vers_modele(resume: dict, reglages: dict) -> dict:
                                 f"{'/'.join(reversed(b['date_cloture'].split('-')))} déposés ({genre}).",
                           source=SOURCE_ID, url=url))
 
+    m = apports_vers_modele(resume, societe, nom_societe, url)
+    return {"entites": entites + m["entites"], "liens": liens + m["liens"],
+            "faits": faits + m["faits"]}
+
+
+# --- apports lus dans les actes ---------------------------------------------------
+
+def _n(x: int) -> str:
+    return f"{x:,}".replace(",", "\u202f")
+
+
+def _pct(x: float) -> str:
+    return f"{x:.1f}".rstrip("0").rstrip(".").replace(".", ",") + " %"
+
+
+def _jj_mm_aaaa(iso: str) -> str:
+    return "/".join(reversed(iso.split("-")))
+
+
+def apports_vers_modele(resume: dict, societe: str, nom_societe: str, url: str) -> dict:
+    """Apports de titres lus dans les actes de la société : elle a reçu des
+    titres d'une autre société. Lien « au moins » : rien ne dit qu'elle n'en
+    détenait pas déjà, ni qu'elle ne les a pas cédés depuis."""
+    siren = resume["siren"]
+    par_cible: dict[str, list[dict]] = {}
+    for lecture in resume.get("lectures") or []:
+        for c in lecture.get("constats") or []:
+            if c.get("regle") == "apport_titres" and c["siren"] != siren:
+                par_cible.setdefault(c["siren"], []).append({**c, "_lecture": lecture})
+    entites, liens, faits = [], [], []
+    for cible, constats in sorted(par_cible.items()):
+        # opérations : même nombre (en chiffres), dates compatibles
+        operations: list[dict] = []
+        for c in sorted(constats, key=lambda c: (c["date_operation"] is None, c["_lecture"]["date_depot"])):
+            op = next((o for o in operations if o["nombre"] == c["nombre"] and (
+                not o["date"] or not c["date_operation"] or o["date"] == c["date_operation"])), None)
+            if op is None:
+                op = {"nombre": c["nombre"], "date": c["date_operation"], "ecarts": [], "actes": []}
+                operations.append(op)
+            op["date"] = op["date"] or c["date_operation"]
+            l = c["_lecture"]
+            op["actes"].append(f"{(l['types'] or ['acte'])[0]}, acte déposé le "
+                               f"{_jj_mm_aaaa(l['date_depot'])}, page {c['page']}")
+            if c.get("nombre_lettres") is not None and c["nombre_lettres"] != c["nombre"]:
+                op["ecarts"].append(f"« {c['lettres']} ({_n(c['nombre'])}) » "
+                                    f"({(l['types'] or ['acte'])[0]}, acte déposé le "
+                                    f"{_jj_mm_aaaa(l['date_depot'])}, page {c['page']})")
+                op["bas"] = min(op.get("bas", c["nombre"]), c["nombre_lettres"], c["nombre"])
+        totaux = [c["total"] for c in constats if c.get("total")]
+        total = totaux[0] if totaux else None
+        titres = constats[0]["titres"]
+        nom_cible = constats[0]["nom"]
+        cible_id = id_societe(cible)
+        entites.append(Entite(id=cible_id, nom=nom_cible, genre="organisation",
+                              identifiants={"siren": cible}, sources=[SOURCE_ID]))
+        date = max(c["_lecture"]["date_depot"] for c in constats)
+
+        phrases = []
+        for o in operations:
+            p = f"apport de {_n(o['nombre'])} {titres}" + (f" le {o['date']}" if o["date"] else "")
+            p += f" ({' ; '.join(dict.fromkeys(o['actes']))})"
+            phrases.append(p)
+        texte = (f"Selon les actes déposés par {nom_societe}, lus automatiquement, la société a "
+                 f"reçu des {titres} de {nom_cible} (SIREN {cible}) : " + " ; ".join(phrases) + ".")
+        for o in operations:
+            for e in o["ecarts"]:
+                texte += f" Nombre en lettres et en chiffres différents : {e}."
+        # borne basse sûre : le plus grand apport, pris à sa valeur la plus basse
+        bas = max(o.get("bas", o["nombre"]) for o in operations)
+        if total:
+            texte += f" {nom_cible} compte {_n(total)} {titres}."
+            if len(operations) > 1:
+                somme = sum(o.get("bas", o["nombre"]) for o in operations)
+                texte += (f" Si aucun de ces titres n'a été cédé depuis, {nom_societe} en "
+                          f"détiendrait au moins {_n(somme)}, soit {_pct(100 * somme / total)}.")
+        faits.append(Fait(id=f"{SOURCE_ID}:{siren}:apports:{cible}", entite=societe, theme="capital",
+                          nature="rne_apport", date=date, texte=texte, source=SOURCE_ID, url=url,
+                          references=[{"libelle": nom_cible, "entites": [cible_id]}]))
+        faits.append(Fait(id=f"{SOURCE_ID}:{siren}:apports-recus:{cible}", entite=cible_id,
+                          theme="capital", nature="rne_apport", date=date, texte=texte,
+                          source=SOURCE_ID, url=url,
+                          references=[{"libelle": nom_societe, "entites": [societe]}]))
+        if total and bas <= total:
+            part = round(100 * bas / total, 2)
+            liens.append(Lien(
+                id=f"{SOURCE_ID}:{siren}:apport:{cible}", de=societe, vers=cible_id, nature="capital",
+                part_min=part, part_max=100.0, qualificatif="au moins",
+                valeur_brute=f"{_n(bas)} {titres} sur {_n(total)}, reçues par apport (actes lus automatiquement)",
+                date=date, source=SOURCE_ID, ids_source=list(dict.fromkeys(c["_lecture"]["acte"] for c in constats))))
+        else:
+            liens.append(Lien(
+                id=f"{SOURCE_ID}:{siren}:apport:{cible}", de=societe, vers=cible_id,
+                nature="participation", part_min=None, part_max=None,
+                qualificatif=f"au moins {_n(bas)} {titres}",
+                valeur_brute="nombre total de titres inconnu (actes lus automatiquement)",
+                date=date, source=SOURCE_ID, ids_source=list(dict.fromkeys(c["_lecture"]["acte"] for c in constats))))
     return {"entites": entites, "liens": liens, "faits": faits}

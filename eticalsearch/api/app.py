@@ -10,9 +10,10 @@
 
 Lancement : uvicorn --factory eticalsearch.api.app:creer_app
 
-Les liens, les noms des entités et les sources sont gardés en mémoire (la
-base est petite) et rechargés quand un nouvel import a basculé les alias ou
-quand une société vient d'être consultée au registre. Les données du
+Les liens et les sources sont gardés en mémoire, les entités lues à la
+demande (la base compte des centaines de milliers de sociétés). Tout est
+rechargé quand un nouvel import a basculé les alias ou quand une société
+vient d'être consultée au registre. Les données du
 registre (index `registre`, hors imports) s'ajoutent à celles de l'import
 sans les remplacer.
 Aucune ressource tierce : la politique de sécurité du contenu l'interdit.
@@ -23,11 +24,12 @@ from __future__ import annotations
 import os
 import threading
 import time
+from collections import OrderedDict
 from datetime import date
 from pathlib import Path
 
 import yaml
-from elasticsearch import Elasticsearch, helpers
+from elasticsearch import Elasticsearch, NotFoundError, helpers
 from fastapi import FastAPI, HTTPException, Query
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
@@ -47,8 +49,74 @@ CSP = ("default-src 'self'; img-src 'self'; style-src 'self'; script-src 'self';
        "connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'")
 
 
+class Entites:
+    """Entités lues à la demande dans l'index, avec un cache.
+
+    La base compte des centaines de milliers de sociétés : seules celles
+    qui figurent dans des liens sont chargées d'avance (`precharger`). Les
+    entités issues du registre (`registre`) se superposent à celles de
+    l'import sans les remplacer : l'entité de l'import garde son nom.
+    """
+
+    CACHE = 20000
+
+    def __init__(self, es: Elasticsearch, index_entites: str):
+        self.es, self.index = es, index_entites
+        self.memoire: dict[str, dict] = {}
+        self.registre: dict[str, dict] = {}
+        self._cache: OrderedDict[str, dict | None] = OrderedDict()
+        self._verrou = threading.Lock()
+
+    def precharger(self, ids) -> None:
+        manquants = sorted(set(ids) - self.memoire.keys())
+        for i in range(0, len(manquants), 1000):
+            r = self.es.mget(index=self.index, ids=manquants[i:i + 1000])
+            for d in r["docs"]:
+                if d.get("found"):
+                    self.memoire[d["_id"]] = d["_source"]
+
+    def _base(self, eid: str) -> dict | None:
+        if eid in self.memoire:
+            return self.memoire[eid]
+        with self._verrou:
+            if eid in self._cache:
+                self._cache.move_to_end(eid)
+                return self._cache[eid]
+        try:
+            e = self.es.get(index=self.index, id=eid)["_source"]
+        except NotFoundError:
+            e = None
+        with self._verrou:
+            self._cache[eid] = e
+            if len(self._cache) > self.CACHE:
+                self._cache.popitem(last=False)
+        return e
+
+    def get(self, eid: str, defaut=None):
+        base, reg = self._base(eid), self.registre.get(eid)
+        if base is None:
+            return reg if reg is not None else defaut
+        if reg is None:
+            return base
+        return {**base,
+                "sources": base["sources"] + [s for s in reg["sources"] if s not in base["sources"]],
+                "attributs": {**reg["attributs"], **base["attributs"]},
+                "identifiants": {**reg["identifiants"], **base["identifiants"]}}
+
+    def __getitem__(self, eid: str) -> dict:
+        e = self.get(eid)
+        if e is None:
+            raise KeyError(eid)
+        return e
+
+    def __contains__(self, eid) -> bool:
+        return self.get(eid) is not None
+
+
 class Donnees:
-    """Liens, noms et sources en mémoire ; rechargés si l'import a changé."""
+    """Liens et sources en mémoire, entités à la demande ; rechargés si un
+    import a basculé les alias (vérifié toutes les 10 s) ou dès qu'une
+    société a été consultée au registre."""
 
     VERIFIER_TOUTES_LES = 10.0  # secondes
 
@@ -58,15 +126,17 @@ class Donnees:
         self.registre, self.reglages_inpi = registre, reglages_inpi or {}
         self.faits_registre: dict[str, list[dict]] = {}
         self._verrou = threading.Lock()
-        self._version: str | None = None
+        self._import: str | None = None
+        self._generation: int | None = None
         self._verifie = 0.0
+        self._liens_import: list[dict] = []
+        self._sources_import: dict[str, dict] = {}
         self.graphe = Graphe([])
-        self.entites: dict[str, dict] = {}
+        self.entites = Entites(es, f"{prefixe}entites")
         self.sources: dict[str, dict] = {}
 
-    def _version_courante(self) -> str:
-        version = ",".join(sorted(self.es.indices.get_alias(name=f"{self.prefixe}liens").keys()))
-        return f"{version}|{self.registre.generation if self.registre else 0}"
+    def _version_import(self) -> str:
+        return ",".join(sorted(self.es.indices.get_alias(name=f"{self.prefixe}liens").keys()))
 
     def _tout(self, nom: str) -> list[dict]:
         return [h["_source"] for h in helpers.scan(
@@ -74,26 +144,32 @@ class Donnees:
 
     def a_jour(self) -> "Donnees":
         with self._verrou:
-            generation = f"|{self.registre.generation if self.registre else 0}"
-            # une consultation du registre se voit tout de suite ; un import, en 10 s
-            if (time.monotonic() - self._verifie < self.VERIFIER_TOUTES_LES and self._version
-                    and self._version.endswith(generation)):
-                return self
-            version = self._version_courante()
-            if version != self._version:
-                liens = self._tout("liens")
-                self.entites = {e["id"]: e for e in self._tout("entites")}
-                self.sources = {s["id"]: s for s in self._tout("sources")}
-                liens += self._ajouter_registre()
+            generation = self.registre.generation if self.registre else 0
+            change = False
+            if time.monotonic() - self._verifie >= self.VERIFIER_TOUTES_LES or not self._import:
+                version = self._version_import()
+                self._verifie = time.monotonic()
+                if version != self._import:
+                    self._liens_import = self._tout("liens")
+                    self._sources_import = {s["id"]: s for s in self._tout("sources")}
+                    self.entites = Entites(self.es, f"{self.prefixe}entites")
+                    self._import, change = version, True
+            # une consultation du registre se voit tout de suite
+            if change or generation != self._generation:
+                liens = self._liens_import + self._ajouter_registre()
                 self.graphe = Graphe.depuis_dicts(liens)
-                self._version = version
-            self._verifie = time.monotonic()
+                self.entites.precharger({l["de"] for l in liens} | {l["vers"] for l in liens})
+                self._generation = generation
         return self
 
     def _ajouter_registre(self) -> list[dict]:
-        """Fusionne les sociétés consultées au registre ; renvoie leurs liens."""
+        """Sociétés consultées au registre : entités en superposition, faits,
+        source ; renvoie leurs liens."""
         self.faits_registre = {}
+        self.sources = dict(self._sources_import)
+        superposition: dict[str, dict] = {}
         if not self.registre:
+            self.entites.registre = superposition
             return []
         resumes = self.registre.tout()
         liens: list[dict] = []
@@ -101,18 +177,16 @@ class Donnees:
             m = inpi_registre.vers_modele(resume, self.reglages_inpi)
             for e in m["entites"]:
                 e = e.vers_dict()
-                base = self.entites.get(e["id"])
-                if base is None:
-                    self.entites[e["id"]] = e
-                    continue
-                # l'entité de l'import garde son nom ; le registre s'ajoute
-                if inpi_registre.SOURCE_ID not in base["sources"]:
-                    base["sources"] = base["sources"] + [inpi_registre.SOURCE_ID]
-                base["attributs"] = {**e["attributs"], **base["attributs"]}
-                base["identifiants"] = {**e["identifiants"], **base["identifiants"]}
+                deja = superposition.get(e["id"])
+                if deja is None:
+                    superposition[e["id"]] = e
+                else:  # même entité vue depuis deux sociétés : on complète
+                    deja["attributs"] = {**e["attributs"], **deja["attributs"]}
+                    deja["identifiants"] = {**e["identifiants"], **deja["identifiants"]}
             liens += [l.vers_dict() for l in m["liens"]]
             for f in m["faits"]:
                 self.faits_registre.setdefault(f.entite, []).append(f.vers_dict())
+        self.entites.registre = superposition
         if resumes:
             self.sources[inpi_registre.SOURCE_ID] = inpi_registre.construire_source(
                 self.reglages_inpi,

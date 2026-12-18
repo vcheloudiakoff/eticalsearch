@@ -13,6 +13,7 @@ dependencies = [
     "PyYAML>=6",
     "fastapi>=0.115",         # MIT
     "uvicorn>=0.30",          # BSD-3-Clause
+    "pypdf>=5",               # BSD-3-Clause, lecture des actes (registre INPI)
 ]
 
 [project.optional-dependencies]

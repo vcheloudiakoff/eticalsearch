@@ -44,9 +44,14 @@ def charger(avec_sirene: bool = True) -> tuple[dict, dict, dict | None, dict | N
             sirene.telecharger_source(sources["sirene"], raw), sources["sirene"])
     b = None
     if s is not None:
+        # annonces téléchargées pour les secteurs suivis seulement, pas pour
+        # les holdings ; une holding citée par une annonce y est rattachée
+        suivis = {str(k) for k in sources["sirene"]["secteurs"]}
         connus = {e.identifiants["siren"]: e.id for e in s["entites"]}
-        print(f"Annonces BODACC de {len(connus)} sociétés…", file=sys.stderr, flush=True)
-        chemins = bodacc.telecharger_source(sources["bodacc"], list(connus), raw)
+        a_telecharger = [e.identifiants["siren"] for e in s["entites"]
+                         if e.attributs["sirene"]["activite"] in suivis]
+        print(f"Annonces BODACC de {len(a_telecharger)} sociétés…", file=sys.stderr, flush=True)
+        chemins = bodacc.telecharger_source(sources["bodacc"], a_telecharger, raw)
         b = bodacc.normaliser_source(chemins, connus, sources["bodacc"])
     return m, c, s, b
 

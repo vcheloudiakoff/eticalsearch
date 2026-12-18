@@ -28,6 +28,7 @@ class Modele:
     exclure_sites: list[str]
     privilegier_sites: list[str]
     sites_par_secteur: dict[str, list[str]] = field(default_factory=dict)
+    mot_simple: str | None = None
 
 
 @dataclass
@@ -48,10 +49,12 @@ def charger(config: Path) -> Reglages:
             termes=list(d["termes"]), exclure_sites=list(d.get("exclure_sites") or []),
             privilegier_sites=list(d.get("privilegier_sites") or []),
             sites_par_secteur={str(k): list(v) for k, v in (d.get("sites_par_secteur") or {}).items()},
+            mot_simple=d.get("mot_simple"),
         ))
     modeles.sort(key=lambda m: m.ordre)
     m = yaml.safe_load((config / "moteurs.yaml").read_text("utf-8"))
-    moteurs = [Moteur(i, m["moteurs"][i]["nom"], m["moteurs"][i]["lien"]) for i in m["ordre"]]
+    moteurs = [Moteur(i, m["moteurs"][i]["nom"], m["moteurs"][i]["lien"],
+                      m["moteurs"][i].get("operateurs", "complets")) for i in m["ordre"]]
     return Reglages(modeles, moteurs, [normaliser(f) for f in m.get("formes_juridiques", [])],
                     [normaliser(f) for f in m.get("mots_generiques", [])],
                     list(m.get("annuaires", [])))
@@ -103,17 +106,21 @@ def sites_du_secteur(modele: Modele, secteurs: list[str]) -> list[str]:
     return sortie
 
 
-def requetes(modele: Modele, nom: str, site_entite: str | None = None, *,
-             court: str | None = None, annuaires: list[str] = (),
-             secteurs: list[str] = ()) -> dict[str, str]:
-    termes = " ".join(t.format(nom=expression(nom, court)) for t in modele.termes)
+def _exclus(modele: Modele, site_entite: str | None, annuaires) -> list[str]:
     exclus = []
     for s in modele.exclure_sites:
         if s == "{annuaires}":
             exclus += list(annuaires)
         else:
             exclus.append(s.format(site_entite=site_entite or ""))
-    exclus = [x for x in dict.fromkeys(_site(s) for s in exclus) if x]
+    return [x for x in dict.fromkeys(_site(s) for s in exclus) if x]
+
+
+def requetes(modele: Modele, nom: str, site_entite: str | None = None, *,
+             court: str | None = None, annuaires: list[str] = (),
+             secteurs: list[str] = ()) -> dict[str, str]:
+    termes = " ".join(t.format(nom=expression(nom, court)) for t in modele.termes)
+    exclus = _exclus(modele, site_entite, annuaires)
     generale = " ".join([termes] + [f"-site:{s}" for s in exclus])
     sortie = {"generale": generale}
     choisis = list(dict.fromkeys(sites_du_secteur(modele, secteurs) + modele.privilegier_sites))
@@ -121,6 +128,13 @@ def requetes(modele: Modele, nom: str, site_entite: str | None = None, *,
         sites = " OR ".join(f"site:{_site(s)}" for s in choisis)
         sortie["sources_choisies"] = f"{termes} ({sites})"
     return sortie
+
+
+def requete_simple(modele: Modele, nom: str, site_entite: str | None = None, *,
+                   court: str | None = None, annuaires: list[str] = ()) -> str:
+    """Pour les moteurs sans « OR » : « "nom court" mot -site:… »."""
+    morceaux = [f'"{court or nom}"'] + ([modele.mot_simple] if modele.mot_simple else [])
+    return " ".join(morceaux + [f"-site:{s}" for s in _exclus(modele, site_entite, annuaires)])
 
 
 def secteurs_de(entite: dict) -> list[str]:
@@ -139,19 +153,23 @@ def repli(reglages: Reglages, nom: str, site_entite: str | None = None,
     """Intentions dans l'ordre, chacune avec ses requêtes et un lien par moteur."""
     nom_r = nom_de_recherche(nom, reglages.formes_juridiques)
     court = nom_court(nom_r, reglages.mots_generiques)
+    complets = [mo for mo in reglages.moteurs if mo.operateurs == "complets"]
+    simples = [mo for mo in reglages.moteurs if mo.operateurs == "simples"]
+    lien = lambda mo, texte: {"moteur": mo.id, "nom": mo.nom, "url": mo.lien(texte)}
     intentions = []
     for m in reglages.modeles:
-        intentions.append({
-            "intention": m.intention,
-            "titre": m.titre.format(nom=nom_r),
-            "requetes": [
-                {"type": type_, "texte": texte,
-                 "liens": [{"moteur": mo.id, "nom": mo.nom, "url": mo.lien(texte)}
-                           for mo in reglages.moteurs]}
-                for type_, texte in requetes(m, nom_r, site_entite, court=court,
-                                             annuaires=reglages.annuaires,
-                                             secteurs=list(secteurs)).items()
-            ],
-        })
+        liste = [
+            {"type": type_, "texte": texte, "liens": [lien(mo, texte) for mo in complets]}
+            for type_, texte in requetes(m, nom_r, site_entite, court=court,
+                                         annuaires=reglages.annuaires,
+                                         secteurs=list(secteurs)).items()
+        ]
+        if simples:
+            # requête à part, affichée telle quelle : chaque moteur reçoit ce qu'on montre
+            texte = requete_simple(m, nom_r, site_entite, court=court, annuaires=reglages.annuaires)
+            liste.append({"type": "simplifiee", "texte": texte,
+                          "liens": [lien(mo, texte) for mo in simples]})
+        intentions.append({"intention": m.intention, "titre": m.titre.format(nom=nom_r),
+                           "requetes": liste})
     return {"nom": nom_r, "nom_court": court, "site_entite": site_entite,
             "secteurs": list(secteurs), "intentions": intentions}

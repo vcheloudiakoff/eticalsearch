@@ -20,10 +20,16 @@ moteurs:
   duckduckgo:
     nom: DuckDuckGo
     lien: "https://duckduckgo.com/?q={requete}"
+    # Essai du 18/12/2026 : aucun résultat dès qu'un « OR » entre parenthèses
+    # est présent ; guillemets et -site: fonctionnent. Requête simplifiée :
+    # nom court + mot simple du modèle + exclusions.
+    operateurs: simples
 
-# Ordre d'affichage ; le premier est le moteur par défaut (à fixer par le
-# banc d'essai).
-ordre: [qwant, mojeek, brave, duckduckgo]
+# Ordre d'affichage ; le premier est le moteur par défaut. Essai manuel du
+# 18/12/2026 sur Eyrolles : Brave le plus pertinent ; Qwant correct ;
+# DuckDuckGo sans résultat avec la requête complète ; Mojeek a refusé
+# (« automated queries ») le réseau de l'essayeur.
+ordre: [brave, qwant, duckduckgo, mojeek]
 
 # Mots génériques en tête de nom : on cherche aussi le nom sans eux
 # (« GROUPE EYROLLES » → aussi « Eyrolles »), les articles parlant rarement

@@ -23,7 +23,7 @@ def test_intentions_dans_l_ordre_du_brief(reglages):
 
 
 def test_quatre_moteurs_interchangeables(reglages):
-    assert [m.id for m in reglages.moteurs] == ["qwant", "mojeek", "brave", "duckduckgo"]
+    assert [m.id for m in reglages.moteurs] == ["brave", "qwant", "duckduckgo", "mojeek"]
 
 
 @pytest.mark.parametrize("nom, attendu", [
@@ -80,9 +80,13 @@ def test_repli_complet(reglages):
     assert r["nom"] == "GROUPE EYROLLES"
     premiere = r["intentions"][0]
     assert premiere["titre"] == "Qui possède GROUPE EYROLLES ?"
-    assert [q["type"] for q in premiere["requetes"]] == ["generale", "sources_choisies"]
-    assert [l["moteur"] for l in premiere["requetes"][0]["liens"]] == [
-        "qwant", "mojeek", "brave", "duckduckgo"]
+    assert [q["type"] for q in premiere["requetes"]] == ["generale", "sources_choisies", "simplifiee"]
+    assert [l["moteur"] for l in premiere["requetes"][0]["liens"]] == ["brave", "qwant", "mojeek"]
+    simple = premiere["requetes"][2]
+    assert [l["moteur"] for l in simple["liens"]] == ["duckduckgo"]
+    # DuckDuckGo : ni OR ni parenthèses (essai du 18/12/2026)
+    assert " OR " not in simple["texte"] and "(" not in simple["texte"]
+    assert simple["texte"].startswith('"EYROLLES" actionnaire -site:')
     # aucun site privilégié militant : des faits, pas de jugement
     for i in r["intentions"]:
         for q in i["requetes"]:
@@ -127,3 +131,14 @@ def test_secteurs_de_l_entite():
                                 "attributs": {"sirene": {"activite": "58.11Z"}}}) == ["58.11Z"]
     assert modeles.secteurs_de({"genre": "media"}) == ["media"]
     assert modeles.secteurs_de({"genre": "personne"}) == []
+
+
+def test_operateurs_inconnus_refuses():
+    with pytest.raises(ValueError):
+        Moteur("x", "X", "https://x/?q={requete}", operateurs="magiques")
+
+
+def test_requete_simple_sans_nom_court():
+    m = modeles.Modele(intention="x", ordre=1, titre="", termes=[], exclure_sites=["a.fr"],
+                       privilegier_sites=[], mot_simple="usine")
+    assert modeles.requete_simple(m, "Le Monde") == '"Le Monde" usine -site:a.fr'

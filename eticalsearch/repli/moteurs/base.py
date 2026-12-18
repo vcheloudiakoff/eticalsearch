@@ -24,8 +24,12 @@ class NonDisponible(Exception):
 
 
 class Moteur:
-    def __init__(self, id: str, nom: str, modele_lien: str):
+    def __init__(self, id: str, nom: str, modele_lien: str, operateurs: str = "complets"):
+        if operateurs not in ("complets", "simples"):
+            raise ValueError(f"{id} : operateurs doit valoir « complets » ou « simples »")
         self.id, self.nom, self.modele_lien = id, nom, modele_lien
+        # « simples » : guillemets et -site: seulement, pas de OR ni de parenthèses
+        self.operateurs = operateurs
 
     def lien(self, requete: str) -> str:
         return self.modele_lien.format(requete=urllib.parse.quote_plus(requete))

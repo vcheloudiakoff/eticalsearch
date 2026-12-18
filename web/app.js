@@ -97,7 +97,11 @@ function pageRecherche() {
 
 /* ---------- repli web ---------- */
 
-const TYPES_REQUETE = { generale: "Recherche générale", sources_choisies: "Dans des sources choisies" };
+const TYPES_REQUETE = {
+  generale: "Recherche générale",
+  sources_choisies: "Dans des sources choisies",
+  simplifiee: "Version simplifiée (moteurs qui ne comprennent pas « OR »)",
+};
 
 function blocRepli(r, titre) {
   const intention = (i, ouverte) => h("details", { class: "carte", open: ouverte ? "" : null },

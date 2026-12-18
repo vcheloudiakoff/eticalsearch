@@ -3,6 +3,8 @@
 intention: origine
 ordre: 2
 titre: "D'où vient {nom}, où est-ce fabriqué ?"
+# Mot unique pour les moteurs qui ne comprennent pas « OR » (DuckDuckGo).
+mot_simple: usine
 termes:
   - '{nom}'
   - '(usine OR "fabriqué en" OR "made in" OR "site de production" OR "origine")'

@@ -3,6 +3,8 @@
 intention: social
 ordre: 4
 titre: "Conditions de travail chez {nom}"
+# Mot unique pour les moteurs qui ne comprennent pas « OR » (DuckDuckGo).
+mot_simple: salariés
 termes:
   - '{nom}'
   - '(salariés OR grève OR licenciements OR "plan social" OR syndicat OR "conditions de travail")'

@@ -3,6 +3,8 @@
 intention: environnement
 ordre: 5
 titre: "{nom} et l'environnement"
+# Mot unique pour les moteurs qui ne comprennent pas « OR » (DuckDuckGo).
+mot_simple: pollution
 termes:
   - '{nom}'
   - '(pollution OR émissions OR "bilan carbone" OR déforestation OR "greenwashing" OR environnement)'

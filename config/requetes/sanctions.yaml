@@ -3,6 +3,8 @@
 intention: sanctions
 ordre: 3
 titre: "{nom} a-t-il été sanctionné ?"
+# Mot unique pour les moteurs qui ne comprennent pas « OR » (DuckDuckGo).
+mot_simple: condamnation
 termes:
   - '{nom}'
   - '(condamné OR condamnation OR amende OR sanction OR "rappel conso" OR DGCCRF OR CNIL)'

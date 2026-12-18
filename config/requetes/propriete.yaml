@@ -6,11 +6,15 @@ intention: propriete
 ordre: 1
 titre: "Qui possède {nom} ?"
 # {nom} = « "Nom complet" OR "Nom court" » (ou le seul nom s'il n'a pas de forme courte).
+# Mot unique pour les moteurs qui ne comprennent pas « OR » (DuckDuckGo).
+mot_simple: actionnaire
 termes:
   - '{nom}'
   - '(actionnaire OR actionnariat OR "détenu par" OR "filiale de" OR rachat OR "prise de participation" OR "groupe familial" OR propriétaire)'
-# {site_entite} = site de l'entité elle-même, s'il est connu ; {annuaires} = config/moteurs.yaml.
-exclure_sites: ["{site_entite}", "{annuaires}"]
+# {annuaires} = config/moteurs.yaml. Le site de l'entité n'est PAS exclu ici
+# (essai du 18/12/2026) : sa page « qui sommes-nous » dit souvent à quel
+# groupe elle appartient. Il reste exclu des autres intentions.
+exclure_sites: ["{annuaires}"]
 # Sites toujours privilégiés : les décisions de l'Autorité de la concurrence
 # décrivent qui contrôle qui.
 privilegier_sites:

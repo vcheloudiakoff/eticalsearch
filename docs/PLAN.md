@@ -36,6 +36,28 @@ Quand plusieurs chemins mènent à la même tête de chaîne, on affiche chaque
 chemin séparément plutôt que de les additionner (une somme supposerait que
 les chemins sont disjoints, ce que la base ne garantit pas).
 
+### Données plus récentes que mdiplo (vérifié le 18/12/2026)
+
+La carte du Diplo est en **version 21.1 (décembre 2025)**, mais ses données
+n'ont pas été republiées sur GitHub (demande ouverte depuis le 02/01/2026,
+sans réponse). Personne n'a repris le travail. Décision du 18/12/2026 :
+on garde mdiplo comme ossature et on ajoute **dès l'étape 1** deux sources
+plus récentes :
+
+| Source | Contenu | Date | Rôle |
+|---|---|---|---|
+| Arcom, base de transparence (préfiguration EMFA), XLSX | toutes les radios et télés hertziennes : propriétaires directs et indirects, sans pourcentage (à confirmer) | 18/07/2025 | source officielle, ajoute des centaines de médias audiovisuels absents de mdiplo |
+| data.gouv.fr « Médias français : qui possède quoi ? » (jeu publié par une personne privée), CSV `media-fr.csv` | média → propriétaire final, recopié de la carte v21.1 | 24/02/2026 | contrôle : signale les changements de propriétaire depuis 2024 |
+
+Règles :
+- Aucune source n'en écrase une autre. Si le propriétaire final diffère
+  entre mdiplo, l'Arcom et la carte 2025, la fiche affiche le désaccord
+  avec les trois sources et leurs dates.
+- Le rapprochement entre ces trois sources se fait sur le nom normalisé,
+  faute d'identifiant commun : chaque rapprochement est listé dans un
+  fichier `config/rapprochements.yaml` relu à la main, jamais deviné.
+- Un lien ou propriétaire sans pourcentage est affiché « part non chiffrée ».
+
 ## 2. Architecture
 
 ```
@@ -79,7 +101,8 @@ eticalsearch/
 │   └── banc-essai/             # résultats et recommandation (étape 3)
 ├── config/
 │   ├── sources.yaml            # sources, licences, URL, fréquence d'import
-│   ├── peremption.yaml         # seuils « maillon périmé » par source
+│   ├── peremption.yaml         # seuils et messages d'ancienneté par source
+│   ├── rapprochements.yaml     # correspondances de noms entre sources, relues à la main
 │   └── requetes/               # un modèle de requête par intention
 │       ├── propriete.yaml
 │       ├── origine.yaml
@@ -92,7 +115,9 @@ eticalsearch/
 │   ├── graphe.py               # chaînes, têtes de chaîne, parts en intervalle
 │   ├── index.py                # mappings et écriture Elasticsearch
 │   ├── imports/
-│   │   ├── mdiplo.py           # étape 1
+│   │   ├── mdiplo.py           # étape 1 : chaîne et pourcentages (déc. 2024)
+│   │   ├── arcom.py            # étape 1 : radios et télés (juil. 2025)
+│   │   ├── carte2025.py        # étape 1 : propriétaire final, carte v21.1 (data.gouv.fr)
 │   │   ├── wikidata.py         # étape 2
 │   │   ├── openfoodfacts.py    # étape 2
 │   │   └── rappelconso.py      # étape 2
@@ -126,12 +151,13 @@ eticalsearch/
 ## 4. Étapes et ce que je vous montrerai à la fin de chacune
 
 **Étape 1 — le socle**
-1. Modèle de données, import mdiplo, index Elasticsearch.
+1. Modèle de données, imports mdiplo, Arcom et carte 2025, index Elasticsearch.
 2. Calcul des parts + tests (dont : cycle dans le graphe, « contrôle » sans
    pourcentage, chemins multiples).
 3. Recherche tolérante + tests.
 4. API et fiche : têtes de chaîne, chaîne maillon par maillon, même
-   portefeuille, faits propres et hérités, maillons périmés.
+   portefeuille, faits propres et hérités, ancienneté des maillons,
+   désaccords entre sources.
    *Livrable : `docker compose up`, une fiche « Le Monde » et « BFM TV » sur
    téléphone, la sortie des tests.*
 
@@ -156,16 +182,21 @@ ayant fourni les bonnes réponses.*
    (`DATA_LICENSE.md`), imposée par Open Food Facts.
 3. ~~Elasticsearch ou OpenSearch~~ — **décidé le 18/12/2026 : Elasticsearch**,
    utilisé sous sa licence AGPL-3.0.
-4. **Maillons périmés.** mdiplo n'a pas de date par lien. Je propose : date
-   du maillon = date de la version du jeu de données (dernier commit), et
-   « périmé » au-delà de 12 mois, seuil réglable dans `config/peremption.yaml`.
-   Avec ce seuil, **toute la base mdiplo serait marquée périmée aujourd'hui**
-   (dernière mise à jour il y a un an jour pour jour). C'est exact, mais
-   à décider en connaissance de cause.
+4. ~~Maillons périmés~~ — **décidé le 18/12/2026** : pas d'étiquette
+   « périmé » sèche. Chaque maillon affiche la date de sa source ; au-delà
+   d'un seuil réglable (`config/peremption.yaml`, 12 mois par défaut), un
+   message factuel s'ajoute, ex. « Données de décembre 2024. Une version
+   plus récente de la carte existe (décembre 2025) mais ses données ne sont
+   pas publiées. » Les sources plus récentes (§1) sont importées dès l'étape 1.
 5. **Dépôt distant.** Je n'ai créé que le dépôt local. GitHub ? public dès
    maintenant ?
 
 ## 6. Ce que je n'ai pas vérifié
+
+- **La licence de la base Arcom** : la page n'en indique aucune. À confirmer
+  avant de publier quoi que ce soit qui en dérive (écrire à base-emfa@arcom.fr
+  si besoin).
+- Si la base Arcom contient des pourcentages (seules les premières colonnes lues).
 
 - Le contenu complet des TSV (j'ai lu les en-têtes et compté les qualificatifs,
   pas inspecté chaque ligne ni les noms en double).

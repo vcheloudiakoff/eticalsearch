@@ -13,6 +13,8 @@ compatible avec les licences des autres sources.
 | Source | Producteur | Licence |
 |---|---|---|
 | [Médias français : qui possède quoi ?](https://github.com/mdiplo/Medias_francais) | Le Monde diplomatique et Acrimed | ODC-By 1.0 |
+| [Base de transparence des médias](https://www.arcom.fr/nous-connaitre-notre-institution/regulation-europeenne-et-internationale/base-de-donnees-sur-la-transparence-des-medias) | Arcom | **à confirmer** (aucune licence indiquée) |
+| [Médias français : qui possède quoi ? (carte v21.1 recopiée)](https://www.data.gouv.fr/datasets/medias-francais-qui-possede-quoi) | compte data.gouv.fr « jeanne-dumonta », d'après Le Monde diplomatique et Acrimed | ODC-By 1.0 |
 | [Wikidata](https://www.wikidata.org/) | Contributeurs de Wikidata | CC0 1.0 |
 | [Open Food Facts](https://world.openfoodfacts.org/) | Contributeurs d'Open Food Facts | ODbL 1.0 |
 | [RappelConso](https://rappel.conso.gouv.fr/) | DGCCRF, via data.gouv.fr | Licence Ouverte 2.0 |

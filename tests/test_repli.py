@@ -41,9 +41,10 @@ def test_nom_de_recherche(reglages, nom, attendu):
 
 MODELE = modeles.Modele(
     intention="propriete", ordre=1, titre="Qui possède {nom} ?",
-    termes=['"{nom}"', "(actionnaire OR \"détenu par\")"],
-    exclure_sites=["{site_entite}", "exemple-pub.fr"],
-    privilegier_sites=["lesechos.fr", "https://www.lemonde.fr/"])
+    termes=['{nom}', "(actionnaire OR \"détenu par\")"],
+    exclure_sites=["{site_entite}", "exemple-pub.fr", "{annuaires}"],
+    privilegier_sites=["lesechos.fr", "https://www.lemonde.fr/"],
+    sites_par_secteur={"58.1": ["livreshebdo.fr"], "media": ["acrimed.org"]})
 
 
 def test_requete_generale_exclut_le_site_de_l_entite():
@@ -86,3 +87,43 @@ def test_repli_complet(reglages):
     for i in r["intentions"]:
         for q in i["requetes"]:
             assert "greenpeace" not in q["texte"]
+
+
+@pytest.mark.parametrize("nom, attendu", [
+    ("GROUPE EYROLLES", "EYROLLES"),
+    ("EDITIONS DU SEUIL", "SEUIL"),
+    ("LES EDITIONS DE L'OLIVIER", "L'OLIVIER"),
+    ("SOCIETE DU FIGARO", "FIGARO"),
+    ("Le Monde", None),
+    ("Groupe", None),
+    ("GROUPE M6", None),   # trop court pour être cherché seul
+])
+def test_nom_court(reglages, nom, attendu):
+    assert modeles.nom_court(nom, reglages.mots_generiques) == attendu
+
+
+def test_nom_complet_et_court_dans_la_requete():
+    r = modeles.requetes(MODELE, "GROUPE EYROLLES", court="EYROLLES")
+    assert r["generale"].startswith('("GROUPE EYROLLES" OR "EYROLLES") (actionnaire')
+
+
+def test_annuaires_exclus():
+    r = modeles.requetes(MODELE, "Eyrolles", annuaires=["societe.com", "pappers.fr"])
+    assert r["generale"].endswith("-site:exemple-pub.fr -site:societe.com -site:pappers.fr")
+    assert "societe.com" not in r["sources_choisies"]
+
+
+def test_sites_selon_le_secteur():
+    edition = modeles.requetes(MODELE, "Eyrolles", secteurs=["58.11Z"])["sources_choisies"]
+    assert edition.endswith("(site:livreshebdo.fr OR site:lesechos.fr OR site:lemonde.fr)")
+    media = modeles.requetes(MODELE, "BFM TV", secteurs=["media"])["sources_choisies"]
+    assert "acrimed.org" in media and "livreshebdo" not in media
+    autre = modeles.requetes(MODELE, "Danone", secteurs=["10.51A"])["sources_choisies"]
+    assert autre.endswith("(site:lesechos.fr OR site:lemonde.fr)")
+
+
+def test_secteurs_de_l_entite():
+    assert modeles.secteurs_de({"genre": "organisation",
+                                "attributs": {"sirene": {"activite": "58.11Z"}}}) == ["58.11Z"]
+    assert modeles.secteurs_de({"genre": "media"}) == ["media"]
+    assert modeles.secteurs_de({"genre": "personne"}) == []

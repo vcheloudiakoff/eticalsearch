@@ -1,20 +1,27 @@
 # Intention 1 : qui possède ? Toujours proposée en premier.
-# Sites privilégiés : liste provisoire (18/12/2026), à corriger d'après le banc d'essai.
+# Ajusté le 18/12/2026 d'après l'essai sur Eyrolles : vocabulaire élargi
+# (rachat, participation, groupe familial), annuaires exclus, presse
+# spécialisée selon le secteur.
 intention: propriete
 ordre: 1
 titre: "Qui possède {nom} ?"
-# Termes de la requête. {nom} = nom de l'entité sans forme juridique, entre guillemets.
+# {nom} = « "Nom complet" OR "Nom court" » (ou le seul nom s'il n'a pas de forme courte).
 termes:
-  - '"{nom}"'
-  - '(actionnaire OR actionnaires OR "détenu par" OR "filiale de" OR "racheté par" OR "propriétaire")'
-# Sites exclus : {site_entite} = site de l'entité elle-même, s'il est connu.
-exclure_sites: ["{site_entite}"]
-# Sites à privilégier : une seconde requête limitée à ces sites est proposée.
+  - '{nom}'
+  - '(actionnaire OR actionnariat OR "détenu par" OR "filiale de" OR rachat OR "prise de participation" OR "groupe familial" OR propriétaire)'
+# {site_entite} = site de l'entité elle-même, s'il est connu ; {annuaires} = config/moteurs.yaml.
+exclure_sites: ["{site_entite}", "{annuaires}"]
+# Sites toujours privilégiés : les décisions de l'Autorité de la concurrence
+# décrivent qui contrôle qui.
 privilegier_sites:
+  - autoritedelaconcurrence.fr
   - lesechos.fr
   - lemonde.fr
   - challenges.fr
-  - lsa-conso.fr
-  - livreshebdo.fr
-  - acrimed.org
-  - monde-diplomatique.fr
+# Sites ajoutés selon le secteur : préfixe du code d'activité Sirene (NAF),
+# ou « media » pour les médias recensés.
+sites_par_secteur:
+  "58.1": [livreshebdo.fr, actualitte.com]     # édition de livres et de presse
+  "59": [ecranlarge.com, lefilmfrancais.com]   # cinéma, vidéo, musique
+  "60": [lalettrea.fr, ozap.com]               # radio, télévision
+  media: [acrimed.org, monde-diplomatique.fr, ozap.com]

@@ -25,6 +25,17 @@ moteurs:
 # banc d'essai).
 ordre: [qwant, mojeek, brave, duckduckgo]
 
+# Mots génériques en tête de nom : on cherche aussi le nom sans eux
+# (« GROUPE EYROLLES » → aussi « Eyrolles »), les articles parlant rarement
+# de la raison sociale complète.
+mots_generiques: [groupe, editions, "societe des", "societe du", societe, compagnie,
+                  "les editions", "maison d edition"]
+
+# Annuaires d'entreprises exclus des recherches générales : ils répètent le
+# registre (déjà affiché sur la fiche) et ne donnent pas les actionnaires.
+annuaires: [societe.com, pappers.fr, verif.com, xerfi.com, infogreffe.fr, insee.fr,
+            manageo.fr, corporama.com]
+
 # Mots retirés du nom avant de chercher (formes juridiques), comparés sans
 # accents ni casse, en fin ou en début de nom.
 formes_juridiques: [sa, sas, sasu, sarl, eurl, sci, snc, sca, scop, scic, selarl,

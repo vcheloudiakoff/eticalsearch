@@ -139,7 +139,9 @@ def creer_app(es: Elasticsearch | None = None, prefixe: str | None = None,
         au_dessus = {eid} | {e for t in detention.tetes for c in t.chemins for e in c.entites} \
             | {e for c in detention.boucles for e in c.entites}
         sortie = fiche.construire(eid, ctx, d.faits(sorted(au_dessus)))
-        sortie["repli"] = repli_modeles.repli(reglages_repli, d.entites[eid]["nom"])
+        e = d.entites[eid]
+        sortie["repli"] = repli_modeles.repli(reglages_repli, e["nom"],
+                                              secteurs=repli_modeles.secteurs_de(e))
         return sortie
 
     @app.get("/api/repli")

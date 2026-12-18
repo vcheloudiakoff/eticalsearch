@@ -4,9 +4,9 @@ intention: environnement
 ordre: 5
 titre: "{nom} et l'environnement"
 termes:
-  - '"{nom}"'
+  - '{nom}'
   - '(pollution OR émissions OR "bilan carbone" OR déforestation OR "greenwashing" OR environnement)'
-exclure_sites: ["{site_entite}"]
+exclure_sites: ["{site_entite}", "{annuaires}"]
 privilegier_sites:
   - reporterre.net
   - novethic.fr

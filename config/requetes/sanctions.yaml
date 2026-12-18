@@ -4,9 +4,9 @@ intention: sanctions
 ordre: 3
 titre: "{nom} a-t-il été sanctionné ?"
 termes:
-  - '"{nom}"'
+  - '{nom}'
   - '(condamné OR condamnation OR amende OR sanction OR "rappel conso" OR DGCCRF OR CNIL)'
-exclure_sites: ["{site_entite}"]
+exclure_sites: ["{site_entite}", "{annuaires}"]
 privilegier_sites:
   - economie.gouv.fr
   - rappel.conso.gouv.fr

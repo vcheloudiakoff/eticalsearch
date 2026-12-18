@@ -4,9 +4,9 @@ intention: origine
 ordre: 2
 titre: "D'où vient {nom}, où est-ce fabriqué ?"
 termes:
-  - '"{nom}"'
+  - '{nom}'
   - '(usine OR "fabriqué en" OR "made in" OR "site de production" OR "origine")'
-exclure_sites: ["{site_entite}"]
+exclure_sites: ["{site_entite}", "{annuaires}"]
 privilegier_sites:
   - lsa-conso.fr
   - usinenouvelle.com

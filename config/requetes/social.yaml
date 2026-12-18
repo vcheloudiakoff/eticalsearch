@@ -4,9 +4,9 @@ intention: social
 ordre: 4
 titre: "Conditions de travail chez {nom}"
 termes:
-  - '"{nom}"'
+  - '{nom}'
   - '(salariés OR grève OR licenciements OR "plan social" OR syndicat OR "conditions de travail")'
-exclure_sites: ["{site_entite}"]
+exclure_sites: ["{site_entite}", "{annuaires}"]
 privilegier_sites:
   - liberation.fr
   - lemonde.fr

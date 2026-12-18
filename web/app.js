@@ -22,6 +22,9 @@ function h(tag, attrs, ...enfants) {
   for (const [k, v] of Object.entries(attrs || {})) {
     if (v === null || v === undefined || v === false) continue;
     if (k === "class") el.className = v;
+    // largeur en % : par le DOM (CSSOM), permis par la politique de sécurité,
+    // contrairement à un attribut style
+    else if (k === "largeur") el.style.width = `${Number(v)}%`;
     else el.setAttribute(k, v);
   }
   for (const e of enfants.flat(Infinity)) {
@@ -294,59 +297,164 @@ function blocFaits(faits) {
   ];
 }
 
-function rendreFiche(f, conteneur) {
-  const e = f.entite;
-  document.title = `${e.nom} — Eticalsearch`;
-  const sections = [];
+/* ---------- fiche : réponse d'abord, répartition, faits par thème ---------- */
 
-  sections.push(h("h1", {}, e.nom), h("p", {}, badgeGenre(e.genre),
-    e.alias.length ? h("span", { class: "note" }, ` Aussi : ${e.alias.join(", ")}`) : null));
+// morceaux de phrase : texte ou référence d'entité (lien vers sa fiche)
+const phrase = (morceaux) => morceaux.map((m) => (typeof m === "string" ? m : lienFiche(m)));
 
-  const sir = (e.attributs || {}).sirene;
-  if (sir) sections.push(blocIdentite(sir, f.sources.find((s) => s.id === "sirene")));
-  const rne = (e.attributs || {}).inpi;
-  if (rne) sections.push(blocRegistreIdentite(rne, e.identifiants.siren, !sir));
+function sousTitre(e) {
+  const s = (e.attributs || {}).sirene;
+  const morceaux = s ? [s.activite_libelle, s.effectif, s.categorie_entreprise,
+    s.date_creation ? `créée en ${s.date_creation.slice(0, 4)}` : null].filter(Boolean) : [];
+  return h("p", { class: "sous-titre" }, badgeGenre(e.genre), " ", morceaux.join(" · "),
+    e.alias.length ? h("span", { class: "note" }, ` · aussi : ${e.alias.join(", ")}`) : null);
+}
 
-  // désaccords d'abord : c'est ce qu'il ne faut pas manquer
-  const graves = f.comparaisons.filter((c) => c.statut !== "concordant");
-  if (graves.length) sections.push(...graves.map(blocComparaison));
+function blocReponse(f) {
+  const b = f.en_bref;
+  const sourcesChaine = [...new Set(f.repartition.flatMap((r) => r.segments.map((s) => s.source)))];
+  const siren = f.repartition.some((r) => r.entite.genre === "organisation");
+  return h("section", { class: "reponse", "aria-labelledby": "t-reponse" },
+    h("h2", { id: "t-reponse", class: "discret" }, "En bref"),
+    h("p", { class: "reponse-texte" }, b.phrases.map((p, i) => [i ? " " : "", phrase(p)]),
+      b.plus ? h("span", { class: "note" }, ` … et ${b.plus} autre${b.plus > 1 ? "s" : ""} maillon${b.plus > 1 ? "s" : ""}, détaillés plus bas.`) : null),
+    b.inconnus.length ? h("div", { class: "reponse-inconnu" },
+      b.inconnus.map((p) => h("p", {}, phrase(p))),
+      siren ? h("p", { class: "note" },
+        "La liste des actionnaires d'une société non cotée n'est pas publique en France.") : null) : null,
+    b.reperes.length ? h("dl", { class: "reperes" }, b.reperes.map((r) =>
+      [h("dt", {}, r.titre), h("dd", {}, r.texte)])) : null,
+    h("p", { class: "source" }, "D'après : ", sourcesChaine.map(nomSourceLongue).join(", "), "."));
+}
 
-  sections.push(h("h2", {}, `Qui détient ${e.nom} ?`));
-  if (f.registre) sections.push(h("div", { id: "registre" }, blocRegistre(f.registre)));
-  if (!f.detention.detenue) sections.push(h("div", { class: "encadre" },
-    h("p", {}, f.detention.message),
-    f.detention.precision ? h("p", {}, f.detention.precision) : null));
-  sections.push(...messagesAnciennete(f));
-  sections.push(...f.detention.tetes.map(blocTete));
+const SOURCES_LONGUES = {
+  inpi: "registre national des entreprises (INPI) et actes déposés au greffe",
+  mdiplo: "Le Monde diplomatique et Acrimed (déc. 2024)",
+  carte2025: "carte 2025 recopiée sur data.gouv.fr",
+};
+const nomSourceLongue = (id) => SOURCES_LONGUES[id] || nomSource(id);
+
+const COULEURS = 4; // segments colorés par rang, puis cycle
+
+function blocRepartition(r) {
+  const segments = r.segments.filter((s) => s.largeur > 0 || s.largeur_possible > 0);
+  const barre = h("div", { class: "barre", role: "img",
+    "aria-label": r.segments.map((s) => `${s.de.nom} : ${s.part_lien}`).join(" ; ")
+      + (r.inconnu > 0 ? ` ; détenteurs inconnus : jusqu'à ${String(r.inconnu).replace(".", ",")} %` : "") },
+  segments.map((s, i) => [
+    h("span", { class: `seg seg-${i % COULEURS}`, largeur: s.largeur },
+      s.largeur >= 25 ? `${s.de.nom} · ${s.part_lien}` : ""),
+    s.largeur_possible ? h("span", { class: `seg seg-${i % COULEURS} possible`, largeur: s.largeur_possible }) : null,
+  ]),
+  r.inconnu > 0 ? h("span", { class: "seg seg-inconnu", largeur: Math.max(0, r.inconnu - segments.reduce((t, s) => t + s.largeur_possible, 0)) },
+    r.inconnu >= 30 ? "détenteurs inconnus" : "") : null);
+  return h("div", { class: "carte societe" },
+    h("p", { class: "societe-nom" }, lienFiche(r.entite)),
+    segments.length || r.inconnu > 0 ? barre : null,
+    h("ul", { class: "legende" },
+      r.segments.map((s, i) => h("li", {},
+        h("span", { class: `pastille seg-${i % COULEURS}${s.largeur > 0 ? "" : " vide"}` }),
+        lienFiche(s.de), " : ", h("strong", {}, s.part_lien),
+        s.valeur_brute && s.preuve.type === "acte" ? ` (${s.valeur_brute.split(",")[0]})` : "",
+        s.part_possible ? h("div", { class: "note" }, `Jusqu'à ${String(s.part_possible).replace(".", ",")} % si aucun titre reçu n'a été cédé depuis.`) : null,
+        h("div", { class: "preuve" }, badgePreuve(s.preuve), detailPreuve(s)),
+        s.remarque ? h("div", { class: "encadre desaccord petit" }, h("p", {}, s.remarque)) : null)),
+      r.inconnu > 0 ? h("li", {}, h("span", { class: "pastille seg-inconnu" }),
+        `Le reste (jusqu'à ${String(r.inconnu).replace(".", ",")} %) : détenteurs inconnus`) : null));
+}
+
+const badgePreuve = (p) => h("span", { class: `badge badge-${p.type}` }, p.libelle);
+
+function detailPreuve(s) {
+  const morceaux = [];
+  if (s.qualificatif && !["au moins", "égal à"].includes(s.qualificatif)) morceaux.push(s.qualificatif);
+  morceaux.push(`${nomSource(s.source)}, données de ${dateCourte(s.date)}`);
+  return " " + morceaux.join(" · ");
+}
+
+function legendePreuves(types) {
+  const textes = {
+    registre: "la société l'a déclaré elle-même au registre officiel.",
+    acte: "lu automatiquement dans un document déposé au greffe ; à vérifier sur data.inpi.fr.",
+    enquete: "d'après la base « Médias français : qui possède quoi ? » du Monde diplomatique et d'Acrimed.",
+  };
+  return h("div", { class: "legende-preuves note" }, [...types].filter((t) => textes[t]).map((t) =>
+    h("p", {}, badgePreuve({ type: t, libelle: { registre: "Déclaré au registre", acte: "Lu dans des actes", enquete: "Enquête journalistique" }[t] }), " ", textes[t])));
+}
+
+function theme(titre, compte, contenu, ouvert) {
+  return h("details", { class: "theme", open: ouvert ? "" : null },
+    h("summary", {}, titre, " ", h("span", { class: compte ? "compte" : "compte vide" }, compte || "aucun fait recensé")),
+    contenu);
+}
+
+const THEMES_SOCIETE = new Set(["social", "environnement", "sanitaire", "origine"]);
+const DIRECTION = new Set(["rne_dirigeants", "rne_role"]);
+
+function blocDetention(f) {
+  // détail complet (chemins, parts indirectes, boucles, incohérences)
+  const s = [];
+  s.push(...messagesAnciennete(f));
   for (const b of f.detention.boucles) {
-    sections.push(h("div", { class: "encadre" },
+    s.push(h("div", { class: "encadre" },
       h("p", {}, h("strong", {}, "Détention circulaire : "),
         b.entites.map((x, i) => [i ? " ← " : "", lienFiche(x)])),
       h("p", { class: "note" }, "La chaîne revient sur elle-même ; elle n'a pas de tête.")));
   }
   for (const i of f.detention.incoherences) {
-    sections.push(h("div", { class: "encadre" },
+    s.push(h("div", { class: "encadre" },
       h("p", {}, h("strong", {}, "Incohérence de la source : "),
         "les détenteurs directs de ", lienFiche(i.entite),
         ` totalisent au moins ${String(i.total_min).replace(".", ",")} %.`),
       h("p", { class: "note" }, "Les données sont affichées telles quelles, sans correction.")));
   }
-  if (f.detention.tronque) sections.push(h("p", { class: "encadre" },
+  if (f.detention.tronque) s.push(h("p", { class: "encadre" },
     "Liste incomplète : trop de chemins de détention pour tout afficher."));
-
-  const concordants = f.comparaisons.filter((c) => c.statut === "concordant");
-  if (concordants.length) {
-    sections.push(h("h2", {}, "Ce que disent les autres sources"), ...concordants.map(blocComparaison));
+  if (f.detention.tetes.length) {
+    s.push(h("details", {}, h("summary", {}, "Parts indirectes, chemin par chemin"),
+      h("p", { class: "note" }, "La part indirecte d'un chemin est le produit des parts de ses maillons."),
+      f.detention.tetes.map(blocTete)));
   }
+  return s;
+}
+
+function rendreFiche(f, conteneur) {
+  const e = f.entite;
+  document.title = `${e.nom} — Eticalsearch`;
+  const sections = [h("h1", {}, e.nom), sousTitre(e)];
+
+  // 1. la réponse
+  if (f.registre) sections.push(h("div", { id: "registre" }, blocRegistre(f.registre)));
+  if (f.en_bref) sections.push(blocReponse(f));
+  else sections.push(h("div", { class: "encadre" },
+    h("p", {}, h("strong", {}, `Qui détient ${e.nom} ? `), f.detention.message),
+    f.detention.precision ? h("p", {}, f.detention.precision) : null));
+
+  // désaccords entre sources : à ne pas manquer
+  const graves = f.comparaisons.filter((c) => c.statut !== "concordant");
+  if (graves.length) sections.push(...graves.map(blocComparaison));
+
+  // sans détenteur connu, les recherches sur le web viennent tout de suite
+  if (!f.detention.detenue && f.repli) {
+    sections.push(...blocRepli({ intentions: f.repli.intentions.filter((i) => i.intention === "propriete") },
+      "Chercher le propriétaire sur le web"));
+  }
+
+  // 2. qui détient quoi
+  if (f.repartition.length) {
+    sections.push(h("h2", {}, "Qui détient quoi"), ...f.repartition.map(blocRepartition),
+      legendePreuves(new Set(f.repartition.flatMap((r) => r.segments.map((s) => s.preuve.type)))));
+  }
+  sections.push(...blocDetention(f));
 
   if (f.detient.length) {
     sections.push(h("h2", {}, `${e.nom} détient directement`),
       h("ul", { class: "liste-simple" }, f.detient.map((m) => h("li", {},
-        lienFiche(m.vers), " — ", part(m.part),
+        lienFiche(m.vers), " — ", h("strong", {}, m.part_lien),
         m.part.min === null ? ` (${NATURES[m.nature] || m.nature})` : "",
-        h("span", { class: "source" }, ` · ${nomSource(m.source)}, ${dateCourte(m.date)}`)))));
+        " ", badgePreuve(m.preuve),
+        h("span", { class: "source" }, ` ${nomSource(m.source)}, ${dateCourte(m.date)}`)))));
   }
-
   const portefeuilles = f.portefeuille.filter((p) => p.total > 0);
   if (portefeuilles.length) {
     sections.push(h("h2", {}, "Même propriétaire"));
@@ -354,26 +462,64 @@ function rendreFiche(f, conteneur) {
       sections.push(h("details", {},
         h("summary", {}, `${p.tete.nom} détient aussi ${p.total} autre${p.total > 1 ? "s" : ""} entité${p.total > 1 ? "s" : ""}`),
         h("ul", { class: "liste-simple" }, p.entites.map((x) => h("li", {}, lienFiche(x), " ", badgeGenre(x.genre)))),
-        p.total > p.entites.length ? h("p", { class: "note" },
-          `… et ${p.total - p.entites.length} autres.`) : null));
+        p.total > p.entites.length ? h("p", { class: "note" }, `… et ${p.total - p.entites.length} autres.`) : null));
     }
   }
 
-  // quand la base ne connaît pas de détenteur, le repli web vient tout de suite
-  if (!f.detention.detenue && f.repli) sections.push(...blocRepli(f.repli, "Chercher le propriétaire sur le web"));
+  // 3. le reste, rangé par thème
+  const propres = f.faits.propres;
+  const capital = propres.filter((x) => x.theme === "capital");
+  const direction = propres.filter((x) => DIRECTION.has(x.nature));
+  const societe = propres.filter((x) => THEMES_SOCIETE.has(x.theme));
+  const juridique = propres.filter((x) => x.theme === "juridique" && !DIRECTION.has(x.nature));
+  const concordants = f.comparaisons.filter((c) => c.statut === "concordant");
+  const intentions = f.repli ? f.repli.intentions : [];
+  const repliDe = (noms) => intentions.filter((i) => noms.includes(i.intention));
 
-  sections.push(h("h2", {}, "Faits"));
-  if (f.faits.message) sections.push(h("p", { class: "encadre" }, f.faits.message));
-  sections.push(...blocFaits(f.faits.propres));
-  if (f.faits.herites.length) {
-    sections.push(h("h3", {}, "Hérités des détenteurs"), ...blocFaits(f.faits.herites));
+  sections.push(h("h2", {}, "Ce qu'on sait d'autre"));
+  // un même fait peut venir de deux détenteurs (ex. apport cité chez les deux sociétés)
+  const vus = new Set(capital.map((x) => x.texte));
+  const herites = f.faits.herites.filter((x) => !vus.has(x.texte) && vus.add(x.texte));
+  const nbCapital = capital.length + herites.length + concordants.length;
+  sections.push(theme("Propriété et capital", nbCapital ? String(nbCapital) : null, [
+    ...concordants.map(blocComparaison),
+    ...capital.map(blocFait),
+    herites.length ? h("h3", {}, "Chez les détenteurs") : null,
+    ...herites.map(blocFait),
+    !nbCapital ? h("p", { class: "note" }, AUCUN_FAIT) : null,
+  ], true));
+  // un seul fait liste tous les dirigeants : pas de compte trompeur
+  if (direction.length) sections.push(theme("Dirigeants", " ", direction.map(blocFait)));
+  const compter = (n, mot) => (n ? `${n} ${mot}${n > 1 ? "s" : ""}` : null);
+  const compteJuridique = [
+    compter(juridique.filter((x) => DEPOTS.has(x.nature)).length, "dépôt"),
+    compter(juridique.filter((x) => x.source === "bodacc").length, "annonce"),
+    compter(juridique.filter((x) => x.nature === "rne_observation").length, "mention"),
+  ].filter(Boolean).join(" · ");
+  sections.push(theme("Vie juridique", compteJuridique || (juridique.length ? String(juridique.length) : null),
+    juridique.length ? blocFaits(juridique) : [h("p", { class: "note" }, AUCUN_FAIT)]));
+  sections.push(theme("Social, environnement, sanctions, origine", societe.length ? String(societe.length) : null, [
+    ...societe.map(blocFait),
+    !societe.length ? h("p", { class: "note" }, AUCUN_FAIT) : null,
+    ...(repliDe(["social", "environnement", "sanctions", "origine"]).length
+      ? blocRepli({ intentions: repliDe(["social", "environnement", "sanctions", "origine"]) }, "Chercher sur le web") : []),
+  ]));
+  const sir = (e.attributs || {}).sirene;
+  const rne = (e.attributs || {}).inpi;
+  if (sir || rne) {
+    sections.push(theme("Identité", " ", [
+      sir ? blocIdentite(sir, f.sources.find((s) => s.id === "sirene")) : null,
+      rne ? blocRegistreIdentite(rne, e.identifiants.siren, !sir) : null]));
   }
-
-  if (f.detention.detenue && f.repli) sections.push(...blocRepli(f.repli, "Chercher sur le web"));
+  if (f.detention.detenue && repliDe(["propriete"]).length) {
+    sections.push(theme("Chercher la propriété sur le web", " ", blocRepli({ intentions: repliDe(["propriete"]) }, "Recherches préparées")));
+  }
 
   sections.push(h("h2", {}, "Sources de cette fiche"), listeSources(f.sources));
   conteneur.replaceChildren(...sections);
 }
+
+const AUCUN_FAIT = "Aucun fait recensé dans nos sources. Cela ne veut pas dire qu'il n'y a rien à signaler.";
 
 function listeSources(sources) {
   return h("dl", { class: "sources-liste" }, sources.map((s) => [

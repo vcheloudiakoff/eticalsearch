@@ -168,3 +168,55 @@ details.carte > summary { font-weight: 600; }
   border: 1px solid var(--accent); text-decoration: none; font-weight: 600; font-size: .9rem;
 }
 .bouton-lien:hover, .bouton-lien:focus { background: var(--accent); color: var(--fond); }
+
+/* --- fiche : réponse d'abord ------------------------------------------------ */
+.sous-titre { color: var(--doux); margin: 0 0 1rem; }
+.reponse {
+  background: var(--surface); border: 2px solid var(--accent); border-radius: var(--rayon);
+  padding: 1rem 1.1rem; margin: 1rem 0 1.5rem;
+}
+.reponse-texte { font-size: 1.15rem; line-height: 1.45; margin: 0 0 .5rem; }
+.reponse-inconnu { margin: 0 0 .75rem; padding-left: .75rem; border-left: 3px solid var(--attention-bord); }
+.reponse-inconnu p { margin: .2rem 0; }
+.reperes { display: grid; grid-template-columns: max-content 1fr; gap: .3rem .9rem; margin: .5rem 0; font-size: .95rem; }
+.reperes dt { color: var(--doux); }
+.reperes dd { margin: 0; }
+@media (max-width: 30rem) { .reperes { grid-template-columns: 1fr; } .reperes dd { margin-bottom: .3rem; } }
+
+/* --- qui détient quoi : barres de répartition --------------------------------- */
+.societe-nom { margin: 0 0 .5rem; font-weight: 600; }
+.barre { display: flex; height: 1.9rem; border-radius: 6px; overflow: hidden; border: 1px solid var(--bord); }
+.seg {
+  display: flex; align-items: center; padding: 0 .5rem; font-size: .85rem; white-space: nowrap;
+  overflow: hidden; color: #fff; font-weight: 600; min-width: 0;
+}
+.seg-0 { background: #1f4f8f; } .seg-1 { background: #2e7d6b; }
+.seg-2 { background: #7a4a9e; } .seg-3 { background: #a4572a; }
+.seg.possible { background-image: repeating-linear-gradient(45deg, transparent 0 4px, rgba(255,255,255,.55) 4px 8px); padding: 0; }
+.seg-inconnu {
+  background: repeating-linear-gradient(45deg, var(--fond) 0 6px, var(--bord) 6px 12px);
+  color: var(--doux); font-weight: 400; justify-content: center;
+}
+.legende { list-style: none; padding: 0; margin: .6rem 0 0; font-size: .95rem; }
+.legende li { margin: .45rem 0; }
+.pastille {
+  display: inline-block; width: .9rem; height: .9rem; border-radius: 3px; vertical-align: -2px;
+  margin-right: .4rem; border: 1px solid var(--bord);
+}
+.pastille.vide { background: transparent; border-style: dashed; border-color: var(--doux); }
+.preuve { font-size: .85rem; color: var(--doux); margin-top: .15rem; }
+.badge {
+  display: inline-block; font-size: .75rem; font-weight: 600; padding: .05rem .5rem;
+  border-radius: 999px; white-space: nowrap; color: var(--texte);
+}
+.badge-registre { background: var(--accord-fond); border: 1px solid var(--accord-bord); }
+.badge-acte { background: var(--attention-fond); border: 1px dashed var(--attention-bord); }
+.badge-enquete, .badge-autre { background: var(--surface); border: 1px solid var(--doux); }
+.encadre.petit { font-size: .9rem; margin: .4rem 0 0; padding: .5rem .75rem; }
+.legende-preuves p { margin: .25rem 0; }
+
+/* --- faits rangés par thème ------------------------------------------------ */
+details.theme { border-top: 1px solid var(--bord); padding: .6rem 0; margin: 0; }
+details.theme > summary { font-weight: 600; color: var(--texte); }
+.compte { font-weight: 400; color: var(--doux); font-size: .9rem; margin-left: .3rem; }
+.compte.vide { font-style: italic; }

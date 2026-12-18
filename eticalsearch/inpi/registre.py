@@ -27,6 +27,11 @@ from ..normalisation import nettoyer, normaliser, slug
 
 SOURCE_ID = "inpi"
 
+# mentions du greffe qui parlent de capital ou de détention : rangées avec
+# « Propriété et capital » plutôt qu'avec la vie juridique
+MENTION_CAPITAL = re.compile(r"\b(apport|cession|fusion|scission|absorption|transmission universelle"
+                             r"|augmentation (du |de )?capital|reduction (du |de )?capital)")
+
 TYPES_BILAN = {"C": "comptes sociaux", "K": "comptes consolidés", "S": "comptes simplifiés"}
 
 
@@ -268,8 +273,9 @@ def vers_modele(resume: dict, reglages: dict) -> dict:
                                 "son capital." + precision))
 
     for i, o in enumerate(resume.get("observations") or []):
+        theme = "capital" if MENTION_CAPITAL.search(normaliser(o["texte"])) else "juridique"
         faits.append(Fait(id=f"{SOURCE_ID}:{siren}:observation:{i}", entite=societe,
-                          theme="juridique", nature="rne_observation", date=o["date"],
+                          theme=theme, nature="rne_observation", date=o["date"],
                           texte=f"Mention du greffe : {o['texte']}", source=SOURCE_ID, url=url))
 
     for a in resume.get("actes") or []:
@@ -373,18 +379,27 @@ def apports_vers_modele(resume: dict, societe: str, nom_societe: str, url: str) 
                           theme="capital", nature="rne_apport", date=date, texte=texte,
                           source=SOURCE_ID, url=url,
                           references=[{"libelle": nom_societe, "entites": [societe]}]))
+        ecarts = [e for o in operations for e in o["ecarts"]]
+        remarque = ("Les actes ne concordent pas : nombre en lettres et en chiffres différents, "
+                    + " ; ".join(ecarts) + ". La plus basse des deux valeurs sert au calcul."
+                    if ecarts else None)
         if total and bas <= total:
             part = round(100 * bas / total, 2)
+            somme = sum(o.get("bas", o["nombre"]) for o in operations)
+            possible = round(100 * somme / total, 2) if len(operations) > 1 and somme <= total else None
             liens.append(Lien(
                 id=f"{SOURCE_ID}:{siren}:apport:{cible}", de=societe, vers=cible_id, nature="capital",
                 part_min=part, part_max=100.0, qualificatif="au moins",
                 valeur_brute=f"{_n(bas)} {titres} sur {_n(total)}, reçues par apport (actes lus automatiquement)",
-                date=date, source=SOURCE_ID, ids_source=list(dict.fromkeys(c["_lecture"]["acte"] for c in constats))))
+                date=date, source=SOURCE_ID, ids_source=list(dict.fromkeys(c["_lecture"]["acte"] for c in constats)),
+                part_possible=possible, remarque=remarque,
+                ))
         else:
             liens.append(Lien(
                 id=f"{SOURCE_ID}:{siren}:apport:{cible}", de=societe, vers=cible_id,
                 nature="participation", part_min=None, part_max=None,
                 qualificatif=f"au moins {_n(bas)} {titres}",
                 valeur_brute="nombre total de titres inconnu (actes lus automatiquement)",
-                date=date, source=SOURCE_ID, ids_source=list(dict.fromkeys(c["_lecture"]["acte"] for c in constats))))
+                date=date, source=SOURCE_ID, ids_source=list(dict.fromkeys(c["_lecture"]["acte"] for c in constats)),
+                remarque=remarque))
     return {"entites": entites, "liens": liens, "faits": faits}

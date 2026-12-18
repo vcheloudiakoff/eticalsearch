@@ -78,6 +78,11 @@ class Lien:
     date: str                  # date des données de la source
     source: str
     ids_source: list[str] = field(default_factory=list)  # identifiants de ligne d'origine
+    # part plausible au-delà de la part prouvée, sous une condition dite dans
+    # `remarque` (ex. « si aucun titre n'a été cédé depuis ») ; jamais utilisée
+    # dans les calculs de chaîne
+    part_possible: float | None = None
+    remarque: str | None = None    # écart ou réserve à afficher avec le lien
 
     def __post_init__(self) -> None:
         if self.nature not in NATURES:

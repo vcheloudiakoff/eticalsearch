@@ -138,3 +138,62 @@ def test_fiche_controle_non_chiffre():
 def test_fiche_detient():
     f = fiche.construire("organisation:groupe", ctx(LIENS), {})
     assert [m["vers"]["id"] for m in f["detient"]] == ["media:journal"]
+
+
+# --- en bref, répartition, preuve -----------------------------------------------------
+
+def texte(morceaux):
+    return "".join(m if isinstance(m, str) else f"[{m['nom']}]" for m in morceaux)
+
+
+def test_en_bref_phrases_et_part_inconnue():
+    c = ctx([L(1, "organisation:groupe", "media:journal", 100), L(2, "personne:patron", "organisation:groupe", 60)])
+    f = fiche.construire("media:journal", c, {})
+    b = f["en_bref"]
+    assert [texte(p) for p in b["phrases"]] == [
+        "[Groupe] détient 100\u00a0% de [Journal].", "[Patron] détient 60\u00a0% de [Groupe]."]
+    assert [texte(p) for p in b["inconnus"]] == [
+        "Les détenteurs du reste de [Groupe] (jusqu'à 40\u00a0%) ne sont pas connus."]
+    assert b["reperes"][0] == {"titre": "Tête de chaîne connue", "texte": "une personne"}
+    assert [r["entite"]["id"] for r in f["repartition"]] == ["media:journal", "organisation:groupe"]
+    assert f["repartition"][1]["inconnu"] == 40.0
+
+
+def test_en_bref_absent_sans_detenteur():
+    f = fiche.construire("media:seul", ctx([]), {})
+    assert f["en_bref"] is None and f["repartition"] == []
+
+
+def test_part_non_chiffree_dite_comme_telle():
+    c = ctx([L(1, "personne:patron", "media:journal")])
+    b = fiche.construire("media:journal", c, {})["en_bref"]
+    assert texte(b["phrases"][0]) == "[Patron] contrôle [Journal] (part non chiffrée)."
+    assert texte(b["inconnus"][0]) == "La répartition du capital de [Journal] n'est pas chiffrée dans nos sources."
+
+
+def test_lien_au_moins_part_possible_et_preuve_acte():
+    l = Lien("inpi:1:apport:2", "organisation:groupe", "media:journal", "capital", 5.0, 100.0,
+             "au moins", "3 159 actions sur 63 180", "2026-05-12", "inpi", part_possible=10.0,
+             remarque="Les actes ne concordent pas.")
+    f = fiche.construire("media:journal", ctx([l]), {})
+    (seg,) = f["repartition"][0]["segments"]
+    assert seg["part_lien"] == "au moins 5\u00a0%"
+    assert (seg["largeur"], seg["largeur_possible"]) == (5.0, 5.0)
+    assert seg["preuve"]["type"] == "acte" and seg["remarque"] == "Les actes ne concordent pas."
+    assert f["repartition"][0]["inconnu"] == 95.0
+
+
+def test_classements_seulement_pour_les_personnes_de_mdiplo():
+    assert fiche.classements({"sources": ["inpi"], "attributs": {}}) is None
+    assert "ne dit rien de sa fortune" in fiche.classements({"sources": ["mdiplo"], "attributs": {"mdiplo": {}}})
+    e = {"sources": ["mdiplo"], "attributs": {"mdiplo": {"rangChallenges2023": "5", "rangChallenges2024": "4"}}}
+    assert fiche.classements(e).startswith("classement Challenges des fortunes de France 2024 : rang 4")
+
+
+def test_herites_limites_au_capital():
+    c = ctx([L(1, "organisation:groupe", "media:journal", 100)])
+    faits = {"organisation:groupe": [
+        {**fait("organisation:groupe", [], fid="cap"), "theme": "capital"},
+        {**fait("organisation:groupe", [], fid="jur"), "theme": "juridique"}]}
+    f = fiche.construire("media:journal", c, faits)
+    assert [x["id"] for x in f["faits"]["herites"]] == ["cap"]

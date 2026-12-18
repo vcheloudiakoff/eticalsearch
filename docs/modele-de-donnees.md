@@ -7,7 +7,7 @@ Code : `eticalsearch/modele.py`. Index : `eticalsearch/index.py`.
 | Objet | Champs | Remarques |
 |---|---|---|
 | **Entite** | `id`, `nom`, `genre`, `alias`, `identifiants` (qid, siren, lei, ean), `attributs` (par source), `sources` | `id` = `<genre>:<slug du nom>`, ex. `media:le-monde` : stable d'un import à l'autre. `genre` ∈ media, organisation, personne, marque, produit. |
-| **Lien** | `id`, `de`, `vers`, `nature`, `part_min`, `part_max`, `qualificatif`, `valeur_brute`, `date`, `source`, `ids_source` | « `de` détient ou contrôle `vers` ». `nature` ∈ capital, controle, participation, marque. |
+| **Lien** | `id`, `de`, `vers`, `nature`, `part_min`, `part_max`, `qualificatif`, `valeur_brute`, `date`, `source`, `ids_source`, `part_possible`, `remarque` | « `de` détient ou contrôle `vers` ». `nature` ∈ capital, controle, participation, marque. `part_possible` : part plausible sous une condition dite (ex. aucun titre cédé depuis), affichée hachurée, jamais utilisée dans les calculs ; `remarque` : écart ou réserve à afficher. |
 | **Fait** | `id`, `entite`, `theme`, `nature`, `date`, `texte`, `source`, `references` | Affirmation conservée telle quelle. `references` = entités que le texte désigne, d'après `config/rapprochements.yaml`. |
 | **Source** | `id`, `nom`, `producteur`, `url`, `licence`, `licence_url`, `attribution`, `date_donnees`, `date_consultation`, `version`, `url_telechargement`, `note` | `date_donnees` = date de la version des données ; `date_consultation` = date du téléchargement. |
 

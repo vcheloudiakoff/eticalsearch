@@ -90,6 +90,8 @@ MAPPINGS = {
             "date": {"type": "date"},
             "source": {"type": "keyword"},
             "ids_source": {"type": "keyword"},
+            "part_possible": {"type": "float"},
+            "remarque": {"type": "text", "index": False},
         },
     },
     "faits": {

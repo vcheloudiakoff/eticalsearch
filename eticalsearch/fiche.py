@@ -26,6 +26,7 @@ SIRENE_SANS_ACTIONNAIRES = ("Le répertoire Sirene identifie cette entreprise ma
                             "cotée n'est pas publique en France.")
 
 PORTEFEUILLE_MAX = 40
+PHRASES_MAX = 4  # au-delà, la répartition détaillée prend le relais
 
 STATUTS = {
     "concordant": "Les sources concordent : la carte 2025 nomme un ou des propriétaires "
@@ -90,9 +91,12 @@ class Contexte:
         return {
             "id": l.id, "de": self.ref(l.de), "vers": self.ref(l.vers),
             "nature": l.nature, "part": _part(part_du_lien(l)),
+            "part_lien": texte_part_lien(l),
             "qualificatif": l.qualificatif, "valeur_brute": l.valeur_brute,
             "source": l.source, "date": l.date,
             "anciennete": self.anciennete(l.date, l.source),
+            "preuve": preuve(l),
+            "part_possible": l.part_possible, "remarque": l.remarque,
         }
 
     def chemin(self, c: Chemin) -> dict:
@@ -115,6 +119,153 @@ class Contexte:
         if via:
             sortie["via"] = self.ref(via)
         return sortie
+
+
+# --- nature de la preuve, part d'un lien -------------------------------------------
+
+PREUVES = {
+    "registre": "Déclaré au registre",
+    "acte": "Lu dans des actes",
+    "enquete": "Enquête journalistique",
+}
+
+
+def preuve(l: Lien) -> dict:
+    """Sur quoi repose un lien : déclaration au registre, lecture d'un acte,
+    enquête journalistique. Le lecteur doit voir la différence d'un coup d'œil."""
+    if l.source == "inpi":
+        genre = "acte" if ":apport:" in l.id else "registre"
+    elif l.source == "mdiplo":
+        genre = "enquete"
+    else:
+        genre = "autre"
+    return {"type": genre, "libelle": PREUVES.get(genre, l.source)}
+
+
+def _pct(x: float) -> str:
+    return f"{x:.2f}".rstrip("0").rstrip(".").replace(".", ",") + "\u00a0%"
+
+
+def texte_part_lien(l: Lien) -> str:
+    """« 100 % », « au moins 5 % » (lien « au moins »), sinon le texte de la part."""
+    p = part_du_lien(l)
+    if p.chiffree and l.qualificatif == "au moins" and p.max >= 100:
+        return f"au moins {_pct(p.min)}"
+    return str(p).replace(" %", "\u00a0%")
+
+
+# --- en bref : réponse, répartition, repères -------------------------------------------
+
+def _de(nom: str) -> str:
+    return "d'" if nom[:1].lower() in "aeiouyéèêàâîôûh" else "de "
+
+
+def phrase_maillon(l: Lien, ctx: "Contexte") -> list:
+    """Phrase en morceaux (texte ou référence d'entité) : « H détient 100 % de C. »"""
+    h, c = ctx.ref(l.de), ctx.ref(l.vers)
+    p = part_du_lien(l)
+    if not p.chiffree:
+        verbe = " contrôle " if l.nature == "controle" else " a une participation dans "
+        return [h, verbe, c, " (part non chiffrée)."]
+    return [h, f" détient {texte_part_lien(l)} {_de(c['nom'])}", c, "."]
+
+
+def repartition(eid: str, d, ctx: "Contexte") -> list[dict]:
+    """Pour l'entité et chaque société de ses chaînes : détenteurs directs,
+    part prouvée, part possible, part inconnue."""
+    ordre: list[str] = [eid]
+    for c in [c for t in d.tetes for c in t.chemins] + d.boucles:
+        for e in c.entites:
+            if e not in ordre:
+                ordre.append(e)
+    sortie = []
+    for e in ordre:
+        liens = ctx.graphe.detenteurs(e)
+        if not liens:
+            continue
+        connus = [l for l in liens if l.nature == "capital" and l.part_min is not None]
+        somme = sum(min(l.part_min, 100.0) for l in connus)
+        segments = []
+        for l in liens:
+            p = part_du_lien(l)
+            possible = None
+            if l.part_possible is not None and p.chiffree and l.part_possible > p.min:
+                possible = round(l.part_possible - p.min, 6)
+            segments.append({**ctx.maillon(l), "largeur": p.min if p.chiffree else 0,
+                             "largeur_possible": possible or 0})
+        sortie.append({
+            "entite": ctx.ref(e),
+            "segments": segments,
+            "inconnu": round(max(0.0, 100.0 - somme), 6),
+            "non_chiffre": any(not part_du_lien(l).chiffree for l in liens),
+        })
+    return sortie
+
+
+CLASSEMENTS = (("rangChallenges", "classement Challenges des fortunes de France"),
+               ("milliardaireForbes", "classement Forbes des milliardaires"))
+
+
+def classements(e: dict) -> str | None:
+    """Rangs les plus récents repris par mdiplo ; None si la personne n'est
+    pas dans mdiplo (on ne sait rien), phrase prudente si elle n'y est pas classée."""
+    m = (e.get("attributs") or {}).get("mdiplo")
+    if "mdiplo" not in e.get("sources", []):
+        return None
+    morceaux = []
+    for cle, libelle in CLASSEMENTS:
+        annees = sorted((k[len(cle):], v) for k, v in (m or {}).items() if k.startswith(cle) and v)
+        if annees:
+            annee, rang = annees[-1]
+            morceaux.append(f"{libelle} {annee} : rang {rang}")
+    if morceaux:
+        return " ; ".join(morceaux) + " (repris par mdiplo, déc. 2024)."
+    return ("Non cité dans les classements Challenges et Forbes repris par mdiplo (déc. 2024) ; "
+            "cela ne dit rien de sa fortune.")
+
+
+def en_bref(eid: str, d, ctx: "Contexte", rep: list[dict]) -> dict | None:
+    if not d.detenue:
+        return None
+    phrases, vus = [], set()
+    chemins = [c for t in d.tetes for c in t.chemins]
+    for c in chemins[:3]:
+        for l in c.maillons:  # de l'entité vers la tête
+            if l.id not in vus:
+                vus.add(l.id)
+                phrases.append(phrase_maillon(l, ctx))
+    inconnus = []
+    for r in rep:
+        nom = r["entite"]
+        if r["inconnu"] >= 100 and r["non_chiffre"]:
+            inconnus.append([f"La répartition du capital {_de(nom['nom'])}", nom,
+                             " n'est pas chiffrée dans nos sources."])
+        elif r["inconnu"] > 0.5:
+            inconnus.append([f"Les détenteurs du reste {_de(nom['nom'])}", nom,
+                             f" (jusqu'à {_pct(r['inconnu'])}) ne sont pas connus."])
+    reperes = []
+    if len(d.tetes) == 1:
+        tete = ctx.entites.get(d.tetes[0].entite) or {}
+        nom = tete.get("nom", "")
+        if tete.get("genre") == "personne":
+            nature = "une famille" if nom.lower().startswith("famille") else "une personne"
+        else:
+            nature = {"organisation": "une organisation", "media": "un média"}.get(tete.get("genre"), "?")
+        reperes.append({"titre": "Tête de chaîne connue", "texte": nature})
+        if (c := classements(tete)):
+            reperes.append({"titre": "Classements de fortune", "texte": c})
+    societes = {e for c in chemins for e in c.entites
+                if (ctx.entites.get(e) or {}).get("genre") != "personne"}
+    sans = sorted(ctx.ref(e)["nom"] for e in societes
+                  if not ((ctx.entites.get(e) or {}).get("identifiants") or {}).get("siren"))
+    if societes and len(sans) < len(societes):  # rien à dire si aucune n'a de SIREN
+        reperes.append({"titre": "Pays", "texte": (
+            "toutes les sociétés de la chaîne sont immatriculées en France (SIREN)" if not sans else
+            "pays non renseigné pour : " + ", ".join(sans))})
+    if len(d.tetes) > 1:
+        reperes.insert(0, {"titre": "Têtes de chaîne", "texte": f"{len(d.tetes)} détenteurs en tête de chaîne"})
+    return {"phrases": phrases[:PHRASES_MAX], "inconnus": inconnus[:PHRASES_MAX],
+            "reperes": reperes, "plus": max(0, len(phrases) - PHRASES_MAX)}
 
 
 # --- comparaison des sources -------------------------------------------------
@@ -162,7 +313,9 @@ def construire(eid: str, ctx: Contexte, faits_par_entite: dict[str, list[dict]])
                 au_dessus.append(e)
 
     propres = [ctx.fait(f) for f in faits_par_entite.get(eid, [])]
-    herites = [ctx.fait(f, via=e) for e in au_dessus for f in faits_par_entite.get(e, [])]
+    # des détenteurs, on ne reprend que ce qui parle de propriété et de capital
+    herites = [ctx.fait(f, via=e) for e in au_dessus for f in faits_par_entite.get(e, [])
+               if f["theme"] == "capital"]
 
     comparaisons = [comparer(f, tetes, ctx) for f in faits_par_entite.get(eid, [])
                     if f["nature"] == "proprietaire_final"]
@@ -180,8 +333,11 @@ def construire(eid: str, ctx: Contexte, faits_par_entite: dict[str, list[dict]])
     sources_citees |= {f["source"] for f in propres + herites}
     sources_citees |= {l.source for l in g.detenus(eid)}
 
+    rep = repartition(eid, d, ctx)
     return {
         "entite": ctx.entites[eid],
+        "en_bref": en_bref(eid, d, ctx, rep),
+        "repartition": rep,
         "detention": {
             "detenue": d.detenue,
             "message": None if d.detenue else AUCUN_DETENTEUR,

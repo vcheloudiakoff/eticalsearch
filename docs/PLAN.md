@@ -200,7 +200,8 @@ ayant fourni les bonnes réponses.*
   « l'accord express de l'Arcom », avec la mention « © Arcom - Droits
   réservés » et sans altération. Incompatible avec une republication sous
   ODbL. **Décision : Arcom reportée** jusqu'à une réponse écrite de l'Arcom
-  (base-emfa@arcom.fr). Non vérifié : si le droit de réutilisation des
+  (base-emfa@arcom.fr). Le courriel sera écrit une fois un prototype
+  fonctionnel disponible (décision du 18/12/2026). Non vérifié : si le droit de réutilisation des
   informations publiques (CRPA, art. L321-1) l'emporte sur ces mentions.
 - ~~Pourcentages dans la base Arcom~~ — **vérifié le 18/12/2026** (fichier du
   18/07/2025, 1 244 services, 15 colonnes dont 4 vides) : pas de colonne
@@ -214,11 +215,12 @@ ayant fourni les bonnes réponses.*
   officielle `docker.elastic.co/elasticsearch/elasticsearch` sont distribués
   sous **Elastic License 2.0** (« This default distribution is governed by
   the Elastic License », elastic.co/downloads/elasticsearch). `compose.yaml`
-  utilise pour l'instant l'image officielle 9.5.8. **À trancher** : garder
-  l'image officielle (ELv2, sans conséquence sur la licence de notre code), ou
-  construire Elasticsearch depuis les sources sous AGPL. Non vérifié : ce que
+  utilise l'image officielle 9.5.8. **Décidé le 18/12/2026 : on garde
+  l'image officielle** (ELv2, sans conséquence sur la licence de notre code). Non vérifié : ce que
   contient une construction AGPL depuis les sources (le code `x-pack` est
   sous ELv2 seule).
+- Rapprochements carte 2025 ↔ mdiplo (`config/rapprochements.yaml`) :
+  validés tels quels le 18/12/2026, cas « INCERTAIN » compris.
 - Données mdiplo, lues en entier le 18/12/2026 : « Le Un Hebdo » est cité
   dans un lien mais absent de `medias.tsv` (entité créée et signalée) ; deux
   lignes en double exact dans `personne-organisation.tsv` (fusionnées) ;

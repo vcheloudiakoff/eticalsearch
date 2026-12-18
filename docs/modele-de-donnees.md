@@ -72,3 +72,34 @@ Analyse des noms (`nom`, `alias`) :
 
 La recherche elle-même (point 3) pourra encore modifier ces réglages : les
 imports étant rejouables, changer un mapping coûte une ré-importation.
+
+## Calcul des parts et des chaînes
+
+Code : `eticalsearch/graphe.py` ; tests : `tests/test_parts.py`.
+
+- **Chemin** : suite de liens de l'entité jusqu'à une **tête de chaîne**
+  (entité sans détenteur recensé). Tous les liens sont parcourus, quelle que
+  soit leur nature ou leur source ; chaque maillon garde sa source et sa date.
+- **Part indirecte d'un chemin** : produit des parts, borne par borne, chaque
+  maillon plafonné à 100 %. Un seul maillon non chiffré (« contrôle »,
+  « participation ») et la part du chemin est « non chiffrée ».
+- **Plusieurs chemins vers une même tête** : rendus séparément, jamais
+  additionnés.
+- **Boucle** (A détient B qui détient A, ou A se détient) : le chemin
+  s'arrête, la boucle est rendue à part. Elle n'a pas de tête de chaîne.
+- **Incohérence** : si les parts minimales des détenteurs directs d'une
+  entité dépassent 100 %, c'est signalé, rien n'est corrigé. Cas réel : Les
+  éditions Croque Futur, détenues à 100 % par Claude Perdriel *et* à 100 %
+  par le Groupe Perdriel.
+- **Limites** : 50 maillons par chemin, 1 000 chemins par entité ; au-delà,
+  le résultat est marqué « tronqué » (aucun cas dans les données actuelles :
+  au plus 5 chemins et 5 maillons).
+- Une part « 0 % » écrite par la source reste 0 % : deux liens mdiplo sont
+  « égal à 0.00% » (Renault → Groupe Perdriel, Ayant droit de Bernard Tapie →
+  Groupe La Provence).
+- Une part manquante dans la source n'est pas complétée : Le Monde libre est
+  détenu à 27 % + 53 % d'après mdiplo, les 20 % restants n'y ont pas de
+  détenteur.
+
+Les liens de nature « marque » (étape 2) passeront par le même calcul : sans
+pourcentage, ils rendront la part « non chiffrée ». À revoir à l'étape 2.

@@ -9,7 +9,8 @@ Lire avant toute action :
 ## Décisions prises (ne pas rediscuter)
 
 - Code : AGPL-3.0. Données publiées : ODbL 1.0 (`DATA_LICENSE.md`).
-- Index : Elasticsearch, sous sa licence AGPL-3.0.
+- Index : Elasticsearch, image Docker officielle (Elastic License 2.0 ;
+  l'AGPL ne couvre que le code source). Décidé le 18/12/2026.
 - mdiplo (déc. 2024) = ossature ; carte v21.1 via data.gouv.fr
   (fév. 2026) importée dès l'étape 1. Arcom (juil. 2025) **reportée**
   le 18/12/2026 faute de licence ouverte (PLAN §6). Aucune source
@@ -36,6 +37,7 @@ docker compose run --rm imports proposer    # libellés à ajouter aux rapproche
 
 uv venv .venv && uv pip install --python .venv/bin/python -e '.[dev]'
 .venv/bin/pytest                            # tests/test_index.py exige Elasticsearch
+.venv/bin/python -m eticalsearch.graphe media:le-monde   # têtes de chaîne d'après data/normalise
 ```
 
 Rapport du dernier import : `data/normalise/rapport.md` ; données fusionnées :

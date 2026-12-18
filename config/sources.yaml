@@ -1,0 +1,49 @@
+# Sources importées. Chaque version est figée (commit ou empreinte) pour que
+# les imports soient rejouables à l'identique. Changer de version = modifier
+# ce fichier, relancer, relire le rapport d'import.
+
+mdiplo:
+  nom: "Médias français : qui possède quoi ?"
+  producteur: "Le Monde diplomatique et Acrimed"
+  url: https://github.com/mdiplo/Medias_francais
+  licence: ODC-By-1.0
+  licence_url: https://opendatacommons.org/licenses/by/1-0/
+  attribution: "Médias français : qui possède quoi ?, Le Monde diplomatique et Acrimed, ODC-By 1.0"
+  depot: mdiplo/Medias_francais
+  commit: 231814eab6aa48b355a87b73258c357bf3bbd457
+  date_donnees: "2024-12-17"   # date du commit
+  fichiers:
+    - medias.tsv
+    - organisations.tsv
+    - personnes.tsv
+    - organisation-media.tsv
+    - organisation-organisation.tsv
+    - personne-media.tsv
+    - personne-organisation.tsv
+    - LICENSE.txt
+  note: >-
+    Données de décembre 2024. Une version plus récente de la carte existe
+    (v21.1, décembre 2025) mais ses données ne sont pas publiées sur ce dépôt.
+
+carte2025:
+  nom: "Médias français : qui possède quoi ? (carte v21.1 recopiée)"
+  producteur: "compte data.gouv.fr « jeanne-dumonta », d'après Le Monde diplomatique et Acrimed"
+  url: https://www.data.gouv.fr/datasets/medias-francais-qui-possede-quoi
+  licence: ODC-By-1.0
+  licence_url: https://opendatacommons.org/licenses/by/1-0/
+  attribution: "Médias français : qui possède quoi ? (carte v21.1 recopiée), jeanne-dumonta sur data.gouv.fr, d'après Le Monde diplomatique et Acrimed, ODC-By 1.0"
+  url_telechargement: https://static.data.gouv.fr/resources/medias-francais-qui-possede-quoi/20260224-095301/media-fr.csv
+  sha256: 1095f4131c363abb92949e7a594abafdb9770da71763cb8229ad29223c129fab
+  date_donnees: "2026-02-24"   # date de dépôt du fichier sur data.gouv.fr
+  note: >-
+    Propriétaire final seulement, sans chaîne ni pourcentage, recopié à la main
+    de la carte v21.1 (décembre 2025) par une personne privée.
+
+# Reportée le 18/12/2026 : aucune licence ouverte. Les mentions légales
+# d'arcom.fr exigent l'accord exprès de l'Arcom pour toute reproduction
+# électronique. Ne pas importer avant une réponse écrite de l'Arcom.
+arcom:
+  statut: reporte
+  url: https://www.arcom.fr/nous-connaitre-notre-institution/regulation-europeenne-et-internationale/base-de-donnees-sur-la-transparence-des-medias
+  url_telechargement: https://www.arcom.fr/sites/default/files/2025-08/Arcom-base-donnees-transparence-des-medias.xlsx
+  date_donnees: "2025-07-18"   # date de modification du classeur

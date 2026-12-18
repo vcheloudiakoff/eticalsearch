@@ -1,0 +1,120 @@
+"""Commandes d'import.
+
+    python -m eticalsearch.imports tout       télécharge, fusionne, indexe
+    python -m eticalsearch.imports verifier   idem sans écrire l'index (rapport seul)
+    python -m eticalsearch.imports proposer   libellés à ajouter à config/rapprochements.yaml
+
+Les fichiers téléchargés sont gardés dans data/raw (une version = un dossier) ;
+le résultat fusionné est écrit dans data/normalise/fusion.json pour relecture.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import sys
+from collections import Counter
+from pathlib import Path
+
+import yaml
+
+from . import carte2025, fusion, mdiplo
+
+RACINE = Path(os.environ.get("ETICALSEARCH_RACINE", Path(__file__).resolve().parents[2]))
+CONFIG = RACINE / "config"
+DATA = RACINE / "data"
+
+
+def _yaml(nom: str) -> dict:
+    with (CONFIG / nom).open(encoding="utf-8") as f:
+        return yaml.safe_load(f) or {}
+
+
+def charger() -> tuple[dict, dict]:
+    sources = _yaml("sources.yaml")
+    raw = DATA / "raw"
+    m = mdiplo.normaliser_source(mdiplo.telecharger_source(sources["mdiplo"], raw), sources["mdiplo"])
+    c = carte2025.normaliser_source(
+        carte2025.telecharger_source(sources["carte2025"], raw), sources["carte2025"])
+    return m, c
+
+
+def rapport(m: dict, c: dict, f: dict) -> str:
+    lignes = ["# Rapport d'import", ""]
+    for s in f["sources"]:
+        lignes.append(f"- {s.id} : {s.nom} — données du {s.date_donnees}, version {s.version[:12]}, "
+                      f"licence {s.licence}")
+    lignes += ["", "## Entités", ""]
+    for genre, n in sorted(Counter(e.genre for e in f["entites"]).items()):
+        lignes.append(f"- {genre} : {n}")
+    par_source = Counter(tuple(sorted(e.sources)) for e in f["entites"])
+    for srcs, n in sorted(par_source.items()):
+        lignes.append(f"  - présentes dans {' + '.join(srcs)} : {n}")
+    lignes += ["", "## Liens (mdiplo)", ""]
+    for (nature, chiffre), n in sorted(Counter(
+            (l.nature, "part chiffrée" if l.part_min is not None else "part non chiffrée")
+            for l in f["liens"]).items()):
+        lignes.append(f"- {nature}, {chiffre} : {n}")
+    intervalles = sum(1 for l in f["liens"] if l.part_min is not None and l.part_min != l.part_max)
+    lignes.append(f"- dont parts en intervalle (« supérieur à », « inférieur à ») : {intervalles}")
+    lignes += ["", "## Faits (carte 2025)", ""]
+    faits = [x for x in f["faits"] if x.source == carte2025.SOURCE_ID]
+    refs = [r for x in faits for r in x.references]
+    lignes.append(f"- propriétaire final déclaré : {len(faits)} médias")
+    lignes.append(f"- libellés de propriétaire rapprochés : {sum(1 for r in refs if r['entites'])}"
+                  f" / {len(refs)}")
+    lignes += ["", "## Avertissements", ""]
+    for a in m["avertissements"] + c["avertissements"] + f["journal"]:
+        lignes.append(f"- {a}")
+    return "\n".join(lignes) + "\n"
+
+
+def sauver(f: dict, texte_rapport: str) -> Path:
+    dossier = DATA / "normalise"
+    dossier.mkdir(parents=True, exist_ok=True)
+    sortie = {
+        "sources": [s.vers_dict() for s in f["sources"]],
+        "entites": [e.vers_dict() for e in f["entites"]],
+        "liens": [l.vers_dict() for l in f["liens"]],
+        "faits": [x.vers_dict() for x in f["faits"]],
+    }
+    (dossier / "fusion.json").write_text(json.dumps(sortie, ensure_ascii=False, indent=1), "utf-8")
+    (dossier / "rapport.md").write_text(texte_rapport, "utf-8")
+    return dossier
+
+
+def main(argv: list[str] | None = None) -> int:
+    p = argparse.ArgumentParser(prog="imports", description=__doc__,
+                                formatter_class=argparse.RawDescriptionHelpFormatter)
+    p.add_argument("commande", choices=["tout", "verifier", "proposer"])
+    args = p.parse_args(argv)
+
+    m, c = charger()
+    regles = _yaml("rapprochements.yaml")
+    if args.commande == "proposer":
+        sys.stdout.write(fusion.proposer(m, c, regles))
+        return 0
+    try:
+        f = fusion.fusionner(m, c, regles)
+    except fusion.RapprochementManquant as e:
+        print(e, file=sys.stderr)
+        return 2
+    texte = rapport(m, c, f)
+    dossier = sauver(f, texte)
+    print(texte)
+    print(f"Résultat écrit dans {dossier}")
+    if args.commande == "tout":
+        from .. import index
+        comptes = index.ecrire(index.client(), {
+            "sources": [s.vers_dict() for s in f["sources"]],
+            "entites": [e.vers_dict() for e in f["entites"]],
+            "liens": [l.vers_dict() for l in f["liens"]],
+            "faits": [x.vers_dict() for x in f["faits"]],
+        })
+        print("Index Elasticsearch :", ", ".join(f"{k} {v}" for k, v in comptes.items()))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

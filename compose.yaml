@@ -1,0 +1,41 @@
+# Lancement : docker compose up -d elasticsearch
+# Imports   : docker compose run --rm imports tout
+name: eticalsearch
+
+services:
+  elasticsearch:
+    # Image officielle d'Elastic : distribuée sous Elastic License 2.0
+    # (l'AGPL-3.0 ne couvre que le code source). Voir docs/PLAN.md §6.
+    image: docker.elastic.co/elasticsearch/elasticsearch:9.5.8
+    environment:
+      discovery.type: single-node
+      # Sécurité désactivée : écoute sur 127.0.0.1 uniquement, aucune donnée privée.
+      xpack.security.enabled: "false"
+      xpack.ml.enabled: "false"
+      ES_JAVA_OPTS: "-Xms1g -Xmx1g"
+    ports:
+      - "127.0.0.1:9200:9200"
+    volumes:
+      - esdata:/usr/share/elasticsearch/data
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fs http://localhost:9200/_cluster/health?wait_for_status=yellow&timeout=5s || exit 1"]
+      interval: 10s
+      timeout: 10s
+      retries: 30
+
+  imports:
+    build: .
+    profiles: ["outils"]   # lancé à la demande, pas par « up »
+    entrypoint: ["python", "-m", "eticalsearch.imports"]
+    command: ["tout"]
+    environment:
+      ES_URL: http://elasticsearch:9200
+    volumes:
+      - ./config:/app/config:ro
+      - ./data:/app/data
+    depends_on:
+      elasticsearch:
+        condition: service_healthy
+
+volumes:
+  esdata:

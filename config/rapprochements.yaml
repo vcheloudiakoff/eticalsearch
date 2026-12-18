@@ -1,0 +1,218 @@
+# Rapprochements entre sources, relus à la main. Jamais devinés.
+#
+# carte2025.medias : libellé de la carte 2025 → identifiant d'une entité
+#   existante, ou « nouveau » (média absent des autres sources).
+# carte2025.proprietaires : libellé de propriétaire (après découpage sur
+#   « / » hors parenthèses) → entités désignées comme propriétaire FINAL.
+#   Les intermédiaires entre parenthèses (« Vivendi », « via Le Monde SA »)
+#   ne sont pas listés. Liste vide = non rapproché (affiché tel quel).
+#
+# Relecture : « nom identique » = même nom après normalisation (casse,
+# accents, apostrophes, espaces), proposé par « imports proposer ».
+# Les autres lignes ont été relues une par une le 18/12/2026 par l'agent ;
+# INCERTAIN et À CONFIRMER : à trancher par un humain.
+
+carte2025:
+  medias:
+    "Le Monde": media:le-monde  # nom identique
+    "Courrier International": media:courrier-international  # nom identique
+    "Télérama": media:telerama  # nom identique
+    "La Vie": media:la-vie  # nom identique
+    "HuffPost": media:huffpost  # nom identique
+    "L’Obs": media:l-obs  # nom identique
+    "Le Monde des religions": media:le-monde-des-religions  # nom identique
+    "Le Monde diplomatique": media:le-monde-diplomatique  # nom identique
+    "Manière de voir": media:maniere-de-voir  # nom identique
+    "Les Echos": media:les-echos  # nom identique
+    "Les Echos Week-End": media:les-echos-week-end  # nom identique
+    "Investir": media:investir  # nom identique
+    "Radio Classique": media:radio-classique  # nom identique
+    "Le Parisien": media:le-parisien  # nom identique
+    "Le Parisien Week-End": media:le-parisien-week-end  # nom identique
+    "Le Parisien Économie": media:le-parisien-economie  # nom identique
+    "Aujourd’hui": media:aujourd-hui-en-france  # même quotidien, nom court ; propriétaire concordant (LVMH). À CONFIRMER
+    "Challenges": media:challenges  # nom identique
+    "Sciences et Avenir": media:sciences-avenir  # « et » / « & »
+    "Historia": media:historia  # nom identique
+    "L’Histoire": media:l-histoire  # nom identique
+    "L’Opinion": media:l-opinion  # nom identique
+    "L’AGEFI": nouveau  # INCERTAIN : mdiplo n'a que « L’Agefi hebdo » ; marque ou seul hebdo ? non rapproché
+    "France 2": media:france-2  # nom identique
+    "France 3": media:france-3  # nom identique
+    "France 4": media:france-4  # nom identique
+    "France 5": media:france-5  # nom identique
+    "franceinfo:": media:france-info  # nom actuel de France Info
+    "MCD": media:monte-carlo-doualiya  # sigle
+    "RFI": media:radio-france-international  # sigle
+    "France 24": media:france-24  # nom identique
+    "TV5MONDE": media:tv5-monde  # graphie
+    "LCP Public Sénat": nouveau  # INCERTAIN : deux chaînes (LCP-AN et Public Sénat) regroupées ; mdiplo n'a que Public Sénat
+    "France Inter": media:france-inter  # nom identique
+    "France Culture": media:france-culture  # nom identique
+    "France Musique": media:france-musique  # nom identique
+    "FIP": media:fip  # nom identique
+    "Mouv’": media:mouv  # nom identique
+    "France Bleu": media:france-bleu  # nom identique
+    "arte": media:arte  # nom identique
+    "Le Figaro": media:le-figaro  # nom identique
+    "Le Figaro Magazine": media:figaro-magazine  # article
+    "Le Particulier": media:le-particulier  # nom identique
+    "La Lettre de l’Expansion": media:la-lettre-de-l-expansion  # nom identique
+    "BFM TV": media:bfm-tv  # nom identique
+    "BFM Business": media:bfm-business  # nom identique
+    "RMC": media:rmc  # nom identique
+    "RMC Story": media:rmc-story  # nom identique
+    "RMC Découverte": media:rmc-decouverte  # nom identique
+    "i24": media:i24-news  # nom court
+    "L’Express": media:l-express  # nom identique
+    "Libération": media:liberation  # nom identique
+    "Europe 1": media:europe-1  # nom identique
+    "Paris Match": media:paris-match  # nom identique
+    "Le Journal du Dimanche": media:le-journal-du-dimanche  # nom identique
+    "RFM": media:rfm  # nom identique
+    "Virgin Radio": nouveau  # absent de mdiplo
+    "Télé Loisirs": media:tele-loisirs  # trait d'union
+    "Voici": media:voici  # nom identique
+    "Gala": media:gala  # nom identique
+    "Femme Actuelle": media:femme-actuelle  # nom identique
+    "GEO": media:geo  # nom identique
+    "Capital": media:capital  # nom identique
+    "Management": media:management  # nom identique
+    "Harvard Business Review": media:harvard-business-review  # nom identique
+    "CANAL+": media:canal  # graphie (« Canal + »)
+    "C8": media:c8  # nom identique
+    "CSTAR": media:cstar  # nom identique
+    "CNEWS": media:cnews  # nom identique
+    "Le Point": media:le-point  # nom identique
+    "Valeurs Actuelles": media:valeurs-actuelles  # nom identique
+    "Mieux Vivre": media:mieux-vivre-votre-argent  # nom court
+    "Slate": media:slate-fr  # nom court
+    "VSD": media:vsd  # nom identique
+    "Marianne": media:marianne  # nom identique
+    "ELLE": media:elle  # nom identique
+    "Franc-Tireur": media:franc-tireur  # nom identique
+    "Télé 7 Jours": media:tele-7-jours  # nom identique
+    "Nice-Matin": media:nice-matin  # nom identique
+    "Var-matin": media:var-matin  # nom identique
+    "Monaco-Matin": media:monaco-matin  # nom identique
+    "Paris-Turf": media:paris-turf  # nom identique
+    "Le Nouveau Monde": nouveau  # absent de mdiplo
+    "Les Inrockuptibles": media:les-inrockuptibles  # nom identique
+    "nova": media:radio-nova  # nom court
+    "La Provence": media:la-provence  # nom identique
+    "Corse-Matin": media:corse-matin  # trait d'union
+    "France-Guyane": media:france-guyane  # trait d'union
+    "France-Antilles": media:france-antilles  # trait d'union
+    "M6": media:m6  # nom identique
+    "W9": media:w9  # nom identique
+    "6ter": media:6ter  # nom identique
+    "Gulli": media:gulli  # nom identique
+    "RTL": media:rtl  # nom identique
+    "RTL2": media:rtl2  # nom identique
+    "Fun Radio": media:fun-radio  # nom identique
+    "TF1": media:tf1  # nom identique
+    "TMC": media:tmc  # nom identique
+    "TFX": media:tfx  # nom identique
+    "LCI": media:lci  # nom identique
+    "DNA": media:dna  # nom identique
+    "L’Alsace": media:l-alsace  # nom identique
+    "Le Républicain Lorrain": media:le-republicain-lorrain  # nom identique
+    "Vosges Matin": media:vosges-matin  # nom identique
+    "Le Progrès": media:le-progres  # nom identique
+    "Vaucluse Matin": media:vaucluse-matin  # nom identique
+    "Le Dauphiné Libéré": media:le-dauphine-libere  # nom identique
+    "Le Bien Public": media:le-bien-public  # nom identique
+    "L’Est Républicain": media:l-est-republicain  # nom identique
+    "Le Journal de la Haute-Marne": media:le-journal-de-la-haute-marne  # nom identique
+    "La Montagne": media:la-montagne  # nom identique
+    "Le Populaire du Centre": media:le-populaire-du-centre  # nom identique
+    "L’Yonne Républicaine": media:l-yonne-republicaine  # nom identique
+    "La République du Centre": media:la-republique-du-centre  # nom identique
+    "L’Écho Républicain": media:l-echo-republicain  # nom identique
+    "Le Berry Républicain": media:le-berry-republicain  # nom identique
+    "Le Journal du Centre": media:le-journal-du-centre  # nom identique
+    "Sud Radio": media:sud-radio  # nom identique
+    "Lyon Capitale": media:lyon-capitale  # nom identique
+    "Pyrénées Presse": nouveau  # INCERTAIN : dans mdiplo c'est la société éditrice (organisation), pas un titre ; gardé séparé
+    "L’Éclair": media:l-eclair  # nom identique
+    "La République des Pyrénées": media:la-republique-des-pyrenees  # nom identique
+    "Le Petit Bleu": media:le-petit-bleu  # nom identique
+    "La Croix": media:la-croix  # nom identique
+    "Pèlerin": media:pelerin  # nom identique
+    "Notre Temps": media:notre-temps  # nom identique
+    "Sud Ouest": media:sud-ouest  # nom identique
+    "Dordogne Libre": media:dordogne-libre  # nom identique
+    "Charente Libre": media:charente-libre  # nom identique
+    "Ouest-France": nouveau  # absent de mdiplo
+    "Le Maine": nouveau  # absent de mdiplo
+    "PresseOcéan": nouveau  # absent de mdiplo
+    "Le Courrier": nouveau  # absent de mdiplo (titre du groupe SIPA Ouest-France, ≠ Courrier picard / du Loiret)
+    "La Presse de la Manche": nouveau  # absent de mdiplo
+    "La Voix du Nord": media:la-voix-du-nord  # nom identique
+    "Nordéclair": media:nord-eclair  # graphie
+    "Nord Littoral": media:nord-littoral  # nom identique
+    "L’Union": media:l-union-l-ardennais  # mdiplo regroupe L’Union et L’Ardennais
+    "L’Ardennais": media:l-union-l-ardennais  # mdiplo regroupe L’Union et L’Ardennais
+    "L’Aisne Nouvelle": media:l-aisne-nouvelle  # nom identique
+    "Courrier picard": media:courrier-picard  # nom identique
+    "L’Est éclair": media:l-est-eclair-liberation-champagne  # mdiplo regroupe L’Est-éclair et Libération Champagne
+    "20 minutes": media:20-minutes  # nom identique
+    "Le Télégramme": media:le-telegramme  # nom identique
+    "Tébéo": media:tebeo  # nom identique
+    "Tébésud": media:tebesud  # nom identique
+    "La Dépêche": media:la-depeche-du-midi  # nom court ; propriétaire concordant (Groupe La Dépêche)
+    "Centre Presse": media:centre-presse  # nom identique
+    "Midi Libre": media:midi-libre  # nom identique
+    "L’Indépendant": media:l-independant  # nom identique
+    "NRJ": media:nrj  # nom identique
+    "Nostalgie": media:nostalgie  # nom identique
+    "Rire & Chansons": media:rire-et-chansons  # « & » / « et »
+    "Chérie 25": media:cherie-25  # nom identique
+    "La Tribune": media:la-tribune  # nom identique
+  proprietaires:
+    "ARD": [organisation:ard-zdf]  # mdiplo : « ARD / ZDF » en une seule entité
+    "Association SPDH": []  # absente de mdiplo
+    "Bernard Arnault (LVMH)": [personne:bernard-arnault]  # propriétaire final nommé ; LVMH = intermédiaire
+    "Claude Perdriel": [personne:claude-perdriel]  # nom identique
+    "Congrégation des Augustins de l’Assomption (Groupe Bayard)": [organisation:les-augustins-de-l-assomption]  # mdiplo : « Les Augustins de l’Assomption »
+    "Consortium public (France Télévisions / France Médias Monde / partenaires publics francophones)": []  # consortium non décrit dans mdiplo
+    "Crédit Agricole": [organisation:credit-agricole]  # nom identique
+    "Crédit Mutuel (Groupe EBRA)": [organisation:credit-mutuel]  # Groupe EBRA = intermédiaire
+    "Daniel Kretinsky": [personne:daniel-kretinsky]  # nom identique
+    "Daniel Kretinsky (Czech Media Invest)": [personne:daniel-kretinsky]  # Czech Media Invest = intermédiaire
+    "Famille Baylet (Groupe La Dépêche)": [personne:famille-baylet]  # Groupe La Dépêche = intermédiaire
+    "Famille Bettencourt": [personne:famille-bettencourt]  # nom identique
+    "Famille Bouygues": [personne:famille-bouygues]  # nom identique
+    "Famille Coudurier": []  # mdiplo nomme « Édouard Coudurier », pas la famille : non rapproché
+    "Famille Dassault": [personne:famille-dassault]  # nom identique
+    "Famille Hutin (SIPA Ouest-France)": []  # absente de mdiplo
+    "Famille Lagardère": []  # mdiplo nomme « Arnaud Lagardère », pas la famille : non rapproché
+    "Famille Lemoine (Groupe Sud Ouest)": [personne:famille-lemoine]  # Groupe Sud Ouest = intermédiaire
+    "Famille Mohn (Bertelsmann)": [personne:famille-mohn]  # Bertelsmann = intermédiaire
+    "Fiducial (Christian Latouche)": [personne:christian-latouche]  # la personne entre parenthèses est le propriétaire final
+    "Fonds de dotation pour une presse indépendante": [organisation:fonds-de-dotation-pour-une-presse-independante]  # nom identique
+    "Fonds pour l’indépendance de la presse": [organisation:fonds-pour-l-independance-de-la-presse]  # nom identique
+    "Fonds pour l’indépendance de la presse (via Le Monde SA)": [organisation:fonds-pour-l-independance-de-la-presse]  # « via » = intermédiaire
+    "Fonds pour l’indépendance de la presse (via Le Monde diplomatique)": [organisation:fonds-pour-l-independance-de-la-presse]  # « via » = intermédiaire
+    "François Pinault (Artémis)": [personne:francois-pinault]  # Artémis = intermédiaire
+    "Georges Ghosn": [personne:georges-ghosn]  # nom identique
+    "Groupe Centre France (Fondation Varenne / Famille Saint-Cricq / associés)": [organisation:fondation-varenne, personne:famille-saint-cricq]  # propriétaires entre parenthèses ; « associés » non rapproché
+    "Groupe Rossel": [organisation:groupe-rossel]  # nom identique
+    "Hima Groupe": [organisation:hima-groupe]  # nom identique
+    "Iskandar Safa (Privinvest)": [personne:iskandar-safa]  # Privinvest = intermédiaire
+    "Jean-Paul Baudecroux (NRJ Group)": []  # mdiplo nomme « Famille Baudecroux », pas la personne : non rapproché
+    "Ken Fisher": [personne:ken-fisher]  # nom identique
+    "Matthieu Pigasse": [personne:matthieu-pigasse]  # nom identique
+    "Nicolas Beytout": [personne:nicolas-beytout]  # nom identique
+    "Patrick Drahi (Altice)": [personne:patrick-drahi]  # Altice = intermédiaire
+    "Rodolphe Saadé (CMA CGM)": [personne:rodolphe-saade]  # CMA CGM = intermédiaire
+    "République française (Parlement)": [organisation:republique-francaise]  # Parlement = détenteur public
+    "SIPA Ouest-France": []  # absente de mdiplo
+    "Vivendi (Vincent Bolloré)": [personne:vincent-bollore]  # la personne entre parenthèses est le propriétaire final
+    "Xavier Niel": [personne:xavier-niel]  # nom identique
+    "Xavier Niel (NJJ)": [personne:xavier-niel]  # NJJ = intermédiaire
+    "Xavier Niel (via Combat Solutions)": [personne:xavier-niel]  # « via » = intermédiaire
+    "ZDF": [organisation:ard-zdf]  # mdiplo : « ARD / ZDF » en une seule entité
+    "État français": [organisation:republique-francaise]  # mdiplo : « République française »
+    "État français (Radio France)": [organisation:republique-francaise]  # Radio France = intermédiaire
+    "État français (via France Médias Monde)": [organisation:republique-francaise]  # « via » = intermédiaire

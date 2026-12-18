@@ -9,14 +9,14 @@ ses sources.
 - Chaque information affichée porte sa source et sa date. Des faits, pas de note.
 - « Aucun fait recensé » ne veut pas dire « rien à signaler ».
 
-État : **plan validé, étape 1 à démarrer**. Voir [docs/PLAN.md](docs/PLAN.md).
+État : **étape 1, point 1 fait** (modèle, imports mdiplo et carte 2025, index). Voir [docs/PLAN.md](docs/PLAN.md).
 
 ## Sources de données prévues
 
 | Source | Licence | Étape |
 |---|---|---|
 | [Médias français : qui possède quoi ?](https://github.com/mdiplo/Medias_francais) (Le Monde diplomatique, Acrimed) | ODC-By 1.0 | 1 |
-| [Arcom, base de transparence des médias](https://www.arcom.fr/nous-connaitre-notre-institution/regulation-europeenne-et-internationale/base-de-donnees-sur-la-transparence-des-medias) | à confirmer | 1 |
+| [Arcom, base de transparence des médias](https://www.arcom.fr/nous-connaitre-notre-institution/regulation-europeenne-et-internationale/base-de-donnees-sur-la-transparence-des-medias) | aucune licence ouverte : reportée | — |
 | [data.gouv.fr, carte v21.1 recopiée](https://www.data.gouv.fr/datasets/medias-francais-qui-possede-quoi) | ODC-By 1.0 | 1 |
 | Wikidata (P127, P749) | CC0 | 2 |
 | Open Food Facts | ODbL 1.0 | 2 |

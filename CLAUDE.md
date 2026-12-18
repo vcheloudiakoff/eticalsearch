@@ -10,8 +10,9 @@ Lire avant toute action :
 
 - Code : AGPL-3.0. Données publiées : ODbL 1.0 (`DATA_LICENSE.md`).
 - Index : Elasticsearch, sous sa licence AGPL-3.0.
-- mdiplo (déc. 2024) = ossature ; Arcom (juil. 2025) et carte v21.1
-  via data.gouv.fr (fév. 2026) importées dès l'étape 1. Aucune source
+- mdiplo (déc. 2024) = ossature ; carte v21.1 via data.gouv.fr
+  (fév. 2026) importée dès l'étape 1. Arcom (juil. 2025) **reportée**
+  le 18/12/2026 faute de licence ouverte (PLAN §6). Aucune source
   n'en écrase une autre : les désaccords sont affichés.
 - Pas d'étiquette « périmé » sèche : date de la source + message factuel.
 
@@ -27,4 +28,15 @@ Lire avant toute action :
 
 ## Commandes
 
-À compléter au fil de l'étape 1 (lancement Compose, imports, tests).
+```sh
+docker compose up -d elasticsearch          # index, sur 127.0.0.1:9200
+docker compose run --rm imports tout        # télécharger, fusionner, indexer
+docker compose run --rm imports verifier    # idem sans écrire l'index
+docker compose run --rm imports proposer    # libellés à ajouter aux rapprochements
+
+uv venv .venv && uv pip install --python .venv/bin/python -e '.[dev]'
+.venv/bin/pytest                            # tests/test_index.py exige Elasticsearch
+```
+
+Rapport du dernier import : `data/normalise/rapport.md` ; données fusionnées :
+`data/normalise/fusion.json`.

@@ -12,3 +12,4 @@ esdata/
 
 # Secrets (clés d'API des moteurs)
 .env
+data/normalise/

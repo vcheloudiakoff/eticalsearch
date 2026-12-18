@@ -42,11 +42,11 @@ La carte du Diplo est en **version 21.1 (décembre 2025)**, mais ses données
 n'ont pas été republiées sur GitHub (demande ouverte depuis le 02/01/2026,
 sans réponse). Personne n'a repris le travail. Décision du 18/12/2026 :
 on garde mdiplo comme ossature et on ajoute **dès l'étape 1** deux sources
-plus récentes :
+plus récentes (l'Arcom a ensuite été reportée, voir §6) :
 
 | Source | Contenu | Date | Rôle |
 |---|---|---|---|
-| Arcom, base de transparence (préfiguration EMFA), XLSX | toutes les radios et télés hertziennes : propriétaires directs et indirects, sans pourcentage (à confirmer) | 18/07/2025 | source officielle, ajoute des centaines de médias audiovisuels absents de mdiplo |
+| Arcom, base de transparence (préfiguration EMFA), XLSX | toutes les radios et télés hertziennes : propriétaires directs et indirects en texte libre, pourcentage dans moins de 3 % des lignes (voir §6) | 18/07/2025 | **reportée le 18/12/2026** : pas de licence ouverte |
 | data.gouv.fr « Médias français : qui possède quoi ? » (jeu publié par une personne privée), CSV `media-fr.csv` | média → propriétaire final, recopié de la carte v21.1 | 24/02/2026 | contrôle : signale les changements de propriétaire depuis 2024 |
 
 Règles :
@@ -193,10 +193,36 @@ ayant fourni les bonnes réponses.*
 
 ## 6. Ce que je n'ai pas vérifié
 
-- **La licence de la base Arcom** : la page n'en indique aucune. À confirmer
-  avant de publier quoi que ce soit qui en dérive (écrire à base-emfa@arcom.fr
-  si besoin).
-- Si la base Arcom contient des pourcentages (seules les premières colonnes lues).
+- ~~La licence de la base Arcom~~ — **vérifié le 18/12/2026** : la page de la
+  base n'indique aucune licence, la base n'est pas publiée sur data.gouv.fr
+  (l'Arcom y publie 22 autres jeux, sous Licence Ouverte ou ODbL), et les
+  mentions légales d'arcom.fr soumettent toute reproduction électronique à
+  « l'accord express de l'Arcom », avec la mention « © Arcom - Droits
+  réservés » et sans altération. Incompatible avec une republication sous
+  ODbL. **Décision : Arcom reportée** jusqu'à une réponse écrite de l'Arcom
+  (base-emfa@arcom.fr). Non vérifié : si le droit de réutilisation des
+  informations publiques (CRPA, art. L321-1) l'emporte sur ces mentions.
+- ~~Pourcentages dans la base Arcom~~ — **vérifié le 18/12/2026** (fichier du
+  18/07/2025, 1 244 services, 15 colonnes dont 4 vides) : pas de colonne
+  pourcentage. Propriétaires directs et indirects en **texte libre** ; un
+  pourcentage apparaît dans le texte de 25 lignes seulement (groupe Espace,
+  chaînes TF1, L'Équipe, TNTV), parfois avec un SIREN. Environ 845 services
+  sont des associations dont le « propriétaire » indiqué est une personne
+  physique (président·e).
+- ~~Image Docker d'Elasticsearch~~ — **vérifié le 18/12/2026** : l'AGPL-3.0
+  ne couvre que le **code source** d'Elasticsearch. Les binaires et l'image
+  officielle `docker.elastic.co/elasticsearch/elasticsearch` sont distribués
+  sous **Elastic License 2.0** (« This default distribution is governed by
+  the Elastic License », elastic.co/downloads/elasticsearch). `compose.yaml`
+  utilise pour l'instant l'image officielle 9.5.8. **À trancher** : garder
+  l'image officielle (ELv2, sans conséquence sur la licence de notre code), ou
+  construire Elasticsearch depuis les sources sous AGPL. Non vérifié : ce que
+  contient une construction AGPL depuis les sources (le code `x-pack` est
+  sous ELv2 seule).
+- Données mdiplo, lues en entier le 18/12/2026 : « Le Un Hebdo » est cité
+  dans un lien mais absent de `medias.tsv` (entité créée et signalée) ; deux
+  lignes en double exact dans `personne-organisation.tsv` (fusionnées) ;
+  aucun nom en double.
 
 - Le contenu complet des TSV (j'ai lu les en-têtes et compté les qualificatifs,
   pas inspecté chaque ligne ni les noms en double).

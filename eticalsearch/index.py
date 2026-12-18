@@ -16,6 +16,10 @@ from elasticsearch import Elasticsearch, helpers
 PREFIXE = os.environ.get("ES_PREFIXE", "")
 
 ANALYSE = {
+    "char_filter": {
+        # « L’Équipe » → « LÉquipe » : on retire tout ce qui n'est ni lettre ni chiffre
+        "sans_separateurs": {"type": "pattern_replace", "pattern": "[^\\p{L}\\p{N}]", "replacement": ""},
+    },
     "filter": {
         "elision_fr": {
             "type": "elision",
@@ -30,6 +34,12 @@ ANALYSE = {
         "pliage": {
             "tokenizer": "standard",
             "filter": ["elision_fr", "lowercase", "asciifolding"],
+        },
+        # nom entier collé, sans espaces ni ponctuation : « lemonde », « bfmtv »
+        "colle": {
+            "tokenizer": "keyword",
+            "char_filter": ["sans_separateurs"],
+            "filter": ["lowercase", "asciifolding"],
         },
         "francais": {
             "tokenizer": "standard",
@@ -47,6 +57,7 @@ _NOM = {
     "fields": {
         "exact": {"type": "keyword", "normalizer": "pliage"},
         "fr": {"type": "text", "analyzer": "francais"},
+        "colle": {"type": "text", "analyzer": "colle"},
     },
 }
 

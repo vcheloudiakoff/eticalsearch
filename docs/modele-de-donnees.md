@@ -103,3 +103,21 @@ Code : `eticalsearch/graphe.py` ; tests : `tests/test_parts.py`.
 
 Les liens de nature « marque » (étape 2) passeront par le même calcul : sans
 pourcentage, ils rendront la part « non chiffrée ». À revoir à l'étape 2.
+
+## Recherche
+
+Code : `eticalsearch/recherche.py` ; tests : `tests/test_recherche.py`.
+
+Une requête Elasticsearch faite de règles nommées et pondérées, de la plus
+sûre à la plus approximative (voir l'en-tête du module pour les poids) :
+identifiant exact (QID, SIREN, LEI, code-barres, espaces tolérés), nom exact,
+alias exact, nom collé (« lemonde », « bfmtv »), expression complète, tous les
+mots, même racine, fautes tolérées (1 faute de 3 à 5 lettres, 2 au-delà ;
+la première lettre doit être juste), début de mot (saisie en cours).
+
+Chaque résultat dit par quelles règles il a été trouvé ; `approximatif` est
+vrai quand aucune règle sûre n'a joué, pour que l'interface l'indique.
+Filtre facultatif par genre (media, organisation, personne, marque, produit).
+
+Une recherche sans résultat ne dit rien du propriétaire : l'interface devra
+le dire (« Aucune entité trouvée ne veut pas dire… »).

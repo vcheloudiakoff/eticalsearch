@@ -38,6 +38,7 @@ docker compose run --rm imports proposer    # libellés à ajouter aux rapproche
 uv venv .venv && uv pip install --python .venv/bin/python -e '.[dev]'
 .venv/bin/pytest                            # tests/test_index.py exige Elasticsearch
 .venv/bin/python -m eticalsearch.graphe media:le-monde   # têtes de chaîne d'après data/normalise
+.venv/bin/python -m eticalsearch.recherche "le figarro"   # recherche dans l'index
 ```
 
 Rapport du dernier import : `data/normalise/rapport.md` ; données fusionnées :

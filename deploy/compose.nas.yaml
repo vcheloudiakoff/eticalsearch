@@ -1,0 +1,7 @@
+# Complément pour le NAS : redémarrage automatique après un arrêt ou un reboot.
+#   docker compose -f compose.yaml -f deploy/compose.nas.yaml up -d --build
+services:
+  elasticsearch:
+    restart: unless-stopped
+  api:
+    restart: unless-stopped

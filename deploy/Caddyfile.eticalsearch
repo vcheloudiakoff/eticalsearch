@@ -1,0 +1,26 @@
+# Bloc à ajouter au /etc/caddy/Caddyfile du NAS, à côté de morrowless.brickself.eu.
+# Caddy obtient lui-même le certificat (Let's Encrypt) ; l'API écoute sur
+# 127.0.0.1:8000 (compose.yaml), donc joignable seulement par ce relais.
+#
+# Accès réservé, FAIL-CLOSED : le texte HASH_A_REMPLACER n'est pas un hash valide,
+# `caddy validate` échoue tant qu'il n'est pas remplacé. Générer le hash SUR LE NAS :
+#   caddy hash-password --plaintext 'LE_MOT_DE_PASSE'
+# Le vrai hash ne vit que dans /etc/caddy/Caddyfile, jamais dans le dépôt.
+
+ethicalsearch.brickself.eu {
+	basic_auth {
+		vincent HASH_A_REMPLACER
+	}
+
+	encode zstd gzip
+	reverse_proxy 127.0.0.1:8000
+
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "no-referrer"
+		X-Frame-Options "DENY"
+		X-Robots-Tag "noindex, nofollow"
+		-Server
+	}
+}

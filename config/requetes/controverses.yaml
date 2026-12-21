@@ -10,7 +10,9 @@ titre: "Que reproche-t-on à {nom} ?"
 mot_simple: accusé
 termes:
   - '{nom}'
-  - '(boycott OR scandale OR accusé OR dénonce OR polémique OR plainte OR "devoir de vigilance")'
+  - '(boycott OR scandale OR accusé OR dénonce OR polémique OR plainte)'
+  # essai Brave du 22/12/2026 : les blogs de lecteurs passaient pour des articles
+  - '-site:blogs.mediapart.fr'
 exclure_sites: ["{site_entite}", "{annuaires}"]
 privilegier_sites:
   - business-humanrights.org   # recense les accusations et demande la réponse de l'entreprise

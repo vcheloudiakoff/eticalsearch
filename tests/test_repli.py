@@ -149,3 +149,8 @@ def test_seulement_une_intention(reglages):
     (i,) = r["intentions"]
     assert i["titre"] == "Que reproche-t-on à Lactalis ?"
     assert "boycott" in i["requetes"][0]["texte"]
+
+
+def test_brave_sans_reponse_d_ia(reglages):
+    brave = next(m for m in reglages.moteurs if m.id == "brave")
+    assert brave.lien("x").endswith("&summary=0")

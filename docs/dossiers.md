@@ -56,3 +56,14 @@ courte (« nom boycott OR scandale OR accusé OR enquête ONG ») :
 | Lactalis | pertinent | foodwatch.org, quechoisir.org, lsa-conso.fr, reporterre.net |
 | Nestlé | pertinent | ethicalconsumer.org, Wikipédia, babymilkaction.org |
 | Saupiquet | un rappel de produit, sinon hors sujet | d'où la recherche chez les détenteurs |
+
+Essai du 22/12/2026 avec la requête exacte du site, dans Brave :
+
+- Lactalis, sites spécialisés : résultats tous sur le sujet, dont Que Choisir,
+  Mediapart, Reporterre, Disclose, LSA et le Resource Centre. Les blogs de lecteurs
+  de Mediapart s'y mêlaient : exclus depuis. Des pages de commentaires restent.
+- Lactalis, tout le web : pertinent, mais Brave plaçait une réponse rédigée par
+  une IA en tête : désactivée par `summary=0` dans l'adresse.
+- Saupiquet, tout le web : trois ou quatre résultats utiles, puis hors sujet, en
+  partie à cause de « devoir de vigilance », retiré depuis.
+- Non essayés : Qwant, Mojeek, DuckDuckGo.

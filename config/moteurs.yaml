@@ -16,7 +16,9 @@ moteurs:
     lien: "https://www.mojeek.com/search?q={requete}"
   brave:
     nom: Brave Search
-    lien: "https://search.brave.com/search?q={requete}"
+    # summary=0 : pas de réponse rédigée par une IA au-dessus des résultats
+    # (constaté le 22/12/2026 ; aucune IA dans le parcours du lecteur)
+    lien: "https://search.brave.com/search?q={requete}&summary=0"
   duckduckgo:
     nom: DuckDuckGo
     lien: "https://duckduckgo.com/?q={requete}"

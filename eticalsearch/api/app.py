@@ -3,6 +3,7 @@
     GET /api/recherche?q=…&genre=…   entités trouvées
     GET /api/entite/{id}             fiche complète
     GET /api/sources                 sources, licences, dates
+    GET /api/criteres                sujets que le lecteur peut suivre
     GET /api/repli?nom=…             liens de recherche web préparés (repli)
     GET /api/isbn/{isbn}             livre → éditeur (préfixe ISBN, notice BnF)
     GET /api/registre/{siren}        état de la consultation du registre (INPI)
@@ -36,6 +37,7 @@ from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 from .. import fiche, index, isbn as isbn_mod
+from ..dossiers import Dossiers
 from ..graphe import Graphe
 from ..inpi import registre as inpi_registre
 from ..inpi.client import Client as ClientInpi
@@ -61,8 +63,9 @@ class Entites:
 
     CACHE = 20000
 
-    def __init__(self, es: Elasticsearch, index_entites: str):
+    def __init__(self, es: Elasticsearch, index_entites: str, sujets: dict[str, dict] | None = None):
         self.es, self.index = es, index_entites
+        self.sujets = sujets or {}  # sujets de dossiers, si l'index ne les connaît pas
         self.memoire: dict[str, dict] = {}
         self.registre: dict[str, dict] = {}
         self._cache: OrderedDict[str, dict | None] = OrderedDict()
@@ -96,7 +99,7 @@ class Entites:
     def get(self, eid: str, defaut=None):
         base, reg = self._base(eid), self.registre.get(eid)
         if base is None:
-            return reg if reg is not None else defaut
+            return reg if reg is not None else self.sujets.get(eid, defaut)
         if reg is None:
             return base
         return {**base,
@@ -122,8 +125,9 @@ class Donnees:
     VERIFIER_TOUTES_LES = 10.0  # secondes
 
     def __init__(self, es: Elasticsearch, prefixe: str, registre: Registre | None = None,
-                 reglages_inpi: dict | None = None):
+                 reglages_inpi: dict | None = None, sujets: dict[str, dict] | None = None):
         self.es, self.prefixe = es, prefixe
+        self.sujets = sujets or {}
         self.registre, self.reglages_inpi = registre, reglages_inpi or {}
         self.faits_registre: dict[str, list[dict]] = {}
         self._verrou = threading.Lock()
@@ -133,7 +137,7 @@ class Donnees:
         self._liens_import: list[dict] = []
         self._sources_import: dict[str, dict] = {}
         self.graphe = Graphe([])
-        self.entites = Entites(es, f"{prefixe}entites")
+        self.entites = Entites(es, f"{prefixe}entites", self.sujets)
         self.sources: dict[str, dict] = {}
 
     def _version_import(self) -> str:
@@ -153,7 +157,7 @@ class Donnees:
                 if version != self._import:
                     self._liens_import = self._tout("liens")
                     self._sources_import = {s["id"]: s for s in self._tout("sources")}
-                    self.entites = Entites(self.es, f"{self.prefixe}entites")
+                    self.entites = Entites(self.es, f"{self.prefixe}entites", self.sujets)
                     self._import, change = version, True
             # une consultation du registre se voit tout de suite
             if change or generation != self._generation:
@@ -222,7 +226,8 @@ def lire_reglages_inpi() -> dict:
 
 
 def creer_app(es: Elasticsearch | None = None, prefixe: str | None = None,
-              aujourdhui=None, web: Path | None = None, client_inpi=None) -> FastAPI:
+              aujourdhui=None, web: Path | None = None, client_inpi=None,
+              dossiers: Dossiers | None = None) -> FastAPI:
     """`aujourdhui` : fonction renvoyant la date du jour (remplaçable en test).
     `client_inpi` : client du registre ; par défaut, construit d'après
     l'environnement (absent si INPI_UTILISATEUR n'est pas défini)."""
@@ -236,7 +241,9 @@ def creer_app(es: Elasticsearch | None = None, prefixe: str | None = None,
     registre = Registre(es, prefixe, client_inpi, reglages_inpi)
     if client_inpi and hasattr(client_inpi, "limiteur"):  # le compteur survit aux redémarrages
         client_inpi.limiteur.brancher(MemoireCompteur(es, prefixe))
-    donnees = Donnees(es, prefixe, registre, reglages_inpi)
+    if dossiers is None:
+        dossiers = Dossiers.charger(RACINE / "config")
+    donnees = Donnees(es, prefixe, registre, reglages_inpi, dossiers.sujets)
     peremption = lire_peremption()
     reglages_repli = repli_modeles.charger(RACINE / "config")
 
@@ -258,16 +265,29 @@ def creer_app(es: Elasticsearch | None = None, prefixe: str | None = None,
         if inconnus:
             raise HTTPException(400, f"genre inconnu : {', '.join(sorted(inconnus))}")
         resultats = chercher(es, q, genre or None, taille, prefixe, secondaires=20)
+        lignes = [{
+            "id": r.id, "nom": r.nom, "genre": r.genre, "alias": r.alias,
+            "sources": r.sources, "approximatif": r.approximatif,
+            "par": [REGLES[p] for p in r.par],
+            "detail": r.detail,
+            "secondaire": r.secondaire,
+            "criteres": dossiers.criteres_de(r.id),
+        } for r in resultats]
+        # une entité qui a un dossier passe devant, même si la base ne la
+        # connaît pas ou la range parmi les holdings (cas de Carrefour)
+        sujets = [e for e in dossiers.trouver(q) if not genre or e["genre"] in genre]
+        connus = {l["id"]: l for l in lignes}
+        devant = [{**connus.get(e["id"], {
+            "id": e["id"], "nom": e["nom"], "genre": e["genre"], "alias": e["alias"], "sources": [],
+            "approximatif": False, "par": ["nom d'un dossier"], "detail": None,
+            "criteres": dossiers.criteres_de(e["id"]),
+        }), "secondaire": False} for e in sujets]
+        ids = {l["id"] for l in devant}
+        lignes = devant + [l for l in lignes if l["id"] not in ids]
         return {
             "q": q,
-            "resultats": [{
-                "id": r.id, "nom": r.nom, "genre": r.genre, "alias": r.alias,
-                "sources": r.sources, "approximatif": r.approximatif,
-                "par": [REGLES[p] for p in r.par],
-                "detail": r.detail,
-                "secondaire": r.secondaire,
-            } for r in resultats],
-            "message": None if resultats else (
+            "resultats": lignes,
+            "message": None if lignes else (
                 "Aucune entité trouvée. Cela ne veut pas dire qu'elle n'a pas de propriétaire, "
                 "seulement que nos sources ne la connaissent pas."),
         }
@@ -331,6 +351,7 @@ def creer_app(es: Elasticsearch | None = None, prefixe: str | None = None,
             | {e for c in detention.boucles for e in c.entites}
         sortie = fiche.construire(eid, ctx, d.faits(sorted(au_dessus)))
         e = d.entites[eid]
+        sortie["dossiers"] = dossiers.pour(eid, sorted(au_dessus))
         sortie["repli"] = repli_modeles.repli(reglages_repli, e["nom"],
                                               secteurs=repli_modeles.secteurs_de(e))
         siren = (e.get("identifiants") or {}).get("siren")
@@ -356,6 +377,10 @@ def creer_app(es: Elasticsearch | None = None, prefixe: str | None = None,
     @app.get("/api/repli")
     def repli(nom: str = Query(..., min_length=1, max_length=200)):
         return repli_modeles.repli(reglages_repli, nom)
+
+    @app.get("/api/criteres")
+    def criteres():
+        return dossiers.liste_criteres()
 
     @app.get("/api/sources")
     def sources():

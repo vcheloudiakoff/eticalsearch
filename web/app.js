@@ -79,6 +79,8 @@ function pageRecherche() {
           h("span", { class: "nom" }, r.nom),
           badgeGenre(r.genre),
           r.approximatif ? h("span", { class: "note" }, "nom approchant") : null,
+          (r.criteres || []).length ? h("span", { class: "badge badge-dossier" },
+            r.criteres.some((c) => mesCriteres().has(c)) ? "Dossier : un de vos critères" : "Dossier") : null,
           r.detail ? h("span", { class: "detail" }, r.detail) : null));
       const principaux = d.resultats.filter((r) => !r.secondaire);
       const autres = d.resultats.filter((r) => r.secondaire);
@@ -87,7 +89,7 @@ function pageRecherche() {
           h("summary", {}, `Autres sociétés au nom proche : holdings, sociétés familiales ou patrimoniales (${autres.length})`),
           h("p", { class: "note" }, "Elles détiennent souvent d'autres sociétés sans rien vendre elles-mêmes. "
             + "Utiles pour remonter une chaîne, rarement ce qu'on cherche en premier."),
-          h("ul", { class: "resultats" }, autres.map(ligne)))) : null);
+          h("ul", { class: "resultats" }, autres.map(ligne)))) : "");
       etat.textContent = d.message || `${principaux.length || autres.length} résultat${(principaux.length || autres.length) > 1 ? "s" : ""}`
         + (principaux.length && autres.length ? `, et ${autres.length} holding${autres.length > 1 ? "s" : ""} ou société${autres.length > 1 ? "s" : ""} patrimoniale${autres.length > 1 ? "s" : ""}` : "");
       if (!d.resultats.length) {
@@ -215,6 +217,94 @@ function blocRepli(r, titre) {
       "vérifiés ni classés par Eticalsearch."),
     ...r.intentions.map((i, n) => intention(i, n === 0)),
   ];
+}
+
+/* ---------- critères du lecteur : gardés dans son navigateur, jamais envoyés ---------- */
+
+const CLE_CRITERES = "eticalsearch-criteres";
+let criteresMemoire = null; // si le navigateur refuse le stockage
+
+function mesCriteres() {
+  if (criteresMemoire) return criteresMemoire;
+  try {
+    const v = JSON.parse(localStorage.getItem(CLE_CRITERES) || "[]");
+    criteresMemoire = new Set(Array.isArray(v) ? v : []);
+  } catch (e) { criteresMemoire = new Set(); }
+  return criteresMemoire;
+}
+
+/* renvoie faux si le choix ne survivra pas à la fermeture de la page */
+function choisirCritere(id, oui) {
+  const s = mesCriteres();
+  if (oui) s.add(id); else s.delete(id);
+  try { localStorage.setItem(CLE_CRITERES, JSON.stringify([...s])); return true; } catch (e) { return false; }
+}
+
+async function pageCriteres() {
+  const conteneur = document.getElementById("criteres");
+  try {
+    const liste = await api("/api/criteres");
+    const etat = h("p", { class: "etat", role: "status" });
+    conteneur.replaceChildren(h("ul", { class: "criteres" }, liste.map((c) => {
+      const caisse = h("input", { type: "checkbox", id: `c-${c.id}` });
+      caisse.checked = mesCriteres().has(c.id);
+      caisse.addEventListener("change", () => {
+        etat.textContent = choisirCritere(c.id, caisse.checked) ? "Choix gardé dans ce navigateur."
+          : "Votre navigateur refuse de garder ce choix : il sera perdu en quittant la page.";
+      });
+      return h("li", {}, caisse, h("label", { for: `c-${c.id}` }, c.libelle,
+        h("span", { class: "note" }, c.entites
+          ? ` ${c.entites} entité${c.entites > 1 ? "s" : ""} avec un dossier`
+          : " aucun dossier pour l'instant")));
+    })), etat);
+  } catch (e) {
+    conteneur.replaceChildren(h("p", { class: "etat" }, `Critères indisponibles : ${e.message}`));
+  }
+}
+
+/* ---------- dossiers : ce qui est reproché, par qui, avec quelle preuve ---------- */
+
+// dates partielles : « 2026 », « avr. 2026 », « 28/05/2025 »
+const dateSouple = (d) => (d.length === 10 ? dateFr(d) : d.length === 7 ? dateCourte(d) : d);
+const LECTURES = { partielle: "lu en partie", indirecte: "connu par un autre média" };
+
+const lienSource = (s) => [h("a", { href: s.url, rel: "noopener noreferrer", target: "_blank" }, s.nom),
+  ` (${s.auteur}, ${dateSouple(s.date)}${LECTURES[s.lecture] ? ` ; ${LECTURES[s.lecture]}` : ""})`];
+
+const lignesSources = (sources) => h("ul", { class: "liste-simple source" }, sources.map((s) => h("li", {}, lienSource(s))));
+
+function blocPoint(p) {
+  return h("div", { class: "carte point" },
+    h("p", { class: "point-badges" },
+      h("span", { class: `badge badge-p-${p.preuve}` }, p.preuve_libelle),
+      p.conteste ? h("span", { class: "badge badge-conteste" }, "Contesté") : null),
+    h("p", { class: "point-texte" }, p.texte),
+    h("p", { class: "note" }, h("strong", {}, "Qui est visé : "), `${p.acteur}. ${p.vise_libelle}.`),
+    p.reponses.map((r) => h("div", { class: "reponse-visee" },
+      h("p", {}, h("strong", {}, `Réponse de ${r.par} (${dateSouple(r.date)}) : `), r.texte),
+      h("p", { class: "source" }, lienSource(r.source)))),
+    p.reserve ? h("p", { class: "note" }, h("strong", {}, "À savoir : "), p.reserve) : null,
+    h("details", {}, h("summary", {}, `Source${p.sources.length > 1 ? "s" : ""} (${p.sources.length})`), lignesSources(p.sources)));
+}
+
+function blocDossier(d) {
+  const suivis = d.criteres.filter((c) => mesCriteres().has(c.id));
+  return h("section", { class: "dossier" },
+    h("h2", {}, d.titre),
+    d.via ? h("p", { class: "note" }, "Ce dossier concerne ", lienFiche(d.via), ", présent dans la chaîne de détention.") : null,
+    suivis.length ? h("div", { class: "encadre" }, h("p", {}, h("strong", {}, "Touche à vos critères : "),
+      suivis.map((c) => c.libelle).join(" ; "), ".")) : null,
+    d.appels.map((a) => h("p", {}, h("strong", {}, `Appel au boycott depuis le ${dateSouple(a.date)} : `), `${a.par}. Demande : ${a.demande}. Sources : `,
+      a.sources.map((s, i) => [i ? ", " : "", h("a", { href: s.url, rel: "noopener noreferrer", target: "_blank" }, s.auteur)]), ".")),
+    d.chaine.length ? [h("h3", {}, "Qui est relié à qui"),
+      h("ul", { class: "liste-simple" }, d.chaine.map((m) => h("li", {}, h("strong", {}, m.de), ` ${m.relation} `, h("strong", {}, m.vers), ". ",
+        h("a", { class: "source", href: m.source.url, rel: "noopener noreferrer", target: "_blank" }, "Source"))))] : null,
+    h("h3", {}, "Ce qui est dénoncé, point par point"),
+    d.points.map(blocPoint),
+    d.non_etabli.length ? [h("h3", {}, "Ce que les sources n'établissent pas"),
+      h("ul", { class: "liste-simple" }, d.non_etabli.map((t) => h("li", {}, t)))] : null,
+    h("p", { class: "note" }, `Dossier relu le ${dateSouple(d.relu_le)}. Il rapporte des accusations et des réponses, sans verdict. `,
+      h("a", { href: "criteres.html" }, "Choisir mes critères")));
 }
 
 /* ---------- fiche ---------- */
@@ -531,6 +621,9 @@ function rendreFiche(f, conteneur) {
     h("p", {}, h("strong", {}, `Qui détient ${e.nom} ? `), f.detention.message),
     f.detention.precision ? h("p", {}, f.detention.precision) : null));
 
+  // ce qui est reproché à l'entité ou à ses détenteurs
+  sections.push(...(f.dossiers || []).map(blocDossier));
+
   // désaccords entre sources : à ne pas manquer
   const graves = f.comparaisons.filter((c) => c.statut !== "concordant");
   if (graves.length) sections.push(...graves.map(blocComparaison));
@@ -766,4 +859,4 @@ async function pageSources() {
   }
 }
 
-({ recherche: pageRecherche, fiche: pageFiche, sources: pageSources })[document.body.dataset.page]?.();
+({ recherche: pageRecherche, fiche: pageFiche, sources: pageSources, criteres: pageCriteres })[document.body.dataset.page]?.();

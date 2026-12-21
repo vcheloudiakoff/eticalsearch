@@ -116,7 +116,7 @@ def test_interface_et_politique_de_contenu(client):
     # des chargements) vers les fiches officielles (annuaire, registre INPI).
     liens_autorises = ["https://annuaire-entreprises.data.gouv.fr/entreprise/",
                        "https://data.inpi.fr/entreprises/"]
-    for page in ("index.html", "fiche.html", "sources.html", "style.css", "app.js"):
+    for page in ("index.html", "fiche.html", "sources.html", "criteres.html", "style.css", "app.js"):
         texte = client.get(f"/{page}").text
         for lien in liens_autorises:
             texte = texte.replace(lien, "")
@@ -135,3 +135,12 @@ def test_rechargement_apres_import(client, monkeypatch):
         assert f["detention"]["detenue"] is False
     finally:
         index.ecrire(es, DONNEES, PREFIXE)
+
+
+def test_dossier_sujet_absent_de_l_index(client):
+    """Carrefour a un dossier : trouvé et consultable même si l'index l'ignore."""
+    r = client.get("/api/recherche", params={"q": "carrefour"}).json()["resultats"][0]
+    assert r["id"] == "organisation:siren-652014051" and "colonies" in r["criteres"]
+    f = client.get(f"/api/entite/{r['id']}").json()
+    assert f["dossiers"][0]["id"] == "carrefour-israel" and f["dossiers"][0]["via"] is None
+    assert client.get("/api/entite/media:bfm-tv").json()["dossiers"] == []

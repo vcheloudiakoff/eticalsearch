@@ -39,6 +39,8 @@ Puis ouvrir <http://localhost:8000>. Documentation de l'API :
 
 - **Recherche préréglée** « Que reproche-t-on à… ? », pour toute entité et ses
   détenteurs : `config/requetes/controverses.yaml`.
+- **Articles** de sites qui l'autorisent (titre, chapô, lien), dans notre propre
+  index : `config/articles.yaml`, [docs/autorisations.md](docs/autorisations.md).
 - **Dossiers** relus à la main, pour les cas étudiés : qui reproche quoi, à qui
   exactement, avec quelle preuve, et la réponse de l'entreprise
   (`config/dossiers/`, [docs/dossiers.md](docs/dossiers.md)).

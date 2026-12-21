@@ -21,5 +21,10 @@ compatible avec les licences des autres sources.
 | [Open Food Facts](https://world.openfoodfacts.org/) | Contributeurs d'Open Food Facts | ODbL 1.0 |
 | [RappelConso](https://rappel.conso.gouv.fr/) | DGCCRF, via data.gouv.fr | Licence Ouverte 2.0 |
 
+## Ce que la licence ODbL ne couvre pas
+
+Les titres et chapôs d'articles de l'index `articles` restent sous les
+conditions de leur éditeur (`config/articles.yaml`). Ne pas les publier avec la base.
+
 Chaque information affichée par Eticalsearch renvoie à sa source et à sa
 date de consultation.

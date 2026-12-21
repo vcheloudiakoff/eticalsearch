@@ -35,7 +35,7 @@ from fastapi import FastAPI, HTTPException, Query
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 
-from .. import fiche, index, isbn as isbn_mod
+from .. import articles, fiche, index, isbn as isbn_mod
 from ..dossiers import Dossiers
 from ..graphe import Graphe
 from ..inpi import registre as inpi_registre
@@ -245,6 +245,7 @@ def creer_app(es: Elasticsearch | None = None, prefixe: str | None = None,
     donnees = Donnees(es, prefixe, registre, reglages_inpi, dossiers.sujets)
     peremption = lire_peremption()
     reglages_repli = repli_modeles.charger(RACINE / "config")
+    reglages_articles = articles.charger(RACINE / "config")
 
     app = FastAPI(title="Eticalsearch", docs_url="/api/docs", redoc_url=None,
                   openapi_url="/api/openapi.json")
@@ -356,13 +357,25 @@ def creer_app(es: Elasticsearch | None = None, prefixe: str | None = None,
         # une marque peu connue ne donne rien : on cherche aussi chez ses
         # détenteurs, du plus proche au plus lointain (sociétés, jamais personnes)
         proches = dict.fromkeys(x for t in detention.tetes for c in t.chemins for x in c.entites[1:])
-        societes = [d.entites[x]["nom"] for x in proches
-                    if x != eid and x in d.entites and d.entites[x]["genre"] in ("organisation", "media")]
+        detenteurs = [d.entites[x] for x in proches if x != eid and x in d.entites
+                      and d.entites[x]["genre"] in ("organisation", "media")][:3]
         sortie["repli_detenteurs"] = [
-            repli_modeles.repli(reglages_repli, n, seulement={"controverses"}) for n in societes[:3]]
+            repli_modeles.repli(reglages_repli, n, seulement={"controverses"})
+            for n in (x["nom"] for x in detenteurs)]
+        sortie["articles"] = [
+            {"entite": {k: x[k] for k in ("id", "nom", "genre")}, "articles": trouves}
+            for x in ([e] if e["genre"] != "personne" else []) + detenteurs
+            if (trouves := articles.chercher(es, prefixe, reglages_articles, noms_a_chercher(x)))]
         siren = (e.get("identifiants") or {}).get("siren")
         sortie["registre"] = registre.etat(siren) if siren else None
         return sortie
+
+    def noms_a_chercher(x: dict) -> list[str]:
+        """Nom et alias, sans forme juridique (« GROUPE EYROLLES SA » → « GROUPE EYROLLES »)."""
+        noms = [repli_modeles.nom_de_recherche(n, reglages_repli.formes_juridiques)
+                for n in [x["nom"], *x.get("alias", [])]]
+        courts = [repli_modeles.nom_court(n, reglages_repli.mots_generiques) for n in noms]
+        return noms + [n for n in courts if n]
 
     def siren_connu(siren: str) -> str:
         if not (len(siren) == 9 and siren.isdigit()):

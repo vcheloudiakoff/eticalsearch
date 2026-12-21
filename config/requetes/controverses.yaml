@@ -8,6 +8,9 @@ ordre: 3
 titre: "Que reproche-t-on à {nom} ?"
 # Mot unique pour les moteurs qui ne comprennent pas « OR » (DuckDuckGo).
 mot_simple: accusé
+# Essai du 22/12/2026 sur Lactalis : Qwant sans réponse d'IA ni vidéos ajoutées,
+# dix résultats sur dix concernant Lactalis.
+moteur_prefere: qwant
 termes:
   - '{nom}'
   - '(boycott OR scandale OR accusé OR dénonce OR polémique OR plainte)'

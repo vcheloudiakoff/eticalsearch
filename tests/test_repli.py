@@ -154,3 +154,8 @@ def test_seulement_une_intention(reglages):
 def test_brave_sans_reponse_d_ia(reglages):
     brave = next(m for m in reglages.moteurs if m.id == "brave")
     assert brave.lien("x").endswith("&summary=0")
+
+
+def test_qwant_en_premier_pour_les_reproches(reglages):
+    r = modeles.repli(reglages, "Lactalis", seulement={"controverses"})
+    assert [l["moteur"] for l in r["intentions"][0]["requetes"][0]["liens"]] == ["qwant", "brave", "mojeek"]

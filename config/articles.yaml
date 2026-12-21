@@ -1,0 +1,73 @@
+# Index maison des articles : quels sites, sur quelle autorisation.
+# Détail et preuves : docs/autorisations.md. Vérifié le 22/12/2026.
+#
+# Seules les sources « autorise » sont lues. Changer ce statut demande une
+# autorisation écrite ou une licence publiée, à noter dans `autorisation`.
+# On garde titre, chapô, date et lien ; jamais le texte de l'article.
+
+agent: "EticalsearchBot/0.1 (+https://github.com/vcheloudiakoff/eticalsearch)"
+delai_s: 5              # entre deux requêtes ; un délai plus long dans robots.txt l'emporte
+resume_max: 500         # au-delà, le chapô n'est pas affiché (jamais coupé : « pas de modification »)
+
+sources:
+  actu-environnement:
+    nom: Actu-Environnement
+    statut: autorise
+    autorisation: "Reprise des titres et résumés du flux RSS autorisée sans demande, avec mention et lien"
+    preuve: https://www.actu-environnement.com/acces_distant_news/generateur_de_lien.php4?id=48905
+    mention: "© Actu-Environnement"
+    domaines: [actu-environnement.com]
+    type: rss
+    adresses: [https://www.actu-environnement.com/flux/rss/environnement/]
+
+  basta:
+    nom: Basta!
+    statut: autorise
+    autorisation: "Licence Creative Commons BY-NC-ND ; reprise du titre et de l'introduction avec lien"
+    preuve: https://basta.media/Conditions-generales-d-utilisation
+    mention: "Basta!, CC BY-NC-ND"
+    # la licence interdit tout usage commercial, publicité comprise
+    non_commercial: true
+    domaines: [basta.media]
+    # leur flux RSS est fermé aux robots, leur plan de site est ouvert
+    type: plan_du_site
+    adresses: [https://basta.media/sitemap.xml]
+    pages_par_passage: 300
+
+  reporterre:
+    nom: Reporterre
+    statut: a_demander
+    raison: "Une page autorise titre, chapô et trois paragraphes hors usage commercial ; les conditions générales, que nous n'avons pas pu lire en entier, semblent plus strictes."
+    preuve: https://reporterre.net/La-ligne-et-l-histoire-de-Reporterre
+  business-humanrights:
+    nom: Business & Human Rights Resource Centre
+    statut: a_demander
+    raison: "Robots admis (5 s entre deux requêtes) et flux RSS public, mais aucune licence ni condition de réutilisation trouvée."
+    preuve: https://www.business-humanrights.org/en/about-us/
+  disclose:
+    nom: Disclose
+    statut: a_demander
+    raison: "Robots admis, mais les mentions légales ne disent rien de la réutilisation."
+    preuve: https://disclose.ngo/fr/page/mentions-legales
+  foodwatch:
+    nom: foodwatch France
+    statut: a_demander
+    raison: "Conditions de réutilisation non trouvées."
+    preuve: https://www.foodwatch.org/fr/
+  quechoisir:
+    nom: Que Choisir Ensemble
+    statut: refuse
+    raison: "Toute reprise soumise à autorisation préalable, y compris les liens vers un article précis."
+    preuve: https://www.quechoisir.org/page-que-choisir-en-ligne-utilisation-et-protection-des-contenus-n14349/
+
+# Mots qui signalent un reproche (début de mot, sans accents). Ils servent à
+# classer et sont montrés au lecteur ; ils ne prouvent rien.
+mots_reproche: [boycott, scandale, accus, denonc, plainte, condamn, pollu, fraud, amende,
+                proces, polemique, "travail force", greenwashing, "mise en demeure",
+                "mis en demeure", "mis en examen", illegal, exploitation, "devoir de vigilance"]
+
+# Noms trop courants pour être reconnus dans un texte sans risque d'erreur :
+# aucun article ne leur est rattaché.
+noms_ambigus: [orange, total, casino, free, action, elle, le monde, la croix, le point, marianne,
+               liberation, la poste, la vie, le parisien, monde, point, croix, avenir, france, paris,
+               europe, nature, energie, environnement, edition, editions, presse, media, medias]

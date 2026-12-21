@@ -66,4 +66,6 @@ Essai du 22/12/2026 avec la requête exacte du site, dans Brave :
   une IA en tête : désactivée par `summary=0` dans l'adresse.
 - Saupiquet, tout le web : trois ou quatre résultats utiles, puis hors sujet, en
   partie à cause de « devoir de vigilance », retiré depuis.
-- Non essayés : Qwant, Mojeek, DuckDuckGo.
+- Non essayés : Mojeek, DuckDuckGo.
+- Lactalis dans Qwant (tout le web) : dix résultats sur dix concernent Lactalis, sans réponse d'IA ni vidéos.
+  Qwant est donc proposé en premier pour cette recherche.

@@ -58,5 +58,19 @@ services:
       elasticsearch:
         condition: service_healthy
 
+  articles:
+    # docker compose run --rm articles verifier | collecter | sources
+    build: .
+    profiles: ["outils"]
+    entrypoint: ["python", "-m", "eticalsearch.articles"]
+    command: ["collecter"]
+    environment:
+      ES_URL: http://elasticsearch:9200
+    volumes:
+      - ./config:/app/config:ro
+    depends_on:
+      elasticsearch:
+        condition: service_healthy
+
 volumes:
   esdata:

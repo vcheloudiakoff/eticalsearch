@@ -284,3 +284,9 @@ li.livre .reponse-texte { font-size: 1rem; }
 .badge-conteste, .badge-dossier { background: var(--desaccord-fond); border: 1px solid var(--desaccord-bord); }
 .reponse-visee { border-left: 3px solid var(--accent); padding-left: .75rem; margin: .6rem 0; }
 .reponse-visee p { margin: .2rem 0; }
+
+/* articles de l'index maison */
+.articles { list-style: none; padding: 0; margin: 0; }
+.articles li { padding: .7rem 0; border-top: 1px solid var(--bord); }
+.articles .nom { font-weight: 600; }
+.articles p { margin: .25rem 0 0; }

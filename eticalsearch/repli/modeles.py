@@ -29,6 +29,7 @@ class Modele:
     privilegier_sites: list[str]
     sites_par_secteur: dict[str, list[str]] = field(default_factory=dict)
     mot_simple: str | None = None
+    moteur_prefere: str | None = None  # présenté en premier pour cette intention
 
 
 @dataclass
@@ -49,7 +50,7 @@ def charger(config: Path) -> Reglages:
             termes=list(d["termes"]), exclure_sites=list(d.get("exclure_sites") or []),
             privilegier_sites=list(d.get("privilegier_sites") or []),
             sites_par_secteur={str(k): list(v) for k, v in (d.get("sites_par_secteur") or {}).items()},
-            mot_simple=d.get("mot_simple"),
+            mot_simple=d.get("mot_simple"), moteur_prefere=d.get("moteur_prefere"),
         ))
     modeles.sort(key=lambda m: m.ordre)
     m = yaml.safe_load((config / "moteurs.yaml").read_text("utf-8"))
@@ -162,7 +163,7 @@ def repli(reglages: Reglages, nom: str, site_entite: str | None = None,
         if seulement and m.intention not in seulement:
             continue
         liste = [
-            {"type": type_, "texte": texte, "liens": [lien(mo, texte) for mo in complets]}
+            {"type": type_, "texte": texte, "liens": [lien(mo, texte) for mo in sorted(complets, key=lambda x: x.id != m.moteur_prefere)]}
             for type_, texte in requetes(m, nom_r, site_entite, court=court,
                                          annuaires=reglages.annuaires,
                                          secteurs=list(secteurs)).items()

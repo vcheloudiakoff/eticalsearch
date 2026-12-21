@@ -259,6 +259,26 @@ function blocDossier(d) {
     h("p", { class: "note" }, `Dossier relu le ${dateSouple(d.relu_le)}. Il rapporte des accusations et des réponses, sans verdict.`));
 }
 
+/* Articles de notre index : titre et chapô repris avec l'accord ou la licence du site */
+function blocArticles(f) {
+  const groupes = f.articles || [];
+  if (!groupes.length) return [];
+  const ligne = (a) => h("li", {},
+    h("a", { class: "nom", href: a.url, rel: "noopener", target: "_blank" }, a.titre),
+    a.resume ? h("p", {}, a.resume) : null,
+    h("p", { class: "source" }, `${a.mention}${a.date ? `, ${dateFr(a.date)}` : ""}`,
+      a.mots.length ? ` · mots repérés : ${a.mots.join(", ")}` : ""));
+  return [
+    h("h2", {}, "Dans la presse"),
+    h("p", { class: "note" }, "Articles où le nom apparaît, retrouvés automatiquement. Être cité ne veut pas dire être mis en cause : ",
+      "lisez l'article. Peu de sites sont lus pour l'instant ; une absence ne veut rien dire."),
+    ...groupes.map((g) => h("div", { class: "carte" },
+      h("p", {}, "Articles qui citent ", h("strong", {}, g.entite.id === f.entite.id ? g.entite.nom : lienFiche(g.entite)),
+        g.entite.id === f.entite.id ? "" : " (détenteur)"),
+      h("ul", { class: "articles" }, g.articles.map(ligne)))),
+  ];
+}
+
 /* Recherche préréglée « Que reproche-t-on à… ? » : l'entité, puis ses détenteurs.
    Un bouton par moteur ; le texte exact envoyé au moteur reste consultable. */
 function blocControverses(f) {
@@ -604,7 +624,7 @@ function rendreFiche(f, conteneur) {
     f.detention.precision ? h("p", {}, f.detention.precision) : null));
 
   // ce qui est reproché à l'entité ou à ses détenteurs
-  sections.push(...(f.dossiers || []).map(blocDossier), ...blocControverses(f).flat());
+  sections.push(...(f.dossiers || []).map(blocDossier), ...blocArticles(f), ...blocControverses(f).flat());
 
   // désaccords entre sources : à ne pas manquer
   const graves = f.comparaisons.filter((c) => c.statut !== "concordant");

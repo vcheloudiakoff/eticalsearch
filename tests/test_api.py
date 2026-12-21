@@ -90,7 +90,7 @@ def test_fiche_porte_le_repli(client):
 
 def test_repli_api(client):
     r = client.get("/api/repli", params={"nom": "GROUPE EYROLLES SA"}).json()
-    assert r["nom"] == "GROUPE EYROLLES" and len(r["intentions"]) == 5
+    assert r["nom"] == "GROUPE EYROLLES" and len(r["intentions"]) == 6
     assert client.get("/api/repli").status_code == 422
 
 
@@ -116,7 +116,7 @@ def test_interface_et_politique_de_contenu(client):
     # des chargements) vers les fiches officielles (annuaire, registre INPI).
     liens_autorises = ["https://annuaire-entreprises.data.gouv.fr/entreprise/",
                        "https://data.inpi.fr/entreprises/"]
-    for page in ("index.html", "fiche.html", "sources.html", "criteres.html", "style.css", "app.js"):
+    for page in ("index.html", "fiche.html", "sources.html", "style.css", "app.js"):
         texte = client.get(f"/{page}").text
         for lien in liens_autorises:
             texte = texte.replace(lien, "")
@@ -140,7 +140,10 @@ def test_rechargement_apres_import(client, monkeypatch):
 def test_dossier_sujet_absent_de_l_index(client):
     """Carrefour a un dossier : trouvé et consultable même si l'index l'ignore."""
     r = client.get("/api/recherche", params={"q": "carrefour"}).json()["resultats"][0]
-    assert r["id"] == "organisation:siren-652014051" and "colonies" in r["criteres"]
+    assert r["id"] == "organisation:siren-652014051" and r["dossier"] is True
     f = client.get(f"/api/entite/{r['id']}").json()
     assert f["dossiers"][0]["id"] == "carrefour-israel" and f["dossiers"][0]["via"] is None
-    assert client.get("/api/entite/media:bfm-tv").json()["dossiers"] == []
+    bfm = client.get("/api/entite/media:bfm-tv").json()
+    assert bfm["dossiers"] == []
+    # recherche aussi chez la société détentrice, jamais sur une personne
+    assert [r["nom"] for r in bfm["repli_detenteurs"]] == ["CMA CGM"]

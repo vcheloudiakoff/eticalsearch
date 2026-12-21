@@ -19,7 +19,7 @@ def reglages():
 def test_intentions_dans_l_ordre_du_brief(reglages):
     # propriété d'abord, puis origine, puis les pratiques
     assert [m.intention for m in reglages.modeles] == [
-        "propriete", "origine", "sanctions", "social", "environnement"]
+        "propriete", "origine", "controverses", "sanctions", "social", "environnement"]
 
 
 def test_quatre_moteurs_interchangeables(reglages):
@@ -142,3 +142,10 @@ def test_requete_simple_sans_nom_court():
     m = modeles.Modele(intention="x", ordre=1, titre="", termes=[], exclure_sites=["a.fr"],
                        privilegier_sites=[], mot_simple="usine")
     assert modeles.requete_simple(m, "Le Monde") == '"Le Monde" usine -site:a.fr'
+
+
+def test_seulement_une_intention(reglages):
+    r = modeles.repli(reglages, "Lactalis", seulement={"controverses"})
+    (i,) = r["intentions"]
+    assert i["titre"] == "Que reproche-t-on à Lactalis ?"
+    assert "boycott" in i["requetes"][0]["texte"]

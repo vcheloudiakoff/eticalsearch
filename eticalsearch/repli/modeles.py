@@ -149,8 +149,9 @@ def secteurs_de(entite: dict) -> list[str]:
 
 
 def repli(reglages: Reglages, nom: str, site_entite: str | None = None,
-          secteurs: list[str] = ()) -> dict:
-    """Intentions dans l'ordre, chacune avec ses requêtes et un lien par moteur."""
+          secteurs: list[str] = (), seulement: set[str] | None = None) -> dict:
+    """Intentions dans l'ordre (ou `seulement` celles-ci), chacune avec ses
+    requêtes et un lien par moteur."""
     nom_r = nom_de_recherche(nom, reglages.formes_juridiques)
     court = nom_court(nom_r, reglages.mots_generiques)
     complets = [mo for mo in reglages.moteurs if mo.operateurs == "complets"]
@@ -158,6 +159,8 @@ def repli(reglages: Reglages, nom: str, site_entite: str | None = None,
     lien = lambda mo, texte: {"moteur": mo.id, "nom": mo.nom, "url": mo.lien(texte)}
     intentions = []
     for m in reglages.modeles:
+        if seulement and m.intention not in seulement:
+            continue
         liste = [
             {"type": type_, "texte": texte, "liens": [lien(mo, texte) for mo in complets]}
             for type_, texte in requetes(m, nom_r, site_entite, court=court,

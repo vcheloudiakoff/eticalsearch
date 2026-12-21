@@ -3,7 +3,6 @@
     GET /api/recherche?q=…&genre=…   entités trouvées
     GET /api/entite/{id}             fiche complète
     GET /api/sources                 sources, licences, dates
-    GET /api/criteres                sujets que le lecteur peut suivre
     GET /api/repli?nom=…             liens de recherche web préparés (repli)
     GET /api/isbn/{isbn}             livre → éditeur (préfixe ISBN, notice BnF)
     GET /api/registre/{siren}        état de la consultation du registre (INPI)
@@ -271,7 +270,7 @@ def creer_app(es: Elasticsearch | None = None, prefixe: str | None = None,
             "par": [REGLES[p] for p in r.par],
             "detail": r.detail,
             "secondaire": r.secondaire,
-            "criteres": dossiers.criteres_de(r.id),
+            "dossier": r.id in dossiers.par_sujet,
         } for r in resultats]
         # une entité qui a un dossier passe devant, même si la base ne la
         # connaît pas ou la range parmi les holdings (cas de Carrefour)
@@ -280,7 +279,7 @@ def creer_app(es: Elasticsearch | None = None, prefixe: str | None = None,
         devant = [{**connus.get(e["id"], {
             "id": e["id"], "nom": e["nom"], "genre": e["genre"], "alias": e["alias"], "sources": [],
             "approximatif": False, "par": ["nom d'un dossier"], "detail": None,
-            "criteres": dossiers.criteres_de(e["id"]),
+            "dossier": True,
         }), "secondaire": False} for e in sujets]
         ids = {l["id"] for l in devant}
         lignes = devant + [l for l in lignes if l["id"] not in ids]
@@ -354,6 +353,13 @@ def creer_app(es: Elasticsearch | None = None, prefixe: str | None = None,
         sortie["dossiers"] = dossiers.pour(eid, sorted(au_dessus))
         sortie["repli"] = repli_modeles.repli(reglages_repli, e["nom"],
                                               secteurs=repli_modeles.secteurs_de(e))
+        # une marque peu connue ne donne rien : on cherche aussi chez ses
+        # détenteurs, du plus proche au plus lointain (sociétés, jamais personnes)
+        proches = dict.fromkeys(x for t in detention.tetes for c in t.chemins for x in c.entites[1:])
+        societes = [d.entites[x]["nom"] for x in proches
+                    if x != eid and x in d.entites and d.entites[x]["genre"] in ("organisation", "media")]
+        sortie["repli_detenteurs"] = [
+            repli_modeles.repli(reglages_repli, n, seulement={"controverses"}) for n in societes[:3]]
         siren = (e.get("identifiants") or {}).get("siren")
         sortie["registre"] = registre.etat(siren) if siren else None
         return sortie
@@ -377,10 +383,6 @@ def creer_app(es: Elasticsearch | None = None, prefixe: str | None = None,
     @app.get("/api/repli")
     def repli(nom: str = Query(..., min_length=1, max_length=200)):
         return repli_modeles.repli(reglages_repli, nom)
-
-    @app.get("/api/criteres")
-    def criteres():
-        return dossiers.liste_criteres()
 
     @app.get("/api/sources")
     def sources():

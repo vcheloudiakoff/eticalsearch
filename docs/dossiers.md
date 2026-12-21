@@ -37,5 +37,22 @@ avec quelle preuve, et que répond l'entreprise ? Il ne donne ni note ni verdict
 
 Les dossiers sont lus au démarrage de l'API, à côté de l'index (schéma
 inchangé). Ils apparaissent aussi sur les fiches des entités dont le sujet du
-dossier est un détenteur connu. Les critères choisis par le lecteur restent
-dans son navigateur (`localStorage`).
+dossier est un détenteur connu.
+
+## Trouver la matière : la recherche préréglée
+
+`config/requetes/controverses.yaml` prépare la recherche « Que reproche-t-on
+à… ? ». Sur la fiche, elle est proposée pour l'entité puis pour ses trois
+détenteurs les plus proches (sociétés, jamais des personnes).
+
+Essai du 22/12/2026, avec un autre moteur que ceux du site et une requête plus
+courte (« nom boycott OR scandale OR accusé OR enquête ONG ») :
+
+| Entité | Résultat | Sites utiles |
+|---|---|---|
+| Carrefour | pertinent | business-humanrights.org, reporterre.net, fnh.ma |
+| Decathlon | pertinent | business-humanrights.org ; enquête de Disclose reprise par la presse |
+| TotalEnergies | pertinent | business-humanrights.org, reporterre.net |
+| Lactalis | pertinent | foodwatch.org, quechoisir.org, lsa-conso.fr, reporterre.net |
+| Nestlé | pertinent | ethicalconsumer.org, Wikipédia, babymilkaction.org |
+| Saupiquet | un rappel de produit, sinon hors sujet | d'où la recherche chez les détenteurs |

@@ -9,7 +9,6 @@ import yaml
 from eticalsearch.dossiers import DossierInvalide, Dossiers, verifier
 
 CONFIG = Path(__file__).resolve().parents[1] / "config"
-CRITERES = yaml.safe_load((CONFIG / "criteres.yaml").read_text("utf-8"))
 CARREFOUR = "organisation:siren-652014051"
 
 
@@ -39,18 +38,17 @@ def test_toutes_les_sources_sont_citees():
     (lambda d: d["points"][0].update(date="hier"), "date invalide"),
     (lambda d: d["points"][1]["reponses"][0].pop("source"), "aucune source"),
     (lambda d: d["sources"]["onu-2026"].update(url="javascript:alert(1)"), "https"),
-    (lambda d: d.update(criteres=["autre"]), "critère inconnu"),
     (lambda d: d.pop("relu_le"), "champ manquant"),
 ])
 def test_dossier_refuse(brut, casser, message):
     casser(brut)
-    assert any(message in e for e in verifier(brut, CRITERES))
+    assert any(message in e for e in verifier(brut))
     with pytest.raises(DossierInvalide):
-        Dossiers([brut], CRITERES)
+        Dossiers([brut])
 
 
 def test_conteste_vient_des_reponses(brut):
-    points = {p["id"]: p for p in Dossiers([brut], CRITERES).pour(CARREFOUR)[0]["points"]}
+    points = {p["id"]: p for p in Dossiers([brut]).pour(CARREFOUR)[0]["points"]}
     assert points["magasins-enseigne"]["conteste"] is True
     assert points["marche-armee"]["conteste"] is False  # « ignorait » n'est pas contester
 
@@ -60,17 +58,13 @@ def test_conteste_vient_des_reponses(brut):
     ("car", False), ("four", False), ("", False),
 ])
 def test_trouver(brut, q, trouve):
-    assert bool(Dossiers([brut], CRITERES).trouver(q)) is trouve
+    assert bool(Dossiers([brut]).trouver(q)) is trouve
 
 
 def test_dossier_herite_du_detenteur(brut):
-    d = Dossiers([brut], CRITERES)
+    d = Dossiers([brut])
     (x,) = d.pour("marque:exemple", ["marque:exemple", CARREFOUR])
     assert x["via"]["nom"] == "Carrefour"
     assert d.pour(CARREFOUR, [CARREFOUR])[0]["via"] is None
     assert d.pour("marque:exemple") == []
 
-
-def test_criteres(brut):
-    c = {x["id"]: x["entites"] for x in Dossiers([brut], CRITERES).liste_criteres()}
-    assert c["colonies"] == 1 and c["travail"] == 0

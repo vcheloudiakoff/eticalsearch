@@ -1,7 +1,7 @@
-# Intention 4 : conditions de travail, relations sociales.
+# Intention 5 : conditions de travail, relations sociales.
 # Sites privilégiés : liste provisoire (18/12/2026), à corriger d'après le banc d'essai.
 intention: social
-ordre: 4
+ordre: 5
 titre: "Conditions de travail chez {nom}"
 # Mot unique pour les moteurs qui ne comprennent pas « OR » (DuckDuckGo).
 mot_simple: salariés

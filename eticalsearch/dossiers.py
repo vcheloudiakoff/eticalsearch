@@ -2,8 +2,7 @@
 preuve, et ce qu'elle répond.
 
 Un dossier = un fichier config/dossiers/*.yaml, écrit et relu à la main
-(règles : docs/dossiers.md). Aucune note, aucun verdict : le lecteur choisit
-les sujets qui comptent pour lui, dans son navigateur.
+(règles : docs/dossiers.md). Aucune note, aucun verdict.
 
 Un dossier mal formé arrête le chargement : mieux vaut une erreur visible
 qu'une accusation publiée sans source.
@@ -43,10 +42,10 @@ class DossierInvalide(Exception):
     pass
 
 
-def verifier(d: dict, criteres: dict) -> list[str]:
+def verifier(d: dict) -> list[str]:
     """Liste des erreurs d'un dossier (vide s'il est publiable)."""
     e: list[str] = []
-    for cle in ("id", "titre", "relu_le", "criteres", "sujet", "sources", "points"):
+    for cle in ("id", "titre", "relu_le", "sujet", "sources", "points"):
         if not d.get(cle):
             e.append(f"champ manquant : {cle}")
     if e:
@@ -66,7 +65,6 @@ def verifier(d: dict, criteres: dict) -> list[str]:
                 e.append(f"{ou} : source inconnue {i!r}")
 
     date(d["relu_le"], "relu_le")
-    e += [f"critère inconnu : {c}" for c in d["criteres"] if c not in criteres]
     s = d["sujet"]
     if not s.get("id") or not s.get("nom") or s.get("genre") not in GENRES:
         e.append("sujet : id, nom et genre valides exigés")
@@ -117,13 +115,12 @@ def verifier(d: dict, criteres: dict) -> list[str]:
 
 
 class Dossiers:
-    def __init__(self, dossiers: list[dict], criteres: dict[str, str]):
-        self.criteres = criteres
+    def __init__(self, dossiers: list[dict]):
         self.par_sujet: dict[str, list[dict]] = {}
         self.sujets: dict[str, dict] = {}  # entités, pour celles absentes de l'index
         erreurs, ids = [], set()
         for d in dossiers:
-            erreurs += [f"{d.get('id')} : {x}" for x in verifier(d, criteres)]
+            erreurs += [f"{d.get('id')} : {x}" for x in verifier(d)]
             if d.get("id") in ids:
                 erreurs.append(f"{d.get('id')} : identifiant de dossier en double")
             ids.add(d.get("id"))
@@ -139,10 +136,8 @@ class Dossiers:
 
     @classmethod
     def charger(cls, config: Path) -> "Dossiers":
-        def lire(p):
-            return yaml.safe_load(p.read_text("utf-8")) or {}
-        return cls([lire(p) for p in sorted((config / "dossiers").glob("*.yaml"))],
-                   lire(config / "criteres.yaml"))
+        return cls([yaml.safe_load(p.read_text("utf-8")) or {}
+                    for p in sorted((config / "dossiers").glob("*.yaml"))])
 
     def trouver(self, q: str) -> list[dict]:
         """Sujets dont le nom ou un alias est exactement la recherche, ou
@@ -153,9 +148,6 @@ class Dossiers:
         return [e for e in self.sujets.values() if any(
             m == n or (len(n) >= 4 and m.startswith(n))
             for m in map(normaliser, [e["nom"], *e["alias"]]))]
-
-    def criteres_de(self, eid: str) -> list[str]:
-        return list(dict.fromkeys(c for d in self.par_sujet.get(eid, []) for c in d["criteres"]))
 
     def pour(self, eid: str, au_dessus: list[str] = ()) -> list[dict]:
         """Dossiers de l'entité, puis ceux de ses détenteurs (`via`)."""
@@ -177,16 +169,9 @@ class Dossiers:
         } for p in d["points"]]
         return {
             "id": d["id"], "titre": d["titre"], "relu_le": d["relu_le"],
-            "criteres": [{"id": c, "libelle": self.criteres[c]} for c in d["criteres"]],
             "via": {k: via[k] for k in ("id", "nom", "genre")} if via else None,
             "chaine": [{**m, "source": src([m["source"]])[0]} for m in d.get("chaine") or []],
             "appels": [{**a, "sources": src(a["sources"])} for a in d.get("appels") or []],
             "points": points,
             "non_etabli": d.get("non_etabli") or [],
         }
-
-    def liste_criteres(self) -> list[dict]:
-        """Critères et nombre d'entités ayant un dossier sur ce sujet."""
-        return [{"id": c, "libelle": l,
-                 "entites": sum(c in self.criteres_de(e) for e in self.sujets)}
-                for c, l in self.criteres.items()]

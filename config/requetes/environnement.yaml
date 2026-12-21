@@ -1,7 +1,7 @@
-# Intention 5 : environnement.
+# Intention 6 : environnement.
 # Sites privilégiés : liste provisoire (18/12/2026), à corriger d'après le banc d'essai.
 intention: environnement
-ordre: 5
+ordre: 6
 titre: "{nom} et l'environnement"
 # Mot unique pour les moteurs qui ne comprennent pas « OR » (DuckDuckGo).
 mot_simple: pollution

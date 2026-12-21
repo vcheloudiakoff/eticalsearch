@@ -79,8 +79,7 @@ function pageRecherche() {
           h("span", { class: "nom" }, r.nom),
           badgeGenre(r.genre),
           r.approximatif ? h("span", { class: "note" }, "nom approchant") : null,
-          (r.criteres || []).length ? h("span", { class: "badge badge-dossier" },
-            r.criteres.some((c) => mesCriteres().has(c)) ? "Dossier : un de vos critères" : "Dossier") : null,
+          r.dossier ? h("span", { class: "badge badge-dossier" }, "Dossier") : null,
           r.detail ? h("span", { class: "detail" }, r.detail) : null));
       const principaux = d.resultats.filter((r) => !r.secondaire);
       const autres = d.resultats.filter((r) => r.secondaire);
@@ -219,49 +218,6 @@ function blocRepli(r, titre) {
   ];
 }
 
-/* ---------- critères du lecteur : gardés dans son navigateur, jamais envoyés ---------- */
-
-const CLE_CRITERES = "eticalsearch-criteres";
-let criteresMemoire = null; // si le navigateur refuse le stockage
-
-function mesCriteres() {
-  if (criteresMemoire) return criteresMemoire;
-  try {
-    const v = JSON.parse(localStorage.getItem(CLE_CRITERES) || "[]");
-    criteresMemoire = new Set(Array.isArray(v) ? v : []);
-  } catch (e) { criteresMemoire = new Set(); }
-  return criteresMemoire;
-}
-
-/* renvoie faux si le choix ne survivra pas à la fermeture de la page */
-function choisirCritere(id, oui) {
-  const s = mesCriteres();
-  if (oui) s.add(id); else s.delete(id);
-  try { localStorage.setItem(CLE_CRITERES, JSON.stringify([...s])); return true; } catch (e) { return false; }
-}
-
-async function pageCriteres() {
-  const conteneur = document.getElementById("criteres");
-  try {
-    const liste = await api("/api/criteres");
-    const etat = h("p", { class: "etat", role: "status" });
-    conteneur.replaceChildren(h("ul", { class: "criteres" }, liste.map((c) => {
-      const caisse = h("input", { type: "checkbox", id: `c-${c.id}` });
-      caisse.checked = mesCriteres().has(c.id);
-      caisse.addEventListener("change", () => {
-        etat.textContent = choisirCritere(c.id, caisse.checked) ? "Choix gardé dans ce navigateur."
-          : "Votre navigateur refuse de garder ce choix : il sera perdu en quittant la page.";
-      });
-      return h("li", {}, caisse, h("label", { for: `c-${c.id}` }, c.libelle,
-        h("span", { class: "note" }, c.entites
-          ? ` ${c.entites} entité${c.entites > 1 ? "s" : ""} avec un dossier`
-          : " aucun dossier pour l'instant")));
-    })), etat);
-  } catch (e) {
-    conteneur.replaceChildren(h("p", { class: "etat" }, `Critères indisponibles : ${e.message}`));
-  }
-}
-
 /* ---------- dossiers : ce qui est reproché, par qui, avec quelle preuve ---------- */
 
 // dates partielles : « 2026 », « avr. 2026 », « 28/05/2025 »
@@ -288,12 +244,9 @@ function blocPoint(p) {
 }
 
 function blocDossier(d) {
-  const suivis = d.criteres.filter((c) => mesCriteres().has(c.id));
   return h("section", { class: "dossier" },
     h("h2", {}, d.titre),
     d.via ? h("p", { class: "note" }, "Ce dossier concerne ", lienFiche(d.via), ", présent dans la chaîne de détention.") : null,
-    suivis.length ? h("div", { class: "encadre" }, h("p", {}, h("strong", {}, "Touche à vos critères : "),
-      suivis.map((c) => c.libelle).join(" ; "), ".")) : null,
     d.appels.map((a) => h("p", {}, h("strong", {}, `Appel au boycott depuis le ${dateSouple(a.date)} : `), `${a.par}. Demande : ${a.demande}. Sources : `,
       a.sources.map((s, i) => [i ? ", " : "", h("a", { href: s.url, rel: "noopener noreferrer", target: "_blank" }, s.auteur)]), ".")),
     d.chaine.length ? [h("h3", {}, "Qui est relié à qui"),
@@ -303,8 +256,37 @@ function blocDossier(d) {
     d.points.map(blocPoint),
     d.non_etabli.length ? [h("h3", {}, "Ce que les sources n'établissent pas"),
       h("ul", { class: "liste-simple" }, d.non_etabli.map((t) => h("li", {}, t)))] : null,
-    h("p", { class: "note" }, `Dossier relu le ${dateSouple(d.relu_le)}. Il rapporte des accusations et des réponses, sans verdict. `,
-      h("a", { href: "criteres.html" }, "Choisir mes critères")));
+    h("p", { class: "note" }, `Dossier relu le ${dateSouple(d.relu_le)}. Il rapporte des accusations et des réponses, sans verdict.`));
+}
+
+/* Recherche préréglée « Que reproche-t-on à… ? » : l'entité, puis ses détenteurs.
+   Un bouton par moteur ; le texte exact envoyé au moteur reste consultable. */
+function blocControverses(f) {
+  const de = (r) => (r ? r.intentions.filter((i) => i.intention === "controverses") : []);
+  const liste = [...de(f.repli), ...(f.repli_detenteurs || []).flatMap(de)];
+  if (!liste.length) return [];
+  const boutons = (q) => h("p", { class: "moteurs" }, q.liens.map((l) =>
+    h("a", { class: "bouton-lien", href: l.url, rel: "noopener noreferrer", target: "_blank" }, l.nom)));
+  const carte = (i) => {
+    const q = (t) => i.requetes.find((x) => x.type === t);
+    return h("div", { class: "carte" },
+      h("p", {}, h("strong", {}, i.titre)),
+      q("generale") ? [h("p", { class: "note" }, "Sur tout le web :"), boutons(q("generale"))] : null,
+      q("sources_choisies") ? [h("p", { class: "note" }, "Presse d'enquête et sites spécialisés seulement :"), boutons(q("sources_choisies"))] : null,
+      h("details", {}, h("summary", {}, "Voir la recherche envoyée"),
+        i.requetes.map((x) => h("div", { class: "requete" },
+          h("p", { class: "note" }, `${TYPES_REQUETE[x.type] || x.type} : `, h("code", {}, x.texte)),
+          x.type === "simplifiee" ? boutons(x) : null))));
+  };
+  return [
+    h("h2", {}, (f.dossiers || []).length ? "Chercher d'autres reproches" : `Que reproche-t-on à ${f.entite.nom} ?`),
+    h("p", { class: "note" }, (f.dossiers || []).length ? null
+      : "Nous n'avons pas encore de dossier vérifié sur cette entité. Cela ne veut pas dire qu'il n'y a rien à signaler. ",
+    "Ces recherches s'ouvrent dans un moteur externe ; leurs résultats ne sont pas vérifiés par Eticalsearch."),
+    carte(liste[0]),
+    liste.length > 1 ? h("h3", {}, "Et chez ses détenteurs") : null,
+    liste.slice(1).map(carte),
+  ].filter(Boolean);
 }
 
 /* ---------- fiche ---------- */
@@ -622,7 +604,7 @@ function rendreFiche(f, conteneur) {
     f.detention.precision ? h("p", {}, f.detention.precision) : null));
 
   // ce qui est reproché à l'entité ou à ses détenteurs
-  sections.push(...(f.dossiers || []).map(blocDossier));
+  sections.push(...(f.dossiers || []).map(blocDossier), ...blocControverses(f).flat());
 
   // désaccords entre sources : à ne pas manquer
   const graves = f.comparaisons.filter((c) => c.statut !== "concordant");
@@ -859,4 +841,4 @@ async function pageSources() {
   }
 }
 
-({ recherche: pageRecherche, fiche: pageFiche, sources: pageSources, criteres: pageCriteres })[document.body.dataset.page]?.();
+({ recherche: pageRecherche, fiche: pageFiche, sources: pageSources })[document.body.dataset.page]?.();

@@ -1,7 +1,7 @@
-# Intention 3 : sanctions, condamnations, rappels.
+# Intention 4 : sanctions, condamnations, rappels.
 # Sites privilégiés : liste provisoire (18/12/2026), à corriger d'après le banc d'essai.
 intention: sanctions
-ordre: 3
+ordre: 4
 titre: "{nom} a-t-il été sanctionné ?"
 # Mot unique pour les moteurs qui ne comprennent pas « OR » (DuckDuckGo).
 mot_simple: condamnation

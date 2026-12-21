@@ -274,7 +274,7 @@ li.livre a { color: var(--lien); }
 li.livre .livre-editeur a { font-weight: 600; }
 li.livre .reponse-texte { font-size: 1rem; }
 
-/* dossiers et critères du lecteur */
+/* dossiers */
 .dossier { margin: 1.5rem 0; }
 .point-badges { display: flex; flex-wrap: wrap; gap: .4rem; margin: 0 0 .4rem; }
 .point-texte { margin: 0 0 .4rem; }
@@ -284,6 +284,3 @@ li.livre .reponse-texte { font-size: 1rem; }
 .badge-conteste, .badge-dossier { background: var(--desaccord-fond); border: 1px solid var(--desaccord-bord); }
 .reponse-visee { border-left: 3px solid var(--accent); padding-left: .75rem; margin: .6rem 0; }
 .reponse-visee p { margin: .2rem 0; }
-.criteres { list-style: none; padding: 0; }
-.criteres li { display: flex; gap: .75rem; align-items: baseline; padding: .7rem 0; border-bottom: 1px solid var(--bord); }
-.criteres input { width: 1.2rem; height: 1.2rem; flex: none; }

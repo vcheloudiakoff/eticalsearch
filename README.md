@@ -35,13 +35,13 @@ Puis ouvrir <http://localhost:8000>. Documentation de l'API :
 | Open Food Facts | ODbL 1.0 | 2 |
 | RappelConso | Licence Ouverte 2.0 | 2 |
 
-## Dossiers et critères
+## Ce qui est reproché à une entreprise
 
-Une fiche peut porter un dossier : ce qui est reproché à l'entreprise, à qui
-exactement, avec quelle preuve, et sa réponse. Chaque dossier est un fichier de
-`config/dossiers/`, relu à la main ([docs/dossiers.md](docs/dossiers.md)). Le
-lecteur choisit les sujets qui comptent pour lui ; son choix reste dans son
-navigateur.
+- **Recherche préréglée** « Que reproche-t-on à… ? », pour toute entité et ses
+  détenteurs : `config/requetes/controverses.yaml`.
+- **Dossiers** relus à la main, pour les cas étudiés : qui reproche quoi, à qui
+  exactement, avec quelle preuve, et la réponse de l'entreprise
+  (`config/dossiers/`, [docs/dossiers.md](docs/dossiers.md)).
 
 ## Licences
 

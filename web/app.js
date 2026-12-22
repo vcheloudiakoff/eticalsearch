@@ -952,8 +952,6 @@ async function pageFiche() {
 
 /* ---------- administration ---------- */
 
-const PRIORITES = { admin: "administrateur", demande: "demande", piste: "piste de remontée" };
-
 async function pageAdmin() {
   const conteneur = document.getElementById("admin");
   let session;
@@ -994,6 +992,23 @@ function formulaireConnexion(conteneur) {
 }
 
 let rafraichir = null;
+let aideOuverte = false;
+
+const PRIORITES = { admin: "vous (administrateur)", demande: "un visiteur", piste: "la remontée de la chaîne" };
+const RESULTATS = {
+  fait: "consultée", inconnu: "introuvable au registre", erreur: "le registre n'a pas répondu",
+  quota: "interrompue (quota de l'INPI), remise en tête",
+};
+const sirenLisible = (s) => s.replace(/(\d{3})(\d{3})(\d{3})/, "$1 $2 $3");
+const lienSociete = (siren, nom) =>
+  h("a", { href: `fiche.html?id=${encodeURIComponent(`organisation:siren-${siren}`)}` }, nom || `SIREN ${sirenLisible(siren)}`);
+const quand = (iso) => `${dateFr(iso)} ${heureFr(iso)}`;
+function duree(a, b) {
+  const s = Math.round((new Date(b) - new Date(a)) / 1000);
+  return s < 90 ? `${s} s` : `${Math.round(s / 60)} min`;
+}
+const tableau = (titres, lignes) => h("table", { class: "liste-admin" },
+  h("thead", {}, h("tr", {}, titres.map((t) => h("th", {}, t)))), h("tbody", {}, lignes));
 
 async function vueAdmin(conteneur) {
   clearTimeout(rafraichir);
@@ -1005,54 +1020,154 @@ async function vueAdmin(conteneur) {
     conteneur.replaceChildren(h("p", { class: "etat" }, `Erreur : ${e.message}`));
     return;
   }
+  const message = h("p", { class: "note", "aria-live": "polite" });
   const action = async (fn) => {
-    try { await fn(); } catch (e) { alert(e.message); }
-    await vueAdmin(conteneur);
+    try { await fn(); await vueAdmin(conteneur); } catch (e) { message.textContent = `Impossible : ${e.message}`; }
   };
-  const c = d.compteur, rg = d.reglages;
-  const champ = h("input", { id: "siren", inputmode: "numeric", pattern: "[0-9 ]{9,11}", placeholder: "SIREN (9 chiffres)", required: "required" });
+  const bouton = (texte, fn, secondaire = true) => {
+    const b = h("button", { type: "button", class: secondaire ? "secondaire" : null }, texte);
+    b.addEventListener("click", () => { b.disabled = true; action(fn); });
+    return b;
+  };
+  const c = d.compteur, rg = d.reglages, par = 2 + (rg.actes_lus_max || 0);
+
+  // aide
+  const aide = h("details", { class: "aide" }, h("summary", {}, "Comment ça marche"),
+    h("ul", {},
+      h("li", {}, "Ouvrir une fiche ne coûte aucune requête. Un visiteur qui clique sur « Demander cette société » l'ajoute à la liste d'attente."),
+      h("li", {}, "La liste est traitée dans l'ordre : vos consultations d'abord, puis les demandes des visiteurs, puis la remontée de la chaîne ",
+        "(les sociétés qui pourraient détenir celles déjà consultées : dirigeantes, citées dans un acte, holdings de même nom)."),
+      h("li", {}, `Une société coûte au plus ${par} requêtes (sa fiche, la liste de ses documents, ${rg.actes_lus_max} actes). `,
+        `Le registre est interrogé au plus ${rg.requetes_par_minute} fois par minute, et ${rg.requetes_par_jour} fois par jour pour la liste. `,
+        "Vos consultations immédiates ne sont pas comptées dans ce plafond, mais respectent la limite par minute."),
+      h("li", {}, "« Bloquer les requêtes » arrête la liste après la société en cours ; elle reprend quand vous le décidez, même après un redémarrage."),
+      h("li", {}, `Une société consultée n'est redemandée qu'après ${rg.redemander_apres_jours} jours ; rien n'est relancé automatiquement.`)));
+  if (aideOuverte) aide.open = true;
+  aide.addEventListener("toggle", () => { aideOuverte = aide.open; });
+
+  // en ce moment
+  const ec = d.en_cours;
+  const maintenant = h("section", { class: d.suspendu ? "encadre attente" : "encadre" },
+    h("h2", {}, "En ce moment"),
+    d.actif ? null : h("p", {}, h("strong", {}, "Registre non configuré sur ce serveur (identifiants INPI absents) : rien ne sera consulté.")),
+    h("p", { class: "actions" }, d.suspendu
+      ? [h("strong", {}, "Requêtes bloquées."), " La liste attend que vous la repreniez.",
+        bouton("Reprendre les requêtes", () => api("/api/admin/pause", "POST", { suspendu: false }), false)]
+      : ["Requêtes autorisées : la liste avance seule.",
+        bouton("Bloquer les requêtes", () => api("/api/admin/pause", "POST", { suspendu: true }))]),
+    h("p", {}, ec
+      ? [h("strong", {}, "En cours : "), lienSociete(ec.siren, ec.nom), ` — ${ec.etape || "consultation"}`,
+        ec.debut ? `, depuis ${heureFr(ec.debut)}` : "", h("span", { class: "note" }, ` (pour ${PRIORITES[ec.priorite] || "?"})`)]
+      : "Aucune consultation en cours."),
+    c ? h("p", {}, `${c.derniere_minute} requête${c.derniere_minute > 1 ? "s" : ""} dans la dernière minute (au plus ${c.max_par_minute}) · `,
+      `${c.aujourd_hui} aujourd'hui (plafond de la liste : ${rg.requetes_par_jour})`,
+      c.refus_aujourd_hui ? ` · ${c.refus_aujourd_hui} refus de l'INPI` : "") : null,
+    message);
+
+  // en attente, groupé par entreprise demandée
+  const t = d.totaux;
+  const groupes = new Map();
+  for (const l of d.liste) {
+    if (!groupes.has(l.origine)) groupes.set(l.origine, []);
+    groupes.get(l.origine).push(l);
+  }
+  const r = rg.remontee || {};
+  const pistesMax = Array.from({ length: r.profondeur_max || 0 }, (_, i) => (r.pistes_max || 0) ** (i + 1)).reduce((a, b) => a + b, 0);
+  const position = new Map(d.liste.map((l, i) => [l.siren, i + 1]));
+  const prevision = (l) => l.prevu === "bloque" ? "bloquée"
+    : l.prevu === "apres_plafond" ? "après le plafond du jour (demain)"
+      : `vers ${heureFr(l.debut_estime)}`;
+  const nApres = d.liste.filter((l) => l.prevu === "apres_plafond").length;
+  const cartes = [...groupes.entries()].map(([origine, membres]) => {
+    const racine = membres.find((m) => m.siren === origine);
+    const tete = racine
+      ? [lienSociete(origine, racine.nom), h("span", { class: "note" },
+        ` — demandée par ${PRIORITES[racine.priorite]}${racine.demandes > 1 ? ` (${racine.demandes} demandes)` : ""}`
+        + (racine.demande_le ? ` le ${quand(racine.demande_le)}` : ""))]
+      : [lienSociete(origine, membres[0].origine_nom), h("span", { class: "note" }, " — déjà consultée ; sa chaîne est en cours de remontée")];
+    const lignes = membres.map((m) => h("tr", {},
+      h("td", {}, `n° ${position.get(m.siren)}`),
+      h("td", {}, lienSociete(m.siren, m.nom)),
+      h("td", {}, m.siren === origine ? "entreprise demandée" : `piste niveau ${m.profondeur}${m.motif ? ` : ${m.motif}` : ""}`),
+      h("td", {}, prevision(m)),
+      h("td", {}, `${m.requetes_max} requêtes au plus`),
+      h("td", {}, bouton("Retirer", () => api(`/api/admin/registre/${m.siren}`, "DELETE")))));
+    return h("div", { class: "carte" },
+      h("h3", {}, tete),
+      tableau(["Ordre", "Société", "Rôle", "Prévu", "Coût", ""], lignes),
+      racine && racine.priorite !== "piste" && pistesMax
+        ? h("p", { class: "note" }, `Après sa consultation, la remontée pourra ajouter jusqu'à ${pistesMax} sociétés `,
+          `(${pistesMax * par} requêtes au plus), selon ce que le registre révèle.`) : null);
+  });
+  const attente = [
+    h("h2", {}, `En attente (${t.societes} société${t.societes > 1 ? "s" : ""})`),
+    t.societes
+      ? h("p", {}, `${t.societes} société${t.societes > 1 ? "s" : ""} à consulter, ${t.requetes_max} requêtes au plus.`,
+        t.fin_estimee ? ` Fin prévue vers ${heureFr(t.fin_estimee)}.` : "",
+        nApres ? ` ${nApres} passeront après le plafond du jour, donc demain.` : "",
+        d.suspendu ? " Requêtes bloquées : rien n'avance tant que vous ne reprenez pas." : "")
+      : h("p", { class: "etat" }, "Rien en attente."),
+    ...cartes,
+  ];
+
+  // consultation immédiate
+  const champ = h("input", { id: "siren", inputmode: "numeric", placeholder: "SIREN (9 chiffres)", required: "required" });
   const consulter = h("form", { class: "connexion" },
     h("label", { for: "siren" }, "Consulter une société tout de suite"), champ,
     h("button", { type: "submit" }, "Consulter maintenant"));
   consulter.addEventListener("submit", (ev) => {
     ev.preventDefault();
-    action(() => api(`/api/admin/registre/${champ.value.replace(/\s/g, "")}`, "POST"));
+    const siren = champ.value.replace(/\s/g, "");
+    champ.value = "";  // sinon le rafraîchissement croit une saisie en cours
+    champ.blur();
+    action(() => api(`/api/admin/registre/${siren}`, "POST"));
   });
-  const pause = h("button", { type: "button", class: "secondaire" }, d.suspendu ? "Reprendre la liste" : "Suspendre la liste");
-  pause.addEventListener("click", () => action(() => api("/api/admin/pause", "POST", { suspendu: !d.suspendu })));
+
+  // à reconsulter
+  const jours = (iso) => Math.round((new Date(iso) - new Date()) / 86400000);
+  const echeances = [
+    h("h2", {}, `À reconsulter (délai de ${rg.redemander_apres_jours} jours)`),
+    h("p", { class: "note" }, `Sociétés dont la dernière consultation a dépassé ${rg.redemander_apres_jours} jours, ou les dépassera dans moins de ${rg.bientot_jours} jours.`),
+    d.echeances.length
+      ? tableau(["Société", "Consultée le", "Délai", ""], d.echeances.map((e) => h("tr", {},
+        h("td", {}, lienSociete(e.siren, e.nom)),
+        h("td", {}, dateFr(e.consulte_le)),
+        h("td", {}, e.depasse ? h("strong", {}, `dépassé depuis le ${dateFr(e.echeance)}`) : `dans ${jours(e.echeance)} jours (${dateFr(e.echeance)})`),
+        h("td", {}, e.en_liste ? "déjà en liste" : bouton("Reconsulter maintenant", () => api(`/api/admin/registre/${e.siren}`, "POST"))))))
+      : h("p", { class: "etat" }, "Aucune société n'approche du délai."),
+  ];
+
+  // historique
+  const pour = (x) => x.priorite === "piste"
+    ? [`la remontée depuis `, lienSociete(x.origine, x.origine_nom), x.motif ? ` (${x.motif})` : ""]
+    : PRIORITES[x.priorite] || "?";
+  const historique = [
+    h("h2", {}, "Historique"),
+    d.historique.length
+      ? tableau(["Quand", "Société", "Pour", "Résultat", "Requêtes", "Durée"], d.historique.map((x) => h("tr", {},
+        h("td", {}, quand(x.debut)),
+        h("td", {}, lienSociete(x.siren, x.nom)),
+        h("td", {}, pour(x)),
+        h("td", {}, RESULTATS[x.etat] || x.etat, x.constat ? h("span", { class: "note" }, ` — ${x.constat}`) : null),
+        h("td", {}, x.requetes ?? "?"),
+        h("td", {}, x.fin ? duree(x.debut, x.fin) : ""))))
+      : h("p", { class: "etat" }, "Aucune consultation enregistrée pour l'instant."),
+    h("p", { class: "note" }, "Les 100 dernières consultations. Rien n'y dit qui a demandé."),
+  ];
+
   const sortir = h("button", { type: "button", class: "secondaire" }, "Se déconnecter");
   sortir.addEventListener("click", async () => { await api("/api/admin/deconnexion", "POST"); formulaireConnexion(conteneur); });
 
-  const lignes = d.liste.map((x, i) => {
-    if (x.en_cours) return h("tr", {}, h("td", {}, "en cours"), h("td", { colspan: "5" }, `SIREN ${x.siren}`), h("td", {}));
-    const retirer = h("button", { type: "button", class: "secondaire" }, "Retirer");
-    retirer.addEventListener("click", () => action(() => api(`/api/admin/registre/${x.siren}`, "DELETE")));
-    const id = `organisation:siren-${x.siren}`;
-    return h("tr", {},
-      h("td", {}, String(i + 1 - (d.liste[0]?.en_cours ? 1 : 0))),
-      h("td", {}, h("a", { href: `fiche.html?id=${encodeURIComponent(id)}` }, x.nom || `SIREN ${x.siren}`)),
-      h("td", {}, PRIORITES[x.priorite] || x.priorite),
-      h("td", {}, x.demande_le ? `${dateFr(x.demande_le)} ${heureFr(x.demande_le)}` : ""),
-      h("td", {}, x.priorite === "piste" ? "" : String(x.demandes)),
-      h("td", {}, x.profondeur ? `niveau ${x.profondeur}` : ""),
-      h("td", {}, retirer));
-  });
-
-  conteneur.replaceChildren(
-    h("h1", {}, "Administration"),
-    d.actif ? null : h("p", { class: "encadre" }, "Registre non configuré sur ce serveur (identifiants INPI absents) : rien ne sera consulté."),
-    h("section", { class: "encadre" },
-      h("p", {}, c ? `${c.derniere_minute}/${c.max_par_minute} requêtes dans la dernière minute · ${c.aujourd_hui}`
-        + `${rg.requetes_par_jour ? `/${rg.requetes_par_jour}` : ""} aujourd'hui`
-        + (c.refus_aujourd_hui ? ` · ${c.refus_aujourd_hui} refus de l'INPI` : "") : "Compteur indisponible."),
-      h("p", {}, d.suspendu ? h("strong", {}, "Liste suspendue : seules vos consultations passent. ") : "Liste en cours de traitement. ", pause),
-      h("p", { class: "note" }, "Vos consultations passent avant la liste, hors plafond du jour, jamais au-delà de la limite par minute.")),
-    consulter,
-    h("h2", {}, `Liste d'attente (${d.liste.filter((x) => x.priorite === "demande").length}${rg.liste_max ? `/${rg.liste_max}` : ""} demandes)`),
-    lignes.length ? h("table", { class: "liste-admin" },
-      h("thead", {}, h("tr", {}, ["#", "Société", "Priorité", "Demandée le", "Demandes", "Remontée", ""].map((t) => h("th", {}, t)))),
-      h("tbody", {}, lignes)) : h("p", { class: "etat" }, "Liste vide."),
-    h("p", {}, sortir));
+  // la saisie en cours n'est pas effacée par le rafraîchissement
+  const saisie = document.getElementById("siren");
+  if (saisie && (saisie.value || document.activeElement === saisie)) {
+    rafraichir = setTimeout(() => vueAdmin(conteneur), 10000);
+    return;
+  }
+  conteneur.replaceChildren(...[
+    h("h1", {}, "Administration"), aide, maintenant, ...attente, consulter, ...echeances, ...historique,
+    h("p", {}, sortir),
+  ].filter(Boolean));
   rafraichir = setTimeout(() => vueAdmin(conteneur), 10000);
 }
 

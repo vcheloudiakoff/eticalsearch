@@ -751,3 +751,55 @@ def test_administration_fermee_sans_empreinte(es):
     assert app.get("/api/admin/session").json() == {"ouverte": False, "connecte": False}
     assert app.post("/api/admin/connexion", json={"mot_de_passe": ""}).status_code == 404
     assert app.get("/api/admin/registre").status_code == 404
+
+
+class ClientCompteAppels(FauxClient):
+    """Chaque appel passe par un vrai limiteur, dont l'horloge avance quand il attend."""
+
+    def __init__(self, reponses, aujourd_hui=0):
+        super().__init__(reponses)
+        t = [datetime(2026, 12, 22, 12, tzinfo=timezone.utc).timestamp()]
+        self.limiteur = Limiteur(10, horloge=lambda: t[0], dormir=lambda s: t.__setitem__(0, t[0] + s))
+        self.limiteur.aujourd_hui = aujourd_hui
+
+    def fiche(self, siren):
+        self.limiteur.attendre()
+        return super().fiche(siren)
+
+    def documents(self, siren):
+        self.limiteur.attendre()
+        return super().documents(siren)
+
+
+def test_prevision_et_historique(es):
+    client = ClientCompteAppels({s: fiche(s) for s in ("111111111", "222222222", "333333333")})
+    reg = registre_test(es, client, requetes_par_jour=5)  # 2 requêtes par société (sans acte)
+    for s in ("111111111", "222222222", "333333333"):
+        reg.demander(s)
+    t = reg.tableau()
+    assert [l["prevu"] for l in t["liste"]] == ["aujourdhui", "aujourdhui", "apres_plafond"]
+    assert t["totaux"] == {"societes": 3, "requetes_max": 6, "aujourdhui": 2,
+                           "fin_estimee": t["totaux"]["fin_estimee"]} and t["totaux"]["fin_estimee"]
+    assert t["liste"][0]["debut_estime"] < t["liste"][1]["debut_estime"]
+    assert reg.traiter_un() == "111111111"
+    (x,) = reg.historique.dernieres()
+    assert (x["siren"], x["priorite"], x["etat"], x["requetes"]) == ("111111111", "demande", "fait", 2)
+    reg.suspendre(True)
+    assert {l["prevu"] for l in reg.tableau()["liste"]} == {"bloque"}
+
+
+def test_societes_a_reconsulter(es):
+    h = [datetime(2026, 12, 22, tzinfo=timezone.utc)]
+    reg = Registre(es, "test-inpi-", FauxClient({"111111111": fiche("111111111")}),
+                   {**REGLAGES, "actes_lus_max": 0, "redemander_apres_jours": 90, "bientot_jours": 15},
+                   horloge=lambda: h[0])
+    reg._demarrer = lambda: None
+    reg.demander("111111111"), reg.traiter_un()
+    assert reg.echeances() == []
+    h[0] += timedelta(days=80)  # échéance dans 10 jours : signalée
+    (e,) = reg.echeances()
+    assert e["siren"] == "111111111" and not e["depasse"] and not e["en_liste"]
+    h[0] += timedelta(days=11)
+    assert reg.echeances()[0]["depasse"]
+    reg.consulter_maintenant("111111111")
+    assert reg.echeances()[0]["en_liste"]

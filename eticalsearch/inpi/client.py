@@ -52,6 +52,7 @@ class Limiteur:
         self._prochain = 0.0
         self._verrou = threading.Lock()
         self.jour, self.aujourd_hui, self.refus = self._jour(self._horloge()), 0, 0
+        self.total = 0  # depuis le démarrage : sert à compter les requêtes d'une consultation
         self.memoire = None
         if memoire is not None:
             self.brancher(memoire)
@@ -104,6 +105,7 @@ class Limiteur:
             self._fenetre.append(maintenant)
             self._prochain = maintenant + self.intervalle
             self.aujourd_hui += 1
+            self.total += 1
             self._sauver()
 
     def noter_refus(self) -> None:

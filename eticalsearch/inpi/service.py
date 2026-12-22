@@ -52,6 +52,26 @@ ATTENTE_MAPPING = {
         "profondeur": {"type": "integer"},    # 0 : société demandée ; 1, 2 : pistes de remontée
         "origine": {"type": "keyword"},       # société demandée dont la piste est issue
         "demandes": {"type": "integer"},      # nombre de demandes reçues (jamais qui)
+        "motif": {"type": "keyword"},         # pour une piste : pourquoi elle est suivie
+        "nom": {"type": "keyword", "index": False},
+    },
+}
+
+HISTORIQUE_MAPPING = {
+    "dynamic": "strict",
+    "properties": {
+        "siren": {"type": "keyword"},
+        "nom": {"type": "keyword", "index": False},
+        "priorite": {"type": "keyword"},      # admin | demande | piste
+        "origine": {"type": "keyword"},
+        "origine_nom": {"type": "keyword", "index": False},
+        "profondeur": {"type": "integer"},
+        "motif": {"type": "keyword"},
+        "debut": {"type": "date"},
+        "fin": {"type": "date"},
+        "etat": {"type": "keyword"},          # fait | inconnu | erreur | quota
+        "requetes": {"type": "integer"},
+        "constat": {"type": "keyword", "index": False},
     },
 }
 
@@ -105,6 +125,8 @@ def assurer_index(es: Elasticsearch, nom: str, mappings: dict) -> None:
     if not es.indices.exists(index=nom):
         es.indices.create(index=nom, mappings=mappings,
                           settings={"number_of_shards": 1, "number_of_replicas": 0})
+    else:  # champs ajoutés depuis la création de l'index (ajouter est permis)
+        es.indices.put_mapping(index=nom, properties=mappings["properties"])
     es.cluster.health(index=nom, wait_for_status="green", timeout="30s")
 
 
@@ -140,6 +162,32 @@ class MemoireAttente:
             pass
 
 
+class MemoireHistorique:
+    """Une ligne par consultation : quelle société, pour quelle raison
+    (demande, administrateur, piste), quand, combien de requêtes, résultat.
+    Rien sur qui a demandé."""
+
+    def __init__(self, es: Elasticsearch, prefixe: str):
+        self.es, self.index = es, f"{prefixe}registre-historique"
+        self._pret = False
+
+    def _assurer(self) -> None:
+        if not self._pret:
+            assurer_index(self.es, self.index, HISTORIQUE_MAPPING)
+            self._pret = True
+
+    def ecrire(self, doc: dict) -> None:
+        self._assurer()
+        self.es.index(index=self.index, document=doc, refresh=True)
+
+    def dernieres(self, taille: int = 100) -> list[dict]:
+        if not self.es.indices.exists(index=self.index):
+            return []
+        self._assurer()  # peut être en cours de création par le fil de traitement
+        r = self.es.search(index=self.index, size=taille, sort=[{"debut": "desc"}])
+        return [h["_source"] for h in r["hits"]["hits"]]
+
+
 def maintenant() -> datetime:
     return datetime.now(timezone.utc)
 
@@ -157,7 +205,11 @@ class Registre:
         self._priorite: dict[str, str] = {}
         self._demandes: dict[str, int] = {}
         self._demande_le: dict[str, str] = {}
+        self._motif: dict[str, str] = {}
+        self._nom: dict[str, str] = {}
+        self._debut: str | None = None   # début de la consultation en cours
         self.attente = MemoireAttente(es, prefixe)
+        self.historique = MemoireHistorique(es, prefixe)
         self._memoire_admin = MemoireCompteur(es, prefixe)
         self.suspendu = False   # par l'administrateur : seules ses consultations passent
         self._charge = False
@@ -201,6 +253,10 @@ class Registre:
                 self._priorite[siren], self._demande_le[siren] = d["priorite"], d["demande_le"]
                 self._profondeur[siren], self._origine[siren] = d.get("profondeur", 0), d.get("origine") or siren
                 self._demandes[siren] = d.get("demandes", 0)
+                if d.get("motif"):
+                    self._motif[siren] = d["motif"]
+                if d.get("nom"):
+                    self._nom[siren] = d["nom"]
                 self._file_de(siren).append(siren)
             self.suspendu = bool(admin.get("suspendu"))
             self._charge = True
@@ -222,12 +278,18 @@ class Registre:
         self.attente.ecrire({
             "siren": siren, "priorite": self._priorite[siren], "demande_le": self._demande_le[siren],
             "profondeur": self._profondeur.get(siren, 0), "origine": self._origine.get(siren, siren),
-            "demandes": self._demandes.get(siren, 0)})
+            "demandes": self._demandes.get(siren, 0), "motif": self._motif.get(siren),
+            "nom": self._nom.get(siren)})
 
-    def _enfiler(self, siren: str, priorite: str, profondeur: int, origine: str, demandes: int) -> None:
+    def _enfiler(self, siren: str, priorite: str, profondeur: int, origine: str, demandes: int,
+                 motif: str | None = None, nom: str | None = None) -> None:
         """Appelé sous verrou, la société n'étant dans aucune file."""
         self._priorite[siren], self._profondeur[siren], self._origine[siren] = priorite, profondeur, origine
         self._demandes[siren] = demandes
+        if motif:
+            self._motif[siren] = motif
+        if nom:
+            self._nom[siren] = nom
         self._demande_le[siren] = self.horloge().isoformat(timespec="seconds")
         self._file_de(siren).append(siren)
         self._garder(siren)
@@ -241,7 +303,8 @@ class Registre:
 
     def _oublier(self, siren: str) -> None:
         """Appelé sous verrou, la société n'étant plus dans aucune file."""
-        for d in (self._origine, self._profondeur, self._priorite, self._demandes, self._demande_le):
+        for d in (self._origine, self._profondeur, self._priorite, self._demandes, self._demande_le,
+                  self._motif, self._nom):
             d.pop(siren, None)
         self.attente.effacer(siren)
 
@@ -275,6 +338,7 @@ class Registre:
         """Résumés des sociétés consultées avec succès."""
         if not self.es.indices.exists(index=self.index):
             return []
+        self._assurer_index()
         return [h["_source"]["resume"] for h in helpers.scan(
             self.es, index=self.index, query={"query": {"term": {"etat": "fait"}}})]
 
@@ -399,8 +463,8 @@ class Registre:
             return True
 
     def suspendre(self, oui: bool) -> None:
-        """Administrateur : suspend ou reprend le traitement de la liste.
-        Ses propres consultations passent toujours."""
+        """Administrateur : bloque ou reprend le traitement de la liste. La
+        société en cours se termine ; ses propres consultations passent toujours."""
         self._assurer_charge()
         self._memoire_admin.ecrire("admin", {"suspendu": oui})
         with self._verrou:
@@ -409,15 +473,85 @@ class Registre:
 
     def liste(self) -> list[dict]:
         """Administrateur : la liste dans l'ordre de traitement."""
+        return self.tableau()["liste"]
+
+    def tableau(self) -> dict:
+        """Administrateur : société en cours, liste dans l'ordre de passage avec
+        une prévision (requêtes au plus, heure de début estimée, ou après le
+        plafond du jour), et les totaux."""
         self._assurer_charge()
+        compteur = self._compteur()
         with self._verrou:
-            lignes = [{"siren": s, "nom": None, "priorite": self._priorite.get(s),
+            ordre = [*self._admin, *self._file, *self._fond]
+            lignes = [{"siren": s, "nom": self._nom.get(s), "priorite": self._priorite.get(s),
                        "demande_le": self._demande_le.get(s), "demandes": self._demandes.get(s, 0),
-                       "profondeur": self._profondeur.get(s, 0), "origine": self._origine.get(s)}
-                      for s in [*self._admin, *self._file, *self._fond]]
-            en_cours = self._en_cours
-        self._nommer(lignes)
-        return [{"siren": en_cours, "en_cours": True}] * bool(en_cours) + lignes
+                       "profondeur": self._profondeur.get(s, 0), "origine": self._origine.get(s),
+                       "motif": self._motif.get(s)} for s in ordre]
+            en_cours = None
+            if self._en_cours:
+                s = self._en_cours
+                racine = self._origine.get(s, s)
+                pas = (self._suivis.get(racine) or {}).get(s) or {}
+                en_cours = {"siren": s, "nom": self._nom.get(s) or pas.get("nom"),
+                            "priorite": self._priorite.get(s), "origine": racine,
+                            "motif": self._motif.get(s), "etape": pas.get("etape"), "debut": self._debut}
+            suspendu = self.suspendu
+        self._nommer(lignes + ([en_cours] if en_cours and not en_cours["nom"] else []))
+        noms = {l["siren"]: l["nom"] for l in lignes}
+        origines = [{"siren": l["origine"], "nom": None} for l in lignes if l["origine"] not in noms]
+        self._nommer(origines)
+        noms.update({o["siren"]: o["nom"] for o in origines})
+        if en_cours:
+            noms.setdefault(en_cours["siren"], en_cours["nom"])
+
+        # prévision : au plus `par` requêtes par société, à `intervalle` secondes
+        par = self._par_societe()
+        intervalle = 60.0 / self.reglages.get("requetes_par_minute", 10)
+        plafond = self.reglages.get("requetes_par_jour")
+        jour = (compteur or {}).get("aujourd_hui", 0) + (par if en_cours else 0)
+        t = self.horloge() + timedelta(seconds=par * intervalle if en_cours else 0)
+        for l in lignes:
+            l["origine_nom"] = noms.get(l["origine"])
+            l["requetes_max"] = par
+            if l["priorite"] != ADMIN and suspendu:
+                l["prevu"] = "bloque"
+            elif l["priorite"] != ADMIN and plafond and compteur and jour + par > plafond:
+                l["prevu"] = "apres_plafond"
+            else:
+                l["prevu"] = "aujourdhui"
+                l["debut_estime"] = t.isoformat(timespec="seconds")
+                t += timedelta(seconds=par * intervalle)
+                jour += par
+        prevues = [l for l in lignes if l["prevu"] == "aujourdhui"]
+        return {"en_cours": en_cours, "liste": lignes, "totaux": {
+            "societes": len(lignes), "requetes_max": len(lignes) * par,
+            "aujourdhui": len(prevues),
+            "fin_estimee": t.isoformat(timespec="seconds") if prevues else None}}
+
+    def echeances(self) -> list[dict]:
+        """Administrateur : sociétés consultées dont le délai de `redemander_apres_jours`
+        est dépassé ou le sera dans `bientot_jours`, les plus anciennes d'abord."""
+        if not self.es.indices.exists(index=self.index):
+            return []
+        self._assurer_index()  # peut être en cours de création par le fil de traitement
+        delai = self.reglages.get("redemander_apres_jours", 90)
+        bientot = self.reglages.get("bientot_jours", 15)
+        limite = self.horloge() - timedelta(days=delai - bientot)
+        r = self.es.search(index=self.index, size=500, sort=[{"consulte_le": "asc"}],
+                           _source=["siren", "consulte_le", "resume.denomination"],
+                           query={"bool": {"filter": [
+                               {"term": {"etat": "fait"}},
+                               {"range": {"consulte_le": {"lte": limite.isoformat()}}}]}})
+        with self._verrou:
+            en_liste = {*self._admin, *self._file, *self._fond, self._en_cours}
+        sortie = []
+        for h in r["hits"]["hits"]:
+            d = h["_source"]
+            echeance = datetime.fromisoformat(d["consulte_le"]) + timedelta(days=delai)
+            sortie.append({"siren": d["siren"], "nom": (d.get("resume") or {}).get("denomination"),
+                           "consulte_le": d["consulte_le"], "echeance": echeance.isoformat(timespec="seconds"),
+                           "depasse": echeance <= self.horloge(), "en_liste": d["siren"] in en_liste})
+        return sortie
 
     def _nommer_racine(self, siren: str) -> None:
         premiere = [{"siren": siren, "nom": None}]
@@ -462,7 +596,7 @@ class Registre:
             with self._verrou:
                 if self._en_liste(piste):
                     continue
-                self._enfiler(piste, PISTE, profondeur, racine, 0)
+                self._enfiler(piste, PISTE, profondeur, racine, 0, p.get("motif"), p.get("nom"))
             self._noter(racine, piste, entree)
 
     # --- déroulé visible ---
@@ -581,8 +715,15 @@ class Registre:
             else:
                 return None
             self._en_cours = siren
+            self._debut = self.horloge().isoformat(timespec="seconds")
+            trace = {"siren": siren, "nom": self._nom.get(siren), "priorite": self._priorite.get(siren),
+                     "origine": self._origine.get(siren, siren), "profondeur": self._profondeur.get(siren, 0),
+                     "motif": self._motif.get(siren), "debut": self._debut}
+        lim = getattr(self.client, "limiteur", None)
+        avant = lim.total if lim else None
         racine = self._origine.get(siren, siren)
         self._etape(siren, "lecture de la fiche du registre", etat="en_cours")
+        resume = None
         try:
             resume = self._consulter(siren)
             if resume:
@@ -597,10 +738,30 @@ class Registre:
                         else "le registre n'a pas répondu ; nouvel essai plus tard")})
         finally:
             with self._verrou:
-                self._en_cours = None
-                if not self._en_liste(siren):  # remise en file après un refus de quota : gardée
+                self._en_cours = self._debut = None
+                remise = self._en_liste(siren)  # remise en file après un refus de quota : gardée
+                if not remise:
                     self._oublier(siren)
+            self._tracer(trace, resume, remise, (lim.total - avant) if lim else None)
         return siren
+
+    def _tracer(self, trace: dict, resume: dict | None, remise: bool, requetes: int | None) -> None:
+        """Ajoute la consultation à l'historique ; une panne n'arrête rien."""
+        siren = trace["siren"]
+        doc = None if resume else self.lire(siren)
+        etat = "quota" if remise else "fait" if resume else (doc or {}).get("etat", "erreur")
+        racine = trace["origine"]
+        suivi = (self._suivis.get(racine) or {})
+        noms = [{"siren": racine, "nom": (suivi.get(racine) or {}).get("nom")}]
+        if not noms[0]["nom"]:
+            self._nommer(noms)
+        try:
+            self.historique.ecrire({
+                **trace, "nom": trace["nom"] or (resume or {}).get("denomination") or (suivi.get(siren) or {}).get("nom"),
+                "origine_nom": noms[0]["nom"], "fin": self.horloge().isoformat(timespec="seconds"),
+                "etat": etat, "requetes": requetes, "constat": (suivi.get(siren) or {}).get("constat")})
+        except Exception as e:
+            journal.warning("historique non écrit : %s", type(e).__name__)
 
     def _consulter(self, siren: str) -> dict | None:
         horodatage = self.horloge().isoformat(timespec="seconds")

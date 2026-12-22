@@ -93,3 +93,6 @@ liste_max: 200             # demandes de visiteurs en attente ; au-delà, refus 
 # soumises à la limite par minute. Prudent tant que l'INPI n'a pas précisé
 # ses limites (7 requêtes au plus par société : environ 55 sociétés par jour).
 requetes_par_jour: 400
+# Page d'administration : sociétés à reconsulter, signalées ce nombre de
+# jours avant la fin du délai `redemander_apres_jours`.
+bientot_jours: 15

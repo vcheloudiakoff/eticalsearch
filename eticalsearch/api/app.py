@@ -15,7 +15,8 @@ Administration (session ouverte par mot de passe, voir eticalsearch/admin.py) :
     GET  /api/admin/session            administration ouverte ? session valide ?
     POST /api/admin/connexion          {"mot_de_passe": …} → cookie de session
     POST /api/admin/deconnexion
-    GET  /api/admin/registre           liste d'attente, compteur, pause
+    GET  /api/admin/registre           en cours, liste d'attente et prévision, historique,
+                                       sociétés à reconsulter, compteur, blocage
     POST /api/admin/registre/{siren}   consultation immédiate
     DELETE /api/admin/registre/{siren} retirer de la liste
     POST /api/admin/pause              {"suspendu": true|false}
@@ -472,10 +473,13 @@ def creer_app(es: Elasticsearch | None = None, prefixe: str | None = None,
     @app.get("/api/admin/registre")
     def admin_registre(request: Request):
         admin_requis(request)
-        return {"actif": registre.actif, "liste": registre.liste(), "suspendu": registre.suspendu,
+        return {"actif": registre.actif, **registre.tableau(), "suspendu": registre.suspendu,
                 "compteur": registre._compteur(),
+                "historique": registre.historique.dernieres(100),
+                "echeances": registre.echeances(),
                 "reglages": {k: reglages_inpi.get(k) for k in
-                             ("requetes_par_minute", "requetes_par_jour", "liste_max")}}
+                             ("requetes_par_minute", "requetes_par_jour", "liste_max", "actes_lus_max",
+                              "redemander_apres_jours", "bientot_jours", "remontee")}}
 
     @app.post("/api/admin/registre/{siren}")
     def admin_consulter(siren: str, request: Request):

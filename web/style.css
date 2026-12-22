@@ -312,3 +312,7 @@ button:disabled { opacity: .5; cursor: default; }
   .liste-admin tr { display: block; padding: .5rem 0; border-bottom: 1px solid var(--bord); }
   .liste-admin td { display: inline-block; border: 0; padding: .1rem .4rem .1rem 0; }
 }
+.aide { margin: .5rem 0 1rem; }
+.aide summary { cursor: pointer; color: var(--lien); }
+.aide ul { padding-left: 1.2rem; }
+.carte h3 { margin: .1rem 0 .5rem; font-size: 1rem; }

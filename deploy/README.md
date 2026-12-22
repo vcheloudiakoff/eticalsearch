@@ -12,6 +12,10 @@ Chemin : visiteur → Caddy du NAS (TLS, mot de passe) → API sur 127.0.0.1:800
 2. **Code** : `git clone https://github.com/vcheloudiakoff/eticalsearch ~/eticalsearch`
 3. **Identifiants du registre** : copier le `.env` du poste dans `~/eticalsearch/.env`
    (`chmod 600`). Jamais dans le dépôt.
+   **Administration** : `.env` doit aussi contenir `ADMIN_EMPREINTE=…`, ligne
+   donnée par `python -m eticalsearch.admin` (le mot de passe est demandé et
+   jamais affiché ; seule son empreinte est gardée). Sans cette ligne, la page
+   `admin.html` est fermée.
 4. **Lancer** :
    ```sh
    cd ~/eticalsearch

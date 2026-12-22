@@ -1,4 +1,5 @@
-"""API en lecture seule et interface statique.
+"""API et interface statique. Les visiteurs ne font que lire, et demander
+une consultation du registre ; le reste est réservé à l'administrateur.
 
     GET /api/recherche?q=…&genre=…   entités trouvées
     GET /api/entite/{id}             fiche complète
@@ -6,8 +7,20 @@
     GET /api/repli?nom=…             liens de recherche web préparés (repli)
     GET /api/isbn/{isbn}             livre → éditeur (préfixe ISBN, notice BnF)
     GET /api/registre/{siren}        état de la consultation du registre (INPI)
-    POST /api/registre/{siren}       demande la consultation (fiche ouverte)
+    POST /api/registre/{siren}       demande d'un visiteur : liste d'attente plafonnée
     GET /                            interface (web/)
+
+Administration (session ouverte par mot de passe, voir eticalsearch/admin.py) :
+
+    GET  /api/admin/session            administration ouverte ? session valide ?
+    POST /api/admin/connexion          {"mot_de_passe": …} → cookie de session
+    POST /api/admin/deconnexion
+    GET  /api/admin/registre           liste d'attente, compteur, pause
+    POST /api/admin/registre/{siren}   consultation immédiate
+    DELETE /api/admin/registre/{siren} retirer de la liste
+    POST /api/admin/pause              {"suspendu": true|false}
+
+Ouvrir une fiche n'appelle jamais le registre.
 
 Lancement : uvicorn --factory eticalsearch.api.app:creer_app
 
@@ -31,21 +44,36 @@ from pathlib import Path
 
 import yaml
 from elasticsearch import Elasticsearch, NotFoundError, helpers
-from fastapi import FastAPI, HTTPException, Query
+from urllib.parse import urlsplit
+
+from fastapi import FastAPI, HTTPException, Query, Request, Response
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel
 
 from .. import articles, fiche, index, isbn as isbn_mod
+from ..admin import Acces, TropDEssais
 from ..dossiers import Dossiers
 from ..graphe import Graphe
 from ..inpi import registre as inpi_registre
 from ..inpi.client import Client as ClientInpi
-from ..inpi.service import MemoireCompteur, Registre
+from ..inpi.service import MemoireCompteur, Registre, journal as journal_inpi
 from ..modele import GENRES
 from ..recherche import REGLES, chercher
 from ..repli import modeles as repli_modeles
 
 RACINE = Path(os.environ.get("ETICALSEARCH_RACINE", Path(__file__).resolve().parents[2]))
+
+COOKIE_ADMIN = "eticalsearch_admin"
+
+
+class Connexion(BaseModel):
+    mot_de_passe: str
+
+
+class Pause(BaseModel):
+    suspendu: bool
+
 
 CSP = ("default-src 'self'; img-src 'self'; style-src 'self'; script-src 'self'; "
        "connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'")
@@ -226,10 +254,12 @@ def lire_reglages_inpi() -> dict:
 
 def creer_app(es: Elasticsearch | None = None, prefixe: str | None = None,
               aujourdhui=None, web: Path | None = None, client_inpi=None,
-              dossiers: Dossiers | None = None) -> FastAPI:
+              dossiers: Dossiers | None = None, admin_empreinte: str | None = None) -> FastAPI:
     """`aujourdhui` : fonction renvoyant la date du jour (remplaçable en test).
     `client_inpi` : client du registre ; par défaut, construit d'après
-    l'environnement (absent si INPI_UTILISATEUR n'est pas défini)."""
+    l'environnement (absent si INPI_UTILISATEUR n'est pas défini).
+    `admin_empreinte` : empreinte du mot de passe administrateur ; par défaut
+    ADMIN_EMPREINTE (absente : administration fermée)."""
     es = es or index.client()
     prefixe = index.PREFIXE if prefixe is None else prefixe
     aujourdhui = aujourdhui or date.today
@@ -240,6 +270,11 @@ def creer_app(es: Elasticsearch | None = None, prefixe: str | None = None,
     registre = Registre(es, prefixe, client_inpi, reglages_inpi)
     if client_inpi and hasattr(client_inpi, "limiteur"):  # le compteur survit aux redémarrages
         client_inpi.limiteur.brancher(MemoireCompteur(es, prefixe))
+    try:  # la liste d'attente gardée reprend où elle en était
+        registre.reprendre()
+    except Exception as e:  # Elasticsearch indisponible : reprise à la première demande
+        journal_inpi.warning("liste d'attente non reprise : %s", type(e).__name__)
+    acces = Acces(admin_empreinte if admin_empreinte is not None else os.environ.get("ADMIN_EMPREINTE"))
     if dossiers is None:
         dossiers = Dossiers.charger(RACINE / "config")
     donnees = Donnees(es, prefixe, registre, reglages_inpi, dossiers.sujets)
@@ -392,6 +427,76 @@ def creer_app(es: Elasticsearch | None = None, prefixe: str | None = None,
     @app.post("/api/registre/{siren}")
     def registre_demander(siren: str):
         return registre.demander(siren_connu(siren))
+
+    # --- administration ---
+
+    def admin_requis(request: Request) -> None:
+        if not acces.ouvert:
+            raise HTTPException(404, "administration fermée sur ce serveur")
+        # le cookie n'est jamais envoyé par un autre site (SameSite=Strict) ;
+        # l'origine est vérifiée en plus pour les requêtes qui modifient
+        origine = request.headers.get("origin")
+        if request.method != "GET" and origine and urlsplit(origine).netloc != request.headers.get("host"):
+            raise HTTPException(403, "origine refusée")
+        if not acces.valide(request.cookies.get(COOKIE_ADMIN)):
+            raise HTTPException(401, "connexion administrateur requise")
+
+    @app.get("/api/admin/session")
+    def admin_session(request: Request):
+        return {"ouverte": acces.ouvert, "connecte": acces.valide(request.cookies.get(COOKIE_ADMIN))}
+
+    @app.post("/api/admin/connexion")
+    def admin_connexion(c: Connexion, request: Request, response: Response):
+        if not acces.ouvert:
+            raise HTTPException(404, "administration fermée sur ce serveur")
+        origine = request.headers.get("origin")
+        if origine and urlsplit(origine).netloc != request.headers.get("host"):
+            raise HTTPException(403, "origine refusée")
+        try:
+            jeton = acces.connecter(c.mot_de_passe)
+        except TropDEssais as e:
+            raise HTTPException(429, f"Trop d'essais. Réessayez dans {e.attendre_s // 60 + 1} min.")
+        if not jeton:
+            raise HTTPException(401, "mot de passe incorrect")
+        # Secure : le navigateur l'accepte aussi sur http://localhost
+        response.set_cookie(COOKIE_ADMIN, jeton, max_age=Acces.DUREE_S, path="/api",
+                            httponly=True, secure=True, samesite="strict")
+        return {"connecte": True}
+
+    @app.post("/api/admin/deconnexion")
+    def admin_deconnexion(request: Request, response: Response):
+        acces.deconnecter(request.cookies.get(COOKIE_ADMIN))
+        response.delete_cookie(COOKIE_ADMIN, path="/api", httponly=True, secure=True, samesite="strict")
+        return {"connecte": False}
+
+    @app.get("/api/admin/registre")
+    def admin_registre(request: Request):
+        admin_requis(request)
+        return {"actif": registre.actif, "liste": registre.liste(), "suspendu": registre.suspendu,
+                "compteur": registre._compteur(),
+                "reglages": {k: reglages_inpi.get(k) for k in
+                             ("requetes_par_minute", "requetes_par_jour", "liste_max")}}
+
+    @app.post("/api/admin/registre/{siren}")
+    def admin_consulter(siren: str, request: Request):
+        admin_requis(request)
+        siren = siren_connu(siren)
+        if not registre.actif:
+            raise HTTPException(503, "registre non configuré sur ce serveur (identifiants INPI absents)")
+        return registre.consulter_maintenant(siren)
+
+    @app.delete("/api/admin/registre/{siren}")
+    def admin_retirer(siren: str, request: Request):
+        admin_requis(request)
+        if not registre.retirer(siren):
+            raise HTTPException(404, "société absente de la liste")
+        return {"retiree": siren}
+
+    @app.post("/api/admin/pause")
+    def admin_pause(p: Pause, request: Request):
+        admin_requis(request)
+        registre.suspendre(p.suspendu)
+        return {"suspendu": registre.suspendu}
 
     @app.get("/api/repli")
     def repli(nom: str = Query(..., min_length=1, max_length=200)):

@@ -245,7 +245,8 @@ la « Licence de réutilisation des informations du RNE » (2024, homologuée) :
   684 résultats en vrac pour « EYROLLES », dont des entrepreneurs individuels.
 - **Décidé le 18/12/2026** : consultation **à la demande**. Ouvrir la fiche
   d'une société de la base déclenche sa consultation (file unique, 10
-  requêtes/min) ; le résumé est gardé sur le serveur pour tous (index
+  requêtes/min ; **remplacé le 22/12/2026** : ouvrir une fiche n'interroge
+  plus le registre, voir « Accès au registre » plus bas) ; le résumé est gardé sur le serveur pour tous (index
   `registre`, hors imports), redemandé après 90 jours. Rien de ce que tape ou
   ouvre une personne n'est enregistré. Lecture des PDF par règles fixes
   (pypdf, BSD) validée ; reconnaissance de texte (Tesseract) écartée pour
@@ -353,6 +354,48 @@ la « Licence de réutilisation des informations du RNE » (2024, homologuée) :
     commune de résidence peut figurer ; on n'importe ni l'une ni l'autre ;
   - art. 3 : usage « personnel pour ses besoins propres » du service de
     recherche ; la réutilisation relève de la licence (art. 4.4, 6.4).
+
+### Accès au registre (décidé le 22/12/2026)
+
+Constat : la limite de 10 requêtes par minute était respectée, mais n'importe
+quel visiteur déclenchait des consultations en ouvrant une fiche (jusqu'à 217
+requêtes, environ 22 minutes du quota de tout le site, pour une seule fiche),
+et la file n'avait pas de taille maximale. Décisions :
+
+- **Visiteur** : ouvrir une fiche n'appelle jamais le registre ; il lit ce qui
+  est en base. Bouton « Demander cette société » : le SIREN entre dans une
+  liste d'attente plafonnée (`liste_max`, 200), sans doublon, sans rien
+  enregistrer sur qui demande. Liste pleine : message clair, rien n'est
+  ajouté.
+- **Compteur visible par tous** (demandé le 22/12/2026) : nombre de demandes
+  de la société, place dans la liste, remplissage de la liste, requêtes du
+  jour face au plafond. Bouton « Je la demande aussi » ; un onglet ne compte
+  qu'une fois (souvenir gardé dans l'onglet, jamais envoyé). L'ordre de
+  traitement reste celui d'arrivée : cliquer beaucoup ne fait pas passer devant.
+- **Liste d'attente** : index `registre-attente` (un document par SIREN :
+  priorité, date de la demande, profondeur, société d'origine, nombre de
+  demandes). Survit au redémarrage. Les pistes de remontée de la chaîne y
+  vont aussi, après les demandes des visiteurs.
+- **Tâche de fond** : traite la liste à 10 requêtes par minute au plus, dans la
+  limite de `requetes_par_jour` (400, jour UTC ; une société n'est pas commencée
+  si elle risque de dépasser le plafond). Prudent tant que l'INPI n'a pas
+  répondu (voir le courrier prévu).
+- **Administrateur** (Vincent seul) : mot de passe distinct de celui du site,
+  dont seule l'empreinte (scrypt) est dans `.env` (`ADMIN_EMPREINTE`, générée
+  par `python -m eticalsearch.admin`). Sans elle, administration fermée. Page
+  `admin.html` : consultation immédiate (en tête de liste, hors plafond du jour,
+  jamais au-delà de 10 par minute), y compris d'une société déjà consultée ;
+  retrait d'une société ; suspension de la liste (gardée au redémarrage).
+  Contrôle côté serveur sur chaque route `/api/admin/…` ; cookie de session
+  HttpOnly, Secure, SameSite=Strict, sessions en mémoire (12 h) ; origine
+  vérifiée ; après 5 mauvais mots de passe en 15 min, connexion refusée 15
+  min pour tous (aucune adresse enregistrée).
+- Particuliers actionnaires (à faire relire, RGPD) : ne nommer que les
+  dirigeants déclarés et les personnes déjà connues publiquement ; sinon
+  « 3 particuliers, 40 % ».
+- PDF scannés : reconnaissance de texte (Tesseract) acceptée à la collecte,
+  puisque le public ne l'utilise pas.
+- Publication : essai en local d'abord, avant de pousser sur GitHub.
 
 ### Étape 3 : moteurs web (vérifié le 18/12/2026)
 

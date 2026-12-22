@@ -117,7 +117,7 @@ def test_interface_et_politique_de_contenu(client):
     liens_autorises = ["https://annuaire-entreprises.data.gouv.fr/entreprise/",
                        "https://data.inpi.fr/entreprises/",
                        "https://github.com/vcheloudiakoff/eticalsearch"]  # code source (AGPL)
-    for page in ("index.html", "fiche.html", "sources.html", "style.css", "app.js"):
+    for page in ("index.html", "fiche.html", "sources.html", "admin.html", "style.css", "app.js"):
         texte = client.get(f"/{page}").text
         for lien in liens_autorises:
             texte = texte.replace(lien, "")

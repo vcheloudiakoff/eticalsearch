@@ -290,3 +290,25 @@ li.livre .reponse-texte { font-size: 1rem; }
 .articles li { padding: .7rem 0; border-top: 1px solid var(--bord); }
 .articles .nom { font-weight: 600; }
 .articles p { margin: .25rem 0 0; }
+
+/* demande de consultation du registre, administration */
+button.secondaire {
+  background: transparent; color: var(--accent);
+  border: 1px solid var(--accent); padding: .45rem .8rem; font-weight: 500;
+}
+button:disabled { opacity: .5; cursor: default; }
+.actions { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; }
+.connexion { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; margin: 1rem 0; }
+.connexion label { flex-basis: 100%; font-weight: 600; }
+.connexion input {
+  flex: 1; min-width: 12rem; font: inherit; padding: .7rem .8rem;
+  border: 1px solid var(--bord); border-radius: var(--rayon);
+  background: var(--surface); color: var(--texte);
+}
+.liste-admin { width: 100%; border-collapse: collapse; font-size: .9rem; }
+.liste-admin th, .liste-admin td { text-align: left; padding: .4rem .3rem; border-bottom: 1px solid var(--bord); vertical-align: middle; }
+@media (max-width: 40rem) {
+  .liste-admin thead { display: none; }
+  .liste-admin tr { display: block; padding: .5rem 0; border-bottom: 1px solid var(--bord); }
+  .liste-admin td { display: inline-block; border: 0; padding: .1rem .4rem .1rem 0; }
+}

@@ -303,9 +303,16 @@ def es():
         es.info()
     except Exception:
         pytest.skip("Elasticsearch injoignable")
+    effacer_registre(es)
     yield es
-    if es.indices.exists(index="test-inpi-registre"):
-        es.indices.delete(index="test-inpi-registre")
+    effacer_registre(es)
+
+
+def effacer_registre(es):
+    """Index du registre, de la liste d'attente et du compteur des tests."""
+    restes = list(es.indices.get(index="test-inpi-registre*").keys())
+    if restes:
+        es.indices.delete(index=",".join(restes))
 
 
 def test_file_consulte_garde_et_ne_redemande_pas(es):
@@ -587,3 +594,160 @@ def test_deroule_visible_pas_a_pas(es):
     piste = reg.etat("123456789")["suivi"][1]
     assert piste["etat"] == "fait" and piste["etape"] is None
     assert piste["constat"] == "détient 100\u00a0% de HOLDING TEST"
+
+
+# --- accès au registre : liste d'attente, plafond, administrateur (22/12/2026) ---------
+
+def registre_test(es, client, **reglages):
+    reg = Registre(es, "test-inpi-", client, {**REGLAGES, "actes_lus_max": 0, **reglages})
+    reg._demarrer = lambda: None  # pas de fil : traitement à la main
+    return reg
+
+
+class ClientCompte(FauxClient):
+    """Faux client avec un vrai limiteur, réglé à `aujourd_hui` requêtes du jour."""
+
+    def __init__(self, reponses, aujourd_hui=0):
+        super().__init__(reponses)
+        t = datetime(2026, 12, 22, 12, tzinfo=timezone.utc).timestamp()
+        self.limiteur = Limiteur(10, horloge=lambda: t, dormir=lambda s: None)
+        self.limiteur.aujourd_hui = aujourd_hui
+
+
+def test_liste_pleine_refus_clair(es):
+    client = FauxClient({s: fiche(s) for s in ("111111111", "222222222", "333333333")})
+    reg = registre_test(es, client, liste_max=2)
+    reg.demander("111111111"), reg.demander("222222222")
+    e = reg.demander("333333333")
+    assert e["refus"] == "liste_pleine" and e["etat"] == "a_demander"
+    assert e["liste"] == {"demandes": 2, "pistes": 0, "max": 2}
+    assert [x["siren"] for x in reg.liste()] == ["111111111", "222222222"]
+    assert "refus" not in reg.demander("111111111")  # déjà en liste : compte une demande
+
+
+def test_demandes_comptees_sans_doublon(es):
+    reg = registre_test(es, FauxClient({"111111111": fiche("111111111")}))
+    assert reg.demander("111111111")["demandes"] == 1
+    assert reg.demander("111111111")["demandes"] == 2
+    assert reg.etat("111111111")["position"] == 1
+    assert len(reg.liste()) == 1
+
+
+def test_liste_survit_au_redemarrage(es):
+    client = FauxClient({s: fiche(s) for s in ("111111111", "222222222")})
+    avant = registre_test(es, client)
+    avant.demander("111111111"), avant.demander("111111111"), avant.demander("222222222")
+    apres = registre_test(es, client)  # serveur redémarré : rien en mémoire
+    e = apres.etat("111111111")
+    assert (e["etat"], e["position"], e["demandes"]) == ("en_attente", 1, 2)
+    assert apres.etat("222222222")["position"] == 2
+    assert apres.traiter_un() == "111111111"
+    encore = registre_test(es, client)  # une société traitée sort de la liste gardée
+    assert [x["siren"] for x in encore.liste()] == ["222222222"]
+
+
+def test_plafond_du_jour_bloque_la_liste_pas_l_administrateur(es):
+    client = ClientCompte({s: fiche(s) for s in ("111111111", "222222222")}, aujourd_hui=9)
+    reg = registre_test(es, client, requetes_par_jour=10)  # 9 + 2 requêtes > 10
+    reg.demander("111111111")
+    assert reg.traiter_un() is None and client.appels == []
+    e = reg.etat("111111111")
+    assert e["bloque"] == "plafond" and e["plafond_jour"] == {"max": 10, "atteint": True}
+    assert reg.consulter_maintenant("222222222")["position"] == 1  # passe devant
+    assert reg.traiter_un() == "222222222"
+    assert reg.traiter_un() is None  # la demande du visiteur attend demain
+
+
+def test_pause_de_l_administrateur_gardee(es):
+    client = FauxClient({s: fiche(s) for s in ("111111111", "222222222")})
+    reg = registre_test(es, client)
+    reg.demander("111111111")
+    reg.suspendre(True)
+    assert reg.traiter_un() is None and reg.etat("111111111")["bloque"] == "suspendu"
+    assert registre_test(es, client).etat("111111111")["suspendu"]  # survit au redémarrage
+    reg.consulter_maintenant("222222222")
+    assert reg.traiter_un() == "222222222"  # ses consultations passent
+    reg.suspendre(False)
+    assert reg.traiter_un() == "111111111"
+
+
+def test_administrateur_redemande_une_societe_recente_et_retire(es):
+    client = FauxClient({s: fiche(s) for s in ("111111111", "222222222")})
+    reg = registre_test(es, client)
+    reg.demander("111111111"), reg.traiter_un()
+    assert reg.demander("111111111")["etat"] == "fait"  # visiteur : pas de nouvel appel
+    assert reg.consulter_maintenant("111111111")["etat"] == "en_attente"  # administrateur : si
+    reg.demander("222222222")
+    assert reg.retirer("222222222") and not reg.retirer("222222222")
+    assert [x["siren"] for x in registre_test(es, client).liste()] == ["111111111"]
+
+
+@pytest.fixture
+def api_inpi(es):
+    """API sur une base d'une société, faux registre, administration ouverte."""
+    from fastapi.testclient import TestClient
+    from eticalsearch import admin, index
+    from eticalsearch.api.app import creer_app
+
+    prefixe = "test-inpi-"
+    societe = {"id": "organisation:siren-123456789", "nom": "Holding Test", "genre": "organisation",
+               "alias": [], "identifiants": {"siren": "123456789"},
+               "attributs": {"sirene": {"siren": "123456789"}}, "sources": ["sirene"]}
+    index.ecrire(es, {"entites": [societe], "liens": [], "faits": [], "sources": []}, prefixe)
+    client = FauxClient({"123456789": fiche()})
+    app = creer_app(es, prefixe, client_inpi=client, admin_empreinte=admin.empreinte("mot de passe admin"))
+    try:
+        yield TestClient(app, base_url="https://testserver"), client
+    finally:
+        restes = list(es.indices.get(index=f"{prefixe}*").keys())
+        if restes:
+            es.indices.delete(index=",".join(restes))
+
+
+def test_ouvrir_une_fiche_n_interroge_pas_le_registre(api_inpi):
+    import time
+    app, client = api_inpi
+    f = app.get("/api/entite/organisation:siren-123456789").json()
+    assert f["registre"]["etat"] == "a_demander"
+    app.get("/api/registre/123456789")
+    time.sleep(0.3)
+    assert client.appels == []
+
+
+def test_administration_reservee(api_inpi):
+    import time
+    app, client = api_inpi
+    assert app.get("/api/admin/session").json() == {"ouverte": True, "connecte": False}
+    assert app.get("/api/admin/registre").status_code == 401
+    assert app.post("/api/admin/registre/123456789").status_code == 401
+    assert app.post("/api/admin/pause", json={"suspendu": True}).status_code == 401
+    assert app.post("/api/admin/connexion", json={"mot_de_passe": "faux"}).status_code == 401
+    assert app.post("/api/admin/connexion", json={"mot_de_passe": "mot de passe admin"},
+                    headers={"Origin": "https://ailleurs.example"}).status_code == 403
+    r = app.post("/api/admin/connexion", json={"mot_de_passe": "mot de passe admin"})
+    assert r.status_code == 200
+    cookie = r.headers["set-cookie"].lower()
+    assert "httponly" in cookie and "secure" in cookie and "samesite=strict" in cookie
+    assert app.get("/api/admin/session").json()["connecte"]
+    assert app.post("/api/admin/registre/123456789",
+                    headers={"Origin": "https://ailleurs.example"}).status_code == 403
+    assert client.appels == []
+    assert app.post("/api/admin/registre/123456789").json()["etat"] in ("en_attente", "en_cours")
+    for _ in range(50):
+        if app.get("/api/registre/123456789").json()["etat"] == "fait":
+            break
+        time.sleep(0.1)
+    assert client.appels[0] == ("fiche", "123456789")
+    assert app.get("/api/admin/registre").json()["liste"] == []
+    app.post("/api/admin/deconnexion")
+    assert app.get("/api/admin/registre").status_code == 401
+
+
+def test_administration_fermee_sans_empreinte(es):
+    from fastapi.testclient import TestClient
+    from eticalsearch.api.app import creer_app
+    app = TestClient(creer_app(es, "test-inpi-", client_inpi=FauxClient({}), admin_empreinte=""),
+                     base_url="https://testserver")
+    assert app.get("/api/admin/session").json() == {"ouverte": False, "connecte": False}
+    assert app.post("/api/admin/connexion", json={"mot_de_passe": ""}).status_code == 404
+    assert app.get("/api/admin/registre").status_code == 404

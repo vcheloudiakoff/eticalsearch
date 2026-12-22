@@ -82,3 +82,14 @@ remontee:
   pistes_max: 5            # par société consultée
   homonymes_max: 3         # au-delà, le nom est trop courant : aucune piste
   codes_holding: ["64.20Z", "66.30Z", "70.10Z"]
+
+# Accès au registre (décidé le 22/12/2026, docs/PLAN.md). Ouvrir une fiche
+# n'appelle jamais le registre ; un visiteur peut demander une société, qui
+# entre dans une liste d'attente traitée en arrière-plan. Seul
+# l'administrateur fait consulter une société tout de suite.
+liste_max: 200             # demandes de visiteurs en attente ; au-delà, refus poli
+# Plafond de requêtes par jour (UTC) pour la liste d'attente ; les
+# consultations de l'administrateur n'en tiennent pas compte, mais restent
+# soumises à la limite par minute. Prudent tant que l'INPI n'a pas précisé
+# ses limites (7 requêtes au plus par société : environ 55 sociétés par jour).
+requetes_par_jour: 400

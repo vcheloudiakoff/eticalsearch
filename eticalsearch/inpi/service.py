@@ -1,14 +1,21 @@
 """Consultation du registre à la demande, mémoire partagée sur le serveur.
 
-Quand quelqu'un ouvre la fiche d'une société, l'interface demande sa
-consultation (`demander`). Une file unique, traitée par un fil d'exécution
-en arrière-plan, interroge le registre au rythme permis par le limiteur du
-client. Le résultat (le résumé, sans données personnelles superflues) est
-gardé dans l'index `registre`, que les imports ne touchent pas : la personne
-suivante le voit tout de suite, sans nouvel appel à l'INPI.
+Ouvrir une fiche n'appelle jamais le registre. Un visiteur peut demander une
+société (`demander`) : elle entre dans une liste d'attente plafonnée, sans
+doublon, gardée dans l'index `registre-attente` (elle survit à un
+redémarrage). Un fil d'exécution en arrière-plan la traite au rythme permis
+par le limiteur du client, dans la limite d'un plafond de requêtes par jour.
+Seul l'administrateur peut faire consulter une société tout de suite
+(`consulter_maintenant`, hors plafond du jour mais jamais au-delà de la
+limite par minute), retirer une société de la liste ou suspendre le
+traitement. Décidé le 22/12/2026 (docs/PLAN.md).
 
-Rien de ce que tape ou ouvre une personne n'est enregistré : l'index ne
-contient que le SIREN, l'état et le résumé du registre.
+Le résultat (le résumé, sans données personnelles superflues) est gardé dans
+l'index `registre`, que les imports ne touchent pas : la personne suivante le
+voit tout de suite, sans nouvel appel à l'INPI.
+
+Rien n'est enregistré sur qui demande : la liste ne contient que le SIREN, la
+priorité, la date de la demande et le nombre de demandes.
 """
 
 from __future__ import annotations
@@ -36,6 +43,20 @@ MAPPING = {
     },
 }
 
+ATTENTE_MAPPING = {
+    "dynamic": "strict",
+    "properties": {
+        "siren": {"type": "keyword"},
+        "priorite": {"type": "keyword"},      # admin | demande | piste
+        "demande_le": {"type": "date"},
+        "profondeur": {"type": "integer"},    # 0 : société demandée ; 1, 2 : pistes de remontée
+        "origine": {"type": "keyword"},       # société demandée dont la piste est issue
+        "demandes": {"type": "integer"},      # nombre de demandes reçues (jamais qui)
+    },
+}
+
+ADMIN, DEMANDE, PISTE = "admin", "demande", "piste"
+
 PAUSE_QUOTA = timedelta(hours=1)
 SUIVIS_MAX = 500          # sociétés ouvertes dont on garde le déroulé
 OUVERTE = "société ouverte"
@@ -60,6 +81,65 @@ class MemoireCompteur:
         self.es.index(index=self.index, id="compteur", document=etat)
 
 
+    def lire(self, ident: str) -> dict | None:
+        """Autre document du même index (ex. « admin » : traitement suspendu)."""
+        try:
+            return self.es.get(index=self.index, id=ident)["_source"]
+        except NotFoundError:
+            return None
+
+    def ecrire(self, ident: str, doc: dict) -> None:
+        if not self.es.indices.exists(index=self.index):
+            self.es.indices.create(index=self.index, mappings={"enabled": False},
+                                   settings={"number_of_shards": 1, "number_of_replicas": 0})
+        self.es.index(index=self.index, id=ident, document=doc)
+
+
+def assurer_index(es: Elasticsearch, nom: str, mappings: dict) -> None:
+    """Crée l'index s'il manque et attend que son shard soit actif.
+
+    L'index existe dès le début de sa création, avant que son shard soit
+    prêt : une lecture à ce moment-là recevrait un 503. « yellow » ne suffit
+    pas (un index neuf l'est avant d'avoir son shard) ; « green » est
+    atteignable, l'index n'a pas de réplique."""
+    if not es.indices.exists(index=nom):
+        es.indices.create(index=nom, mappings=mappings,
+                          settings={"number_of_shards": 1, "number_of_replicas": 0})
+    es.cluster.health(index=nom, wait_for_status="green", timeout="30s")
+
+
+class MemoireAttente:
+    """Liste d'attente gardée dans l'index `registre-attente`, un document par
+    SIREN. Ne contient rien sur qui demande."""
+
+    def __init__(self, es: Elasticsearch, prefixe: str):
+        self.es, self.index = es, f"{prefixe}registre-attente"
+        self._pret = False
+
+    def charger(self) -> list[dict]:
+        if not self.es.indices.exists(index=self.index):
+            return []
+        self._assurer()
+        docs = [h["_source"] for h in helpers.scan(self.es, index=self.index)]
+        return sorted(docs, key=lambda d: d["demande_le"])
+
+    def _assurer(self) -> None:
+        if not self._pret:
+            assurer_index(self.es, self.index, ATTENTE_MAPPING)
+            self._pret = True
+
+    def ecrire(self, doc: dict) -> None:
+        self._assurer()
+        # visible tout de suite d'une relecture (redémarrage juste après)
+        self.es.index(index=self.index, id=doc["siren"], document=doc, refresh=True)
+
+    def effacer(self, siren: str) -> None:
+        try:
+            self.es.delete(index=self.index, id=siren, refresh=True)
+        except NotFoundError:
+            pass
+
+
 def maintenant() -> datetime:
     return datetime.now(timezone.utc)
 
@@ -69,10 +149,18 @@ class Registre:
                  horloge=maintenant):
         self.es, self.index, self.prefixe = es, f"{prefixe}registre", prefixe
         self.client, self.reglages, self.horloge = client, reglages, horloge
-        self._file: deque[str] = deque()   # demandes des visiteurs, d'abord
-        self._fond: deque[str] = deque()   # remontée de la chaîne, ensuite
+        self._admin: deque[str] = deque()  # consultations immédiates, avant tout
+        self._file: deque[str] = deque()   # demandes des visiteurs, ensuite
+        self._fond: deque[str] = deque()   # remontée de la chaîne, enfin
         self._profondeur: dict[str, int] = {}
         self._origine: dict[str, str] = {}  # piste → société ouverte qui l'a fait naître
+        self._priorite: dict[str, str] = {}
+        self._demandes: dict[str, int] = {}
+        self._demande_le: dict[str, str] = {}
+        self.attente = MemoireAttente(es, prefixe)
+        self._memoire_admin = MemoireCompteur(es, prefixe)
+        self.suspendu = False   # par l'administrateur : seules ses consultations passent
+        self._charge = False
         # déroulé de la recherche, par société ouverte, pour l'afficher pas à pas :
         # sociétés consultées, pourquoi, étape en cours, ce qu'on y a trouvé.
         # En mémoire seulement ; ne contient que des SIREN et des noms de sociétés.
@@ -92,15 +180,86 @@ class Registre:
 
     def _assurer_index(self) -> None:
         if not self._index_pret:
-            if not self.es.indices.exists(index=self.index):
-                self.es.indices.create(index=self.index, mappings=MAPPING,
-                                       settings={"number_of_shards": 1, "number_of_replicas": 0})
-            # l'index existe dès le début de sa création, avant que son shard
-            # soit prêt : une lecture à ce moment-là recevrait un 503. « yellow »
-            # ne suffit pas (un index neuf l'est avant d'avoir son shard) ;
-            # « green » est atteignable, l'index n'a pas de réplique.
-            self.es.cluster.health(index=self.index, wait_for_status="green", timeout="30s")
+            assurer_index(self.es, self.index, MAPPING)
             self._index_pret = True
+
+    # --- liste d'attente ---
+
+    def _assurer_charge(self) -> None:
+        """Reprend la liste d'attente et la pause gardées (une fois)."""
+        if self._charge:
+            return
+        docs = self.attente.charger()
+        admin = self._memoire_admin.lire("admin") or {}
+        with self._verrou:
+            if self._charge:
+                return
+            for d in docs:
+                siren = d["siren"]
+                if siren in self._priorite:
+                    continue
+                self._priorite[siren], self._demande_le[siren] = d["priorite"], d["demande_le"]
+                self._profondeur[siren], self._origine[siren] = d.get("profondeur", 0), d.get("origine") or siren
+                self._demandes[siren] = d.get("demandes", 0)
+                self._file_de(siren).append(siren)
+            self.suspendu = bool(admin.get("suspendu"))
+            self._charge = True
+
+    def reprendre(self) -> None:
+        """Au démarrage : reprend la liste gardée et relance son traitement."""
+        self._assurer_charge()
+        if self.actif and (self._admin or self._file or self._fond):
+            self._demarrer()
+
+    def _file_de(self, siren: str) -> deque[str]:
+        return {ADMIN: self._admin, DEMANDE: self._file, PISTE: self._fond}[self._priorite[siren]]
+
+    def _en_liste(self, siren: str) -> bool:
+        return siren in self._admin or siren in self._file or siren in self._fond
+
+    def _garder(self, siren: str) -> None:
+        """Écrit l'entrée de la liste (appelé sous verrou)."""
+        self.attente.ecrire({
+            "siren": siren, "priorite": self._priorite[siren], "demande_le": self._demande_le[siren],
+            "profondeur": self._profondeur.get(siren, 0), "origine": self._origine.get(siren, siren),
+            "demandes": self._demandes.get(siren, 0)})
+
+    def _enfiler(self, siren: str, priorite: str, profondeur: int, origine: str, demandes: int) -> None:
+        """Appelé sous verrou, la société n'étant dans aucune file."""
+        self._priorite[siren], self._profondeur[siren], self._origine[siren] = priorite, profondeur, origine
+        self._demandes[siren] = demandes
+        self._demande_le[siren] = self.horloge().isoformat(timespec="seconds")
+        self._file_de(siren).append(siren)
+        self._garder(siren)
+        self._verrou.notify()
+
+    def _sortir(self, siren: str) -> None:
+        """Retire la société de toutes les files (appelé sous verrou)."""
+        for f in (self._admin, self._file, self._fond):
+            if siren in f:
+                f.remove(siren)
+
+    def _oublier(self, siren: str) -> None:
+        """Appelé sous verrou, la société n'étant plus dans aucune file."""
+        for d in (self._origine, self._profondeur, self._priorite, self._demandes, self._demande_le):
+            d.pop(siren, None)
+        self.attente.effacer(siren)
+
+    def _par_societe(self) -> int:
+        # fiche, documents, puis quelques actes
+        return 2 + self.reglages.get("actes_lus_max", 0)
+
+    def _compteur(self) -> dict | None:
+        lim = getattr(self.client, "limiteur", None)
+        return lim.etat() if lim else None
+
+    def _plafond_atteint(self, compteur: dict | None) -> bool:
+        """Vrai si consulter une société de plus risquerait de dépasser le
+        plafond du jour (les consultations de l'administrateur n'en tiennent pas compte)."""
+        plafond = self.reglages.get("requetes_par_jour")
+        if not plafond or not compteur:
+            return False
+        return compteur["aujourd_hui"] + self._par_societe() > plafond
 
     def lire(self, siren: str) -> dict | None:
         if not self._index_pret:
@@ -136,17 +295,24 @@ class Registre:
         return self.horloge() - consulte > delai
 
     def etat(self, siren: str) -> dict:
+        self._assurer_charge()
         doc = self.lire(siren)
+        compteur = self._compteur()  # hors verrou : le limiteur peut faire attendre
+        atteint = self._plafond_atteint(compteur)
         with self._verrou:
+            ordre = [*self._admin, *self._file, *self._fond]
             if siren == self._en_cours:
                 attente = {"etat": "en_cours", "position": 0}
-            elif siren in self._file:
-                attente = {"etat": "en_attente", "position": list(self._file).index(siren) + 1}
-            elif siren in self._fond:
-                attente = {"etat": "en_attente",
-                           "position": len(self._file) + list(self._fond).index(siren) + 1}
+            elif siren in ordre:
+                attente = {"etat": "en_attente", "position": ordre.index(siren) + 1,
+                           "priorite": self._priorite.get(siren)}
+                if self._priorite.get(siren) != ADMIN and (self.suspendu or atteint):
+                    attente["bloque"] = "suspendu" if self.suspendu else "plafond"
             else:
                 attente = None
+            demandes = self._demandes.get(siren, 0) if attente else 0
+            liste = {"demandes": len(self._file), "pistes": len(self._fond),
+                     "max": self.reglages.get("liste_max")}
             pause = self._pause_jusqua
             # pistes encore à consulter pour remonter la chaîne de cette société
             remontee = sum(1 for x in [*self._fond, self._en_cours]
@@ -157,12 +323,13 @@ class Registre:
                   "consulte_le": doc["consulte_le"] if doc else None,
                   "etat_dernier": doc["etat"] if doc else None,
                   "erreur": doc.get("erreur") if doc else None,
-                  "remontee": remontee, "suivi": suivi,
-                  "compteur": lim.etat() if (lim := getattr(self.client, "limiteur", None)) else None}
+                  "remontee": remontee, "suivi": suivi, "compteur": compteur,
+                  "demandes": demandes, "liste": liste,
+                  "plafond_jour": {"max": self.reglages.get("requetes_par_jour"), "atteint": atteint},
+                  "suspendu": self.suspendu}
         if attente:
-            # par société : fiche, documents, puis quelques actes
-            par_societe = 2 + self.reglages.get("actes_lus_max", 0)
-            sortie.update(attente, attente_estimee_s=int((attente["position"] + 1) * par_societe * intervalle))
+            sortie.update(attente, attente_estimee_s=int(
+                (attente["position"] + 1) * self._par_societe() * intervalle))
             if pause:
                 sortie["pause_jusqua"] = pause.isoformat(timespec="seconds")
         elif not self.actif:
@@ -174,27 +341,89 @@ class Registre:
         return sortie
 
     def demander(self, siren: str) -> dict:
-        """Met la société en file si elle n'a jamais été consultée ou si c'est ancien."""
+        """Demande d'un visiteur : met la société en liste si elle n'a jamais été
+        consultée ou si c'est ancien ; déjà en liste, compte une demande de plus.
+        Liste pleine : `refus` = "liste_pleine", rien n'est ajouté."""
+        self._assurer_charge()
         with self._verrou:
-            if siren in self._fond:  # une piste ouverte par quelqu'un passe devant
+            if siren in self._fond:  # une piste demandée par quelqu'un passe devant
                 self._fond.remove(siren)
+                self._priorite[siren] = DEMANDE
                 self._file.append(siren)
+                self._demandes[siren] = 1
+                self._garder(siren)
+                self._verrou.notify()
+            elif siren in self._file or siren in self._admin:
+                self._demandes[siren] = self._demandes.get(siren, 0) + 1
+                self._garder(siren)
         e = self.etat(siren)
+        refus = None
         if e["etat"] == "a_demander":
             with self._verrou:
-                if siren not in self._file and siren != self._en_cours:
-                    self._file.append(siren)
-                    self._profondeur[siren] = 0
-                    self._origine[siren] = siren
-                    self._ouvrir_suivi(siren)
-                    self._verrou.notify()
-            premiere = [{"siren": siren, "nom": None}]
-            self._nommer(premiere)
-            if premiere[0]["nom"]:
-                self._noter(siren, siren, {"nom": premiere[0]["nom"]})
-            self._demarrer()
-            e = self.etat(siren)
+                if not self._en_liste(siren) and siren != self._en_cours:
+                    if len(self._file) >= self.reglages.get("liste_max", float("inf")):
+                        refus = "liste_pleine"
+                    else:
+                        self._enfiler(siren, DEMANDE, 0, siren, 1)
+                        self._ouvrir_suivi(siren)
+            if not refus:
+                self._nommer_racine(siren)
+                self._demarrer()
+                e = self.etat(siren)
+        if refus:
+            e["refus"] = refus
         return e
+
+    def consulter_maintenant(self, siren: str) -> dict:
+        """Administrateur : la société passe en tête, même déjà consultée ;
+        hors plafond du jour et hors pause, jamais au-delà de la limite par minute."""
+        self._assurer_charge()
+        with self._verrou:
+            if siren != self._en_cours:
+                demandes = self._demandes.get(siren, 0)
+                self._sortir(siren)
+                self._enfiler(siren, ADMIN, 0, siren, demandes)
+                self._ouvrir_suivi(siren)
+        self._nommer_racine(siren)
+        self._demarrer()
+        return self.etat(siren)
+
+    def retirer(self, siren: str) -> bool:
+        """Administrateur : retire la société de la liste."""
+        self._assurer_charge()
+        with self._verrou:
+            if not self._en_liste(siren):
+                return False
+            self._sortir(siren)
+            self._oublier(siren)
+            return True
+
+    def suspendre(self, oui: bool) -> None:
+        """Administrateur : suspend ou reprend le traitement de la liste.
+        Ses propres consultations passent toujours."""
+        self._assurer_charge()
+        self._memoire_admin.ecrire("admin", {"suspendu": oui})
+        with self._verrou:
+            self.suspendu = oui
+            self._verrou.notify()
+
+    def liste(self) -> list[dict]:
+        """Administrateur : la liste dans l'ordre de traitement."""
+        self._assurer_charge()
+        with self._verrou:
+            lignes = [{"siren": s, "nom": None, "priorite": self._priorite.get(s),
+                       "demande_le": self._demande_le.get(s), "demandes": self._demandes.get(s, 0),
+                       "profondeur": self._profondeur.get(s, 0), "origine": self._origine.get(s)}
+                      for s in [*self._admin, *self._file, *self._fond]]
+            en_cours = self._en_cours
+        self._nommer(lignes)
+        return [{"siren": en_cours, "en_cours": True}] * bool(en_cours) + lignes
+
+    def _nommer_racine(self, siren: str) -> None:
+        premiere = [{"siren": siren, "nom": None}]
+        self._nommer(premiere)
+        if premiere[0]["nom"]:
+            self._noter(siren, siren, {"nom": premiere[0]["nom"]})
 
     def _suivre_pistes(self, siren: str, resume: dict) -> None:
         """Met en file de fond les sociétés qui pourraient détenir `siren`."""
@@ -231,12 +460,9 @@ class Registre:
                     self._noter(racine, piste, self._constat(piste, doc["resume"], racine))
                 continue
             with self._verrou:
-                if piste in self._file or piste in self._fond:
+                if self._en_liste(piste):
                     continue
-                self._fond.append(piste)
-                self._profondeur[piste] = profondeur
-                self._origine[piste] = racine
-                self._verrou.notify()
+                self._enfiler(piste, PISTE, profondeur, racine, 0)
             self._noter(racine, piste, entree)
 
     # --- déroulé visible ---
@@ -315,11 +541,20 @@ class Registre:
             self._fil = threading.Thread(target=self._boucle, name="registre-inpi", daemon=True)
             self._fil.start()
 
+    def _traitable(self) -> bool:
+        """Appelé sous verrou, par le seul fil de traitement."""
+        if self._admin:
+            return True
+        if not (self._file or self._fond) or self.suspendu:
+            return False
+        return not self._plafond_atteint(self._compteur())
+
     def _boucle(self) -> None:
         while True:
             with self._verrou:
-                while not self._file and not self._fond:
-                    self._verrou.wait()
+                # revérifié chaque minute : le plafond du jour se lève à minuit (UTC)
+                while not self._traitable():
+                    self._verrou.wait(60)
             self.traiter_un()
 
     def traiter_un(self) -> str | None:
@@ -333,8 +568,13 @@ class Registre:
         if attente:
             threading.Event().wait(min(attente, 300))
             return None
+        compteur = self._compteur()
         with self._verrou:
-            if self._file:
+            if self._admin:
+                siren = self._admin.popleft()
+            elif self.suspendu or self._plafond_atteint(compteur):
+                return None
+            elif self._file:
                 siren = self._file.popleft()
             elif self._fond:
                 siren = self._fond.popleft()
@@ -358,9 +598,8 @@ class Registre:
         finally:
             with self._verrou:
                 self._en_cours = None
-                if siren not in self._file and siren not in self._fond:
-                    self._origine.pop(siren, None)
-                    self._profondeur.pop(siren, None)
+                if not self._en_liste(siren):  # remise en file après un refus de quota : gardée
+                    self._oublier(siren)
         return siren
 
     def _consulter(self, siren: str) -> dict | None:
@@ -373,7 +612,7 @@ class Registre:
             journal.warning("quota INPI dépassé : pause d'une heure")
             with self._verrou:
                 self._pause_jusqua = self.horloge() + PAUSE_QUOTA
-                self._file.appendleft(siren)
+                self._file_de(siren).appendleft(siren)
             return None
         except ErreurRegistre as e:
             if e.code == 404:

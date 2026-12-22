@@ -266,7 +266,7 @@ function blocArticles(f) {
   const ligne = (a) => h("li", {},
     h("a", { class: "nom", href: a.url, rel: "noopener", target: "_blank" }, a.titre),
     a.resume ? h("p", {}, a.resume) : null,
-    h("p", { class: "source" }, `${a.mention}${a.date ? `, ${dateFr(a.date)}` : ""}`,
+    h("p", { class: "source" }, `${a.mention}, ${a.date ? dateFr(a.date) : "date non indiquée par le site"}`,
       a.mots.length ? ` · mots repérés : ${a.mots.join(", ")}` : ""));
   return [
     h("h2", {}, "Dans la presse"),

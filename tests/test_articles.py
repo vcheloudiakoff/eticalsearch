@@ -76,6 +76,25 @@ def test_page():
     assert A.lire_page(b"<html><head><meta property='og:title' content='Rubrique'></head></html>", "u") is None
 
 
+def test_date_de_publication_dans_time():
+    page = (b"<html><head><meta property='og:type' content='article'><meta property='og:title' content='T'>"
+            b"</head><body><time datetime='2020-01-01'>commentaire</time>"
+            b"<time class='date' pubdate='pubdate' datetime='2026-12-11T06:00:00Z'>11 d\xc3\xa9c.</time></body></html>")
+    assert A.lire_page(page, "u")["date"] == "2026-12-11"
+
+
+def test_sans_date_l_article_est_garde():
+    page = b"<html><head><meta property='og:type' content='article'><meta property='og:title' content='T'></head></html>"
+    a = A.lire_page(page, "u")
+    assert a["titre"] == "T" and a["date"] is None
+
+
+def test_marqueurs_de_suivi_retires():
+    assert A.sans_suivi("https://a.fr/x.php4#xtor=RSS-6") == "https://a.fr/x.php4"
+    assert A.sans_suivi("https://a.fr/x?id=3&utm_source=rss&xtor=1#haut") == "https://a.fr/x?id=3#haut"
+    assert A.sans_suivi(" https://a.fr/x ") == "https://a.fr/x"
+
+
 def test_robots_interdit():
     f = FauxWeb({"https://basta.media/robots.txt": b"User-agent: *\nDisallow: /ecrire/", "https://basta.media/ecrire/a": b"x"})
     with pytest.raises(A.Refus):

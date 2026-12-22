@@ -30,7 +30,7 @@ from datetime import datetime, timezone
 from email.utils import parsedate_to_datetime
 from html.parser import HTMLParser
 from pathlib import Path
-from urllib.parse import urlsplit
+from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
 import yaml
 from elasticsearch import Elasticsearch, NotFoundError, helpers
@@ -159,6 +159,16 @@ def _date(s: str | None) -> str | None:
     return None
 
 
+def sans_suivi(url: str) -> str:
+    """Adresse sans marqueurs de mesure d'audience (xtor, utm_…), en paramètre
+    ou après le # : ils ne servent qu'aux statistiques du site."""
+    u = urlsplit(url.strip())
+    suivi = lambda cle: cle.lower() == "xtor" or cle.lower().startswith("utm_")
+    requete = urlencode([(k, v) for k, v in parse_qsl(u.query, keep_blank_values=True) if not suivi(k)])
+    fragment = "" if suivi(u.fragment.split("=", 1)[0]) else u.fragment
+    return urlunsplit((u.scheme, u.netloc, u.path, requete, fragment))
+
+
 def _xml(contenu: bytes) -> ET.Element:
     if b"<!ENTITY" in contenu.upper():
         raise Refus("XML avec entités déclarées : refusé")
@@ -181,7 +191,7 @@ def lire_rss(contenu: bytes) -> list[dict]:
         for x in item:
             c.setdefault(_nom(x), x.text or "")
         if c.get("title") and c.get("link"):
-            sortie.append({"url": c["link"].strip(), "titre": texte_simple(c["title"]),
+            sortie.append({"url": sans_suivi(c["link"]), "titre": texte_simple(c["title"]),
                            "resume": texte_simple(c.get("description")),
                            "date": _date(c.get("pubDate") or c.get("date"))})
     return sortie
@@ -194,7 +204,7 @@ def lire_plan(contenu: bytes) -> list[tuple[str, str]]:
         if _nom(u) == "url":
             c = {_nom(x): (x.text or "").strip() for x in u}
             if c.get("loc"):
-                sortie.append((c["loc"], c.get("lastmod", "")))
+                sortie.append((sans_suivi(c["loc"]), c.get("lastmod", "")))
     return sortie
 
 
@@ -202,12 +212,18 @@ class _Metas(HTMLParser):
     def __init__(self):
         super().__init__()
         self.metas: dict[str, str] = {}
+        self.publie_le: str | None = None  # <time> marqué comme date de publication
 
     def handle_starttag(self, tag, attrs):
         a = dict(attrs)
-        cle = a.get("property") or a.get("name")
+        cle = a.get("property") or a.get("name") or a.get("itemprop")
         if tag == "meta" and cle and a.get("content"):
             self.metas.setdefault(cle.lower(), a["content"])
+        # seulement une balise <time> qui se dit date de publication : la
+        # première venue peut dater un commentaire ou un article voisin
+        if (tag == "time" and a.get("datetime") and self.publie_le is None
+                and ("pubdate" in a or (a.get("itemprop") or "").lower() == "datepublished")):
+            self.publie_le = a["datetime"]
 
 
 def lire_page(contenu: bytes, url: str) -> dict | None:
@@ -222,7 +238,9 @@ def lire_page(contenu: bytes, url: str) -> dict | None:
     titre = texte_simple(m.get("og:title"))
     if not titre:
         return None
-    return {"url": url, "titre": titre, "date": _date(publie),
+    # sans date trouvée, l'article est gardé et affiché « date non indiquée »
+    date = _date(publie) or _date(m.get("datepublished")) or _date(p.publie_le)
+    return {"url": url, "titre": titre, "date": date,
             "resume": texte_simple(m.get("og:description") or m.get("description"))}
 
 

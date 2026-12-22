@@ -34,3 +34,18 @@ cd ~/eticalsearch && git pull
 docker compose -f compose.yaml -f deploy/compose.nas.yaml up -d --build
 docker compose run --rm imports tout     # si les imports ont changé
 ```
+
+## Mise à jour à distance (depuis le 22/12/2026)
+
+Sans accès SSH au NAS : github.com → dépôt **private-nas** → Actions →
+« Mettre à jour Eticalsearch (NAS) » → *Run workflow*, en choisissant la
+branche. Le workflow (`private-nas/.github/workflows/nas-eticalsearch.yml`)
+tourne sur le runner self-hosted de private-nas : il récupère la branche dans
+`/home/vincent/eticalsearch` (refus si modifications locales, avance rapide
+seulement), lance `docker compose -f compose.yaml -f deploy/compose.nas.yaml
+up -d --build` et vérifie que `admin.html` répond. Il ne modifie pas `.env` :
+un changement de `.env` demande toujours un accès au NAS.
+
+Le dépôt Eticalsearch étant public, on ne lui attache pas de runner
+self-hosted (une pull request venue d'un fork pourrait y exécuter du code).
+Si private-nas ou son runner change, cette mise à jour s'arrête aussi.

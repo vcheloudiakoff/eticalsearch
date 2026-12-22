@@ -539,7 +539,10 @@ def creer_app(es: Elasticsearch | None = None, prefixe: str | None = None,
         c = echantillon_mesure()
         registre.comptes_mesure = int(c.get("comptes_lus_max", 2))
         registre.actes_mesure = bool(c.get("actes", True))
-        return registre.lancer_mesure(c["echantillon"], remontee=bool(c.get("remontee")))
+        # les sociétés pas encore mesurées, ou en erreur ; toutes si aucune ne reste
+        faites = {s for s, m in registre.mesures.toutes().items() if m.get("etat") in ("fait", "inconnu")}
+        restantes = [e for e in c["echantillon"] if e["siren"] not in faites]
+        return registre.lancer_mesure(restantes or c["echantillon"], remontee=bool(c.get("remontee")))
 
     @app.get("/api/admin/mesure/rapport.md")
     def admin_mesure_rapport(request: Request):

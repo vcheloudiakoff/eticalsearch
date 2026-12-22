@@ -1095,9 +1095,12 @@ async function vueAdmin(conteneur) {
     return h("div", { class: "carte" },
       h("h3", {}, tete),
       tableau(["Ordre", "Société", "Rôle", "Prévu", "Coût", ""], lignes),
-      racine && racine.priorite !== "piste" && pistesMax
-        ? h("p", { class: "note" }, `Après sa consultation, la remontée pourra ajouter jusqu'à ${pistesMax} sociétés `,
-          `(${pistesMax * par} requêtes au plus), selon ce que le registre révèle.`) : null);
+      racine && racine.priorite !== "piste" && racine.remonter === false
+        ? h("p", { class: "note" }, racine.mesure ? "Mesure : pas de remontée de la chaîne après sa consultation."
+          : "Pas de remontée de la chaîne après sa consultation.")
+        : racine && racine.priorite !== "piste" && pistesMax
+          ? h("p", { class: "note" }, `Après sa consultation, la remontée pourra ajouter jusqu'à ${pistesMax} sociétés `,
+            `(${pistesMax * par} requêtes au plus), selon ce que le registre révèle.`) : null);
   });
   const attente = [
     h("h2", {}, `En attente (${t.societes} société${t.societes > 1 ? "s" : ""})`),

@@ -549,7 +549,8 @@ class Registre:
             lignes = [{"siren": s, "nom": self._nom.get(s), "priorite": self._priorite.get(s),
                        "demande_le": self._demande_le.get(s), "demandes": self._demandes.get(s, 0),
                        "profondeur": self._profondeur.get(s, 0), "origine": self._origine.get(s),
-                       "motif": self._motif.get(s)} for s in ordre]
+                       "motif": self._motif.get(s), "mesure": s in self._mesure,
+                       "remonter": s not in self._sans_remontee} for s in ordre]
             en_cours = None
             if self._en_cours:
                 s = self._en_cours
@@ -557,7 +558,8 @@ class Registre:
                 pas = (self._suivis.get(racine) or {}).get(s) or {}
                 en_cours = {"siren": s, "nom": self._nom.get(s) or pas.get("nom"),
                             "priorite": self._priorite.get(s), "origine": racine,
-                            "motif": self._motif.get(s), "etape": pas.get("etape"), "debut": self._debut}
+                            "motif": self._motif.get(s), "etape": pas.get("etape"), "debut": self._debut,
+                            "mesure": s in self._mesure}
             suspendu = self.suspendu
         self._nommer(lignes + ([en_cours] if en_cours and not en_cours["nom"] else []))
         noms = {l["siren"]: l["nom"] for l in lignes}
@@ -571,11 +573,13 @@ class Registre:
         par = self._par_societe()
         intervalle = 60.0 / self.reglages.get("requetes_par_minute", 10)
         plafond = self.reglages.get("requetes_par_jour")
-        jour = (compteur or {}).get("aujourd_hui", 0) + (par if en_cours else 0)
-        t = self.horloge() + timedelta(seconds=par * intervalle if en_cours else 0)
+        mesure = 2 + (self.reglages.get("actes_lus_max", 0) if self.actes_mesure else 0) + self.comptes_mesure
+        cout_en_cours = (mesure if en_cours["mesure"] else par) if en_cours else 0
+        jour = (compteur or {}).get("aujourd_hui", 0) + cout_en_cours
+        t = self.horloge() + timedelta(seconds=cout_en_cours * intervalle)
         for l in lignes:
             l["origine_nom"] = noms.get(l["origine"])
-            l["requetes_max"] = par
+            l["requetes_max"] = mesure if l["mesure"] else par
             if l["priorite"] != ADMIN and suspendu:
                 l["prevu"] = "bloque"
             elif l["priorite"] != ADMIN and plafond and compteur and jour + par > plafond:
@@ -583,11 +587,11 @@ class Registre:
             else:
                 l["prevu"] = "aujourdhui"
                 l["debut_estime"] = t.isoformat(timespec="seconds")
-                t += timedelta(seconds=par * intervalle)
-                jour += par
+                t += timedelta(seconds=l["requetes_max"] * intervalle)
+                jour += l["requetes_max"]
         prevues = [l for l in lignes if l["prevu"] == "aujourdhui"]
         return {"en_cours": en_cours, "liste": lignes, "totaux": {
-            "societes": len(lignes), "requetes_max": len(lignes) * par,
+            "societes": len(lignes), "requetes_max": sum(l["requetes_max"] for l in lignes),
             "aujourdhui": len(prevues),
             "fin_estimee": t.isoformat(timespec="seconds") if prevues else None}}
 

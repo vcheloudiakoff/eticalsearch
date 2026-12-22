@@ -873,3 +873,24 @@ def test_api_mesure(api_inpi):
     r = app.get("/api/admin/mesure/rapport.md")
     assert r.status_code == 200 and r.text.startswith("# Mesure du ")
     assert client.appels == []
+
+
+def test_api_mesure_ne_relance_que_les_restantes(api_inpi, es):
+    from eticalsearch.inpi import mesure as inpi_mesure
+    from eticalsearch.inpi.service import MemoireMesures
+    app, _ = api_inpi
+    ech = inpi_mesure.charger(Path(__file__).resolve().parents[1] / "config")["echantillon"]
+    mesures = MemoireMesures(es, "test-inpi-")
+    for e in ech[:-1]:
+        mesures.ecrire({"siren": e["siren"], "etat": "fait"})
+    mesures.ecrire({"siren": ech[-1]["siren"], "etat": "erreur"})
+    app.post("/api/admin/connexion", json={"mot_de_passe": "mot de passe admin"})
+    assert app.post("/api/admin/mesure").json()["ajoutees"] == 1  # seulement celle en erreur
+
+
+def test_prevision_d_une_mesure(es):
+    reg = registre_test(es, ClientComptes({"123456789": fiche()}))
+    reg.actes_mesure, reg.comptes_mesure = False, 2
+    reg.lancer_mesure([{"siren": "123456789"}])
+    (l,) = reg.tableau()["liste"]
+    assert l["mesure"] and l["remonter"] is False and l["requetes_max"] == 4  # fiche, documents, 2 comptes

@@ -213,6 +213,11 @@ class MemoireMesures:
         return {h["_id"]: h["_source"] for h in helpers.scan(self.es, index=self.index)}
 
 
+def _roles_controle(reglages: dict) -> set[str]:
+    """Codes des rôles de contrôle (commissaires aux comptes), config/inpi.yaml."""
+    return {code for code, r in (reglages.get("roles") or {}).items() if (r or {}).get("controle")}
+
+
 def maintenant() -> datetime:
     return datetime.now(timezone.utc)
 
@@ -789,7 +794,8 @@ class Registre:
         self._etape(siren, "lecture de la fiche du registre", etat="en_cours")
         resume = None
         try:
-            resume = self._consulter(siren, comptes_lus_max=self.comptes_mesure if trace["mesure"] else 0)
+            resume = self._consulter(siren, comptes_lus_max=self.comptes_mesure if trace["mesure"] else 0,
+                                     relire_actes=self.actes_mesure or not trace["mesure"])
             if resume:
                 self._noter(racine, siren, {"etat": "fait", "etape": None,
                                             **self._constat(siren, resume, racine)})
@@ -829,14 +835,16 @@ class Registre:
             journal.warning("historique non écrit : %s", type(e).__name__)
         if trace.get("mesure") and not remise:
             try:
-                self.mesures.ecrire(mesure.construire(siren, resume, etat, requetes,
-                                                      self.horloge().isoformat(timespec="seconds")))
+                self.mesures.ecrire(mesure.construire(
+                    siren, resume, etat, requetes, self.horloge().isoformat(timespec="seconds"),
+                    controle=_roles_controle(self.reglages)))
             except Exception as e:
                 journal.warning("mesure non écrite : %s", type(e).__name__)
 
     comptes_mesure = 2  # comptes lus par société mesurée (config/mesure.yaml : comptes_lus_max)
+    actes_mesure = True  # relire les actes pendant la mesure (config/mesure.yaml : actes)
 
-    def _consulter(self, siren: str, comptes_lus_max: int = 0) -> dict | None:
+    def _consulter(self, siren: str, comptes_lus_max: int = 0, relire_actes: bool = True) -> dict | None:
         horodatage = self.horloge().isoformat(timespec="seconds")
         try:
             fiche = self.client.fiche(siren)
@@ -858,14 +866,20 @@ class Registre:
             return None
         resume = registre.resumer(siren, fiche, documents, self.reglages)
         resume["consulte_le"] = horodatage
-        resume["lectures"], resume["lecture_incomplete"] = self._lire_actes(siren, resume["actes"])
+        if relire_actes:
+            resume["lectures"], resume["lecture_incomplete"] = self._lire_actes(siren, resume["actes"])
+        else:  # mesure sur les comptes seulement : on garde les actes déjà lus
+            ancien = (self.lire(siren) or {}).get("resume") or {}
+            resume["lectures"], resume["lecture_incomplete"] = ancien.get("lectures") or [], False
         if comptes_lus_max and not resume["lecture_incomplete"]:
-            resume["comptes_lus"], incomplet = self._lire_comptes(siren, resume["bilans"], comptes_lus_max)
+            resume["comptes_lus"], incomplet = self._lire_comptes(siren, resume["bilans"], comptes_lus_max,
+                                                                  resume.get("denomination"))
             resume["lecture_incomplete"] = incomplet
         self._ecrire({"siren": siren, "etat": "fait", "consulte_le": horodatage, "resume": resume})
         return resume
 
-    def _lire_comptes(self, siren: str, bilans: list[dict], nombre: int) -> tuple[list[dict], bool]:
+    def _lire_comptes(self, siren: str, bilans: list[dict], nombre: int,
+                      nom: str | None = None) -> tuple[list[dict], bool]:
         """Télécharge et lit les derniers comptes (mesure) ; le PDF reste en mémoire."""
         lus = []
         choisis = comptes.a_lire(bilans, nombre)
@@ -884,7 +898,7 @@ class Registre:
                 lus.append({**base, "erreur": str(e)})
                 continue
             try:
-                lus.append({**base, **comptes.lire(pdf, siren)})
+                lus.append({**base, **comptes.lire(pdf, siren, nom)})
             except Exception as e:  # PDF illisible : on le note, on continue
                 journal.warning("comptes %s illisibles : %s", b["id"], type(e).__name__)
                 lus.append({**base, "erreur": f"PDF illisible ({type(e).__name__})"})

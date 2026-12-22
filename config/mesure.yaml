@@ -5,7 +5,12 @@
 # Lancée depuis la page d'administration. Passe comme une consultation de
 # l'administrateur : 10 requêtes par minute au plus, hors plafond du jour.
 # Coût : au plus 2 + actes_lus_max (inpi.yaml) + comptes_lus_max requêtes par
-# société.
+# société ; 2 + comptes_lus_max avec `actes: false`.
+#
+# Première mesure le 22/12/2026 (239 requêtes) : 73 % des actes lus sont
+# scannés, aucun apport de titres trouvé. Deuxième passage sur les comptes
+# seulement, avec la règle « société mère » (eticalsearch/inpi/comptes.py) ;
+# les actes déjà lus restent dans la fiche, leurs chiffres sont gardés.
 #
 # Échantillon choisi par Vincent le 22/12/2026 ; SIREN vérifiés dans
 # l'annuaire des entreprises (recherche-entreprises.api.gouv.fr) le même jour,
@@ -13,6 +18,7 @@
 
 comptes_lus_max: 2   # derniers comptes sociaux (ou simplifiés) + derniers consolidés
 remontee: false      # la mesure porte sur ces sociétés ; la remontée se lance ensuite
+actes: false         # ne pas relire les actes (déjà mesurés, garder leurs chiffres)
 
 echantillon:
   # médias

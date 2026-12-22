@@ -25,7 +25,11 @@ Lire avant toute action :
 - Demander avant tout choix difficile à défaire (dépendance majeure,
   schéma d'index, publication, dépôt distant).
 - Dire clairement ce qui n'a pas pu être vérifié.
-- Aucune IA à l'exécution, aucune ressource tierce chargée par l'interface.
+- Aucune IA dans la recherche ni pour répondre en direct : la recherche et
+  les fiches reposent sur des règles lisibles. L'IA est permise pour la
+  collecte des données en amont (ex. Tesseract, reconnaissance de texte des
+  PDF scannés), décidé par Vincent le 22/12/2026. Aucune ressource tierce
+  chargée par l'interface.
 
 ## Commandes
 

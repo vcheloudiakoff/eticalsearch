@@ -419,17 +419,36 @@ avant d'ajouter des règles à la remontée de la chaîne.
   demande de confidentialité, SIREN valides (clé de Luhn) cités près de ces
   passages. Seuls des nombres et des SIREN de sociétés sont gardés (index
   `registre-mesures`) ; ni extrait, ni nom de personne.
-- **Scans** : signalés, pas lus. Tesseract (reconnaissance de texte) a été
-  accepté à la collecte, mais Vincent demande « sans IA » : ses versions
-  récentes reposent sur un réseau de neurones. Décision reportée après la
-  mesure, qui dira la part de documents scannés. Non vérifié : si l'ancien
-  moteur sans réseau de neurones (`--oem 0`) reste utilisable.
+- **Scans** : signalés, pas lus pendant la mesure. **Décidé le 22/12/2026,
+  après la mesure** (73 % des actes lus sont scannés) : Tesseract, version
+  récente (réseau de neurones), pour la collecte en amont. Règle précisée par
+  Vincent : l'IA est permise pour récupérer les données en amont ; elle est
+  exclue de la recherche et de tout ce qui répond en direct au public.
 - **Déroulé** : lancé depuis la page d'administration, comme une consultation
   de l'administrateur (10 requêtes par minute, hors plafond du jour), **sans
   remontée de la chaîne** (`remontee: false`), pour une mesure courte et
   limitée à l'échantillon. Au plus 270 requêtes, environ 30 minutes. Rapport en
   Markdown téléchargeable depuis l'administration.
 - Sur le NAS, monté comme en production.
+- **Résultat du 22/12/2026** (30/30 mesurées, 239 requêtes) : 26 sociétés
+  publient leurs comptes, 3 comptes sur 304 sont confidentiels, 17 % des
+  comptes lus sont scannés contre 73 % des actes ; la règle « apport de
+  titres » ne trouve rien ; 6 sociétés ont un associé unique seul dirigeant.
+  Les formules larges « consolidante » (86 %) et les SIREN « près du passage »
+  se sont révélées trompeuses (3 justes sur 7, vérifiés dans l'annuaire) :
+  elles prenaient aussi les filiales et des nombres au hasard.
+- **Règle « société mère »** (`comptes.meres`, mise au point le 22/12/2026 sur
+  les annexes de 12 sociétés, lues en mémoire puis effacées) : bloc normalisé
+  ANC 2022-06 de l'entité qui consolide, « inclus dans les comptes consolidés
+  de », « périmètre de consolidation du groupe », tête d'intégration fiscale
+  (au moins 95 %, CGI art. 223 A), « capital détenu à N % par ». La mère est
+  trouvée pour 9 des 12, sans fausse prise ; les 3 autres sont elles-mêmes
+  têtes de groupe ou ne nomment personne. Le SIREN n'est écrit à côté que
+  pour 4 des 9 : les autres seront rapprochées par le nom. Deuxième passage
+  de la mesure sur les comptes seulement (`actes: false`, environ 120
+  requêtes) ; la règle n'entre dans la remontée qu'après validation.
+- Commissaires aux comptes retirés du décompte « société parmi les
+  dirigeants » ; lecture des comptes portée à 400 pages.
 
 ### Étape 3 : moteurs web (vérifié le 18/12/2026)
 

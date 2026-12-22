@@ -4,12 +4,13 @@ But : savoir, chiffres à l'appui, ce que le registre et les documents
 déposés permettent d'apprendre sur la détention, avant d'ajouter de
 nouvelles règles à la remontée de la chaîne. Combien de documents sont
 confidentiels, combien sont scannés (illisibles sans reconnaissance de
-texte), combien de comptes nomment la société consolidante ou listent des
-filiales, combien de fois la règle « apport de titres » trouve quelque chose.
+texte), combien de comptes nomment leur société mère (règle « société
+mère », comptes.py) ou listent des filiales, combien de fois la règle
+« apport de titres » trouve quelque chose.
 
 L'échantillon est dans `config/mesure.yaml`. Chaque société mesurée donne
-une ligne (index `registre-mesures`) : des nombres et des SIREN de sociétés,
-jamais d'extrait de document ni de nom de personne.
+une ligne (index `registre-mesures`) : des nombres, des SIREN et des noms de
+sociétés, jamais d'extrait de document ni de nom de personne.
 """
 
 from __future__ import annotations
@@ -33,15 +34,27 @@ def charger(config: Path) -> dict:
     return c
 
 
-def construire(siren: str, resume: dict | None, etat: str, requetes: int | None, quand: str) -> dict:
-    """La ligne de mesure d'une société, d'après son résumé du registre."""
+def construire(siren: str, resume: dict | None, etat: str, requetes: int | None, quand: str,
+               controle: set[str] | None = None) -> dict:
+    """La ligne de mesure d'une société, d'après son résumé du registre.
+    `controle` : codes des rôles de contrôle (commissaires aux comptes), comptés
+    à part des dirigeants. Les actes lus sont ceux du résumé : relus, ou gardés
+    de la consultation précédente (mesure sur les comptes seulement)."""
     ligne = {"siren": siren, "mesure_le": quand, "etat": etat, "requetes": requetes}
     if not resume:
         return ligne
     conf = resume.get("confidentiels") or {}
     lectures = resume.get("lectures") or []
-    dirigeants = resume.get("dirigeants") or []
+    tous = resume.get("dirigeants") or []
+    controle = controle or set()
+    dirigeants = [d for d in tous if d.get("role") not in controle]
     bilans = resume.get("bilans") or []
+    actes = {
+        "publics": len(resume.get("actes") or []), "confidentiels": conf.get("actes", 0),
+        "lus": len(lectures), "scannes": sum(bool(l.get("scanne")) for l in lectures),
+        "erreurs": sum("erreur" in l for l in lectures),
+        "avec_apport": sum(bool(l.get("constats")) for l in lectures),
+    }
     return {
         **ligne,
         "denomination": resume.get("denomination"),
@@ -49,13 +62,9 @@ def construire(siren: str, resume: dict | None, etat: str, requetes: int | None,
         "associe_unique": resume.get("associe_unique"),
         "associe_unique_dirigeant": resume.get("associe_unique_dirigeant"),
         "dirigeants": {"personnes": sum(d["type"] == "personne" for d in dirigeants),
-                       "societes": sum(d["type"] == "societe" for d in dirigeants)},
-        "actes": {
-            "publics": len(resume.get("actes") or []), "confidentiels": conf.get("actes", 0),
-            "lus": len(lectures), "scannes": sum(bool(l.get("scanne")) for l in lectures),
-            "erreurs": sum("erreur" in l for l in lectures),
-            "avec_apport": sum(bool(l.get("constats")) for l in lectures),
-        },
+                       "societes": sum(d["type"] == "societe" for d in dirigeants),
+                       "controle": len(tous) - len(dirigeants)},
+        "actes": actes,
         "comptes": {
             "publics": len(bilans), "confidentiels": conf.get("bilans", 0),
             "consolides_publics": sum(b.get("type") == "K" for b in bilans),
@@ -68,6 +77,19 @@ def construire(siren: str, resume: dict | None, etat: str, requetes: int | None,
 
 def _pct(n: int, total: int) -> str:
     return f"{n}/{total} ({round(100 * n / total)} %)" if total else "0/0"
+
+
+def meres(m: dict) -> list[dict]:
+    """Sociétés mères trouvées dans les comptes lus d'une ligne (règle
+    « société mère », eticalsearch/inpi/comptes.py), sans doublon."""
+    vues, sortie = set(), []
+    for c in m.get("comptes", {}).get("lus") or []:
+        for r in c.get("meres") or []:
+            cle = r.get("siren") or r["nom"]
+            if cle not in vues:
+                vues.add(cle)
+                sortie.append(r)
+    return sortie
 
 
 def synthese(echantillon: list[dict], mesures: dict[str, dict]) -> dict:
@@ -95,12 +117,16 @@ def synthese(echantillon: list[dict], mesures: dict[str, dict]) -> dict:
         "societes": {
             "associe unique déclaré": soc(lambda m: m.get("associe_unique")),
             "associé unique et seul dirigeant (propriétaire connu sans PDF)": soc(lambda m: m.get("associe_unique_dirigeant")),
-            "au moins une société parmi les dirigeants": soc(lambda m: m["dirigeants"]["societes"] > 0),
+            "au moins une société parmi les dirigeants (hors commissaires aux comptes)":
+                soc(lambda m: m["dirigeants"]["societes"] > 0),
             "au moins des comptes publics": soc(lambda m: m["comptes"]["publics"] > 0),
             "au moins des comptes confidentiels": soc(lambda m: m["comptes"]["confidentiels"] > 0),
             "aucun compte public mais des confidentiels": soc(lambda m: not m["comptes"]["publics"] and m["comptes"]["confidentiels"]),
             "comptes consolidés publics": soc(lambda m: m["comptes"]["consolides_publics"] > 0),
-            "société consolidante nommée avec un SIREN": soc(lambda m: any(c.get("siren_consolidante") for c in m["comptes"]["lus"])),
+            "société mère nommée dans les comptes": soc(lambda m: bool(meres(m))),
+            "société mère nommée avec son SIREN": soc(lambda m: any(r.get("siren") for r in meres(m))),
+            "détenteur connu : associé unique seul dirigeant, ou mère nommée":
+                soc(lambda m: m.get("associe_unique_dirigeant") or bool(meres(m))),
             "un apport de titres trouvé dans les actes": soc(lambda m: m["actes"]["avec_apport"] > 0),
         },
         "documents": {
@@ -108,9 +134,9 @@ def synthese(echantillon: list[dict], mesures: dict[str, dict]) -> dict:
             "actes lus scannés": _pct(sum(m["actes"]["scannes"] for m in trouvees), actes_lus),
             "comptes confidentiels": _pct(sum(m["comptes"]["confidentiels"] for m in trouvees), comptes_tous),
             "comptes lus scannés": _pct(sum(1 for c in lus if c.get("scanne")), len(lus)),
-            "comptes lus : société consolidante mentionnée": _pct(cpt("consolidante"), len(textes)),
-            "comptes lus : SIREN près de la société consolidante": _pct(
-                sum(1 for c in textes if c.get("siren_consolidante")), len(textes)),
+            "comptes lus : société mère nommée (règle)": _pct(sum(1 for c in textes if c.get("meres")), len(textes)),
+            "comptes lus : mot « consolidation » ou « société mère » (indice large)": _pct(cpt("consolidante"), len(textes)),
+            "comptes lus coupés (trop de pages)": _pct(sum(1 for c in textes if c.get("tronque")), len(textes)),
             "comptes lus : filiales et participations": _pct(cpt("filiales"), len(textes)),
             "comptes lus : dispense de consolidation": _pct(cpt("dispense"), len(textes)),
             "comptes lus : demande de confidentialité": _pct(cpt("confidentialite"), len(textes)),
@@ -120,6 +146,19 @@ def synthese(echantillon: list[dict], mesures: dict[str, dict]) -> dict:
 
 ETATS = {"fait": "mesurée", "inconnu": "introuvable au registre", "erreur": "erreur du registre",
          "quota": "interrompue (quota INPI)"}
+
+
+GENRES_MERE = {"consolidante": "consolide ses comptes", "integration_fiscale": "intégration fiscale, 95 % au moins",
+               "capital": "détient le capital"}
+
+
+def _mere(r: dict) -> str:
+    quoi = GENRES_MERE.get(r.get("genre"), r.get("genre"))
+    if r.get("genre") == "capital" and r.get("part_min") is not None:
+        quoi = f"détient {r['part_min']:g} %"
+    if r.get("ensemble"):
+        quoi += f", ensemble le plus {r['ensemble']}"
+    return f"{r['nom']} ({r['siren'] or 'SIREN non écrit'} ; {quoi})"
 
 
 def _comptes_lus(m: dict) -> str:
@@ -135,9 +174,9 @@ def _comptes_lus(m: dict) -> str:
             t = c["trouve"]
             vu = [k for k, lib in (("consolidante", "consolidante"), ("filiales", "filiales"),
                                    ("dispense", "dispense"), ("confidentialite", "confidentialité")) if t.get(k)]
-            sirens = c.get("siren_consolidante") or []
-            morceaux.append(f"{genre} {quand} ({c['pages']} p.) : {', '.join(vu) or 'rien de cherché'}"
-                            + (f" ; SIREN consolidante possibles : {', '.join(sirens[:3])}" if sirens else ""))
+            mere = "; ".join(_mere(r) for r in c.get("meres") or [])
+            morceaux.append(f"{genre} {quand} ({c['pages']} p.{', coupés' if c.get('tronque') else ''}) : "
+                            + (f"**mère : {mere}**" if mere else ", ".join(vu) or "rien de cherché"))
     return " · ".join(morceaux) or "aucun lu"
 
 
@@ -151,8 +190,9 @@ def rapport(echantillon: list[dict], mesures: dict[str, dict], date: str) -> str
         f"trouvées au registre : {s['trouvees']}, introuvables : {s['introuvables']}, erreurs : {s['erreurs']}. "
         f"Requêtes envoyées à l'INPI : {s['requetes']}.",
         "",
-        "Règles fixes, aucune IA. Seuls des nombres et des SIREN de sociétés sont gardés ; "
-        "les SIREN « possibles » sont des nombres valides trouvés près du passage, à vérifier.",
+        "Règles fixes, aucune IA. Seuls des nombres, des SIREN et des noms de sociétés sont gardés. "
+        "Une « mère » est une société que les comptes désignent comme consolidante, tête d'intégration "
+        "fiscale ou détentrice du capital ; son SIREN est celui écrit à côté, quand il y en a un.",
         "",
         "## Par société mesurée (sur les sociétés trouvées)",
         "",
@@ -166,7 +206,7 @@ def rapport(echantillon: list[dict], mesures: dict[str, dict], date: str) -> str
         "",
         "## Détail",
         "",
-        "| Groupe | Société | SIREN | État | Forme | Dirigeants (pers./soc.) | Actes publics / confid. / lus / scannés / apport | Comptes publics / confid. | Comptes lus | Requêtes |",
+        "| Groupe | Société | SIREN | État | Forme | Dirigeants (pers./soc., hors CAC) | Actes publics / confid. / lus / scannés / apport | Comptes publics / confid. | Comptes lus | Requêtes |",
         "|---|---|---|---|---|---|---|---|---|---|",
     ]
     for e in echantillon:

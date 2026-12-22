@@ -275,7 +275,9 @@ def creer_app(es: Elasticsearch | None = None, prefixe: str | None = None,
     if client_inpi and hasattr(client_inpi, "limiteur"):  # le compteur survit aux redémarrages
         client_inpi.limiteur.brancher(MemoireCompteur(es, prefixe))
     try:  # comptes lus par société mesurée, même après un redémarrage
-        registre.comptes_mesure = int(inpi_mesure.charger(RACINE / "config").get("comptes_lus_max", 2))
+        c_mesure = inpi_mesure.charger(RACINE / "config")
+        registre.comptes_mesure = int(c_mesure.get("comptes_lus_max", 2))
+        registre.actes_mesure = bool(c_mesure.get("actes", True))
     except (OSError, ValueError):
         pass
     try:  # la liste d'attente gardée reprend où elle en était
@@ -522,11 +524,12 @@ def creer_app(es: Elasticsearch | None = None, prefixe: str | None = None,
             etat = ("en_cours" if e["siren"] == en_cours else "en_attente" if e["siren"] in attente
                     else (m or {}).get("etat") or "a_faire")
             lignes.append({**e, "etat": etat, "mesure": m})
-        par = 2 + reglages_inpi.get("actes_lus_max", 0) + c.get("comptes_lus_max", 2)
+        actes = bool(c.get("actes", True))
+        par = 2 + (reglages_inpi.get("actes_lus_max", 0) if actes else 0) + c.get("comptes_lus_max", 2)
         return {"lignes": lignes, "synthese": inpi_mesure.synthese(c["echantillon"], mesures),
                 "cout_max": par * len(c["echantillon"]),
                 "duree_max_min": round(par * len(c["echantillon"]) / reglages_inpi.get("requetes_par_minute", 10)),
-                "remontee": bool(c.get("remontee"))}
+                "remontee": bool(c.get("remontee")), "actes": actes}
 
     @app.post("/api/admin/mesure")
     def admin_mesure_lancer(request: Request):
@@ -535,6 +538,7 @@ def creer_app(es: Elasticsearch | None = None, prefixe: str | None = None,
             raise HTTPException(503, "registre non configuré sur ce serveur (identifiants INPI absents)")
         c = echantillon_mesure()
         registre.comptes_mesure = int(c.get("comptes_lus_max", 2))
+        registre.actes_mesure = bool(c.get("actes", True))
         return registre.lancer_mesure(c["echantillon"], remontee=bool(c.get("remontee")))
 
     @app.get("/api/admin/mesure/rapport.md")

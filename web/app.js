@@ -1118,7 +1118,9 @@ async function vueAdmin(conteneur) {
     const lus = (m.comptes.lus || []).map((c) => c.erreur ? "comptes : erreur"
       : c.scanne ? `comptes ${(c.date_cloture || "").slice(0, 4)} scannés`
         : `comptes ${(c.date_cloture || "").slice(0, 4)}${c.type === "K" ? " consolidés" : ""} : `
-          + (["consolidante", "filiales", "dispense", "confidentialite"].filter((k) => c.trouve[k]).join(", ") || "rien trouvé"));
+          + ((c.meres || []).length
+            ? "mère : " + c.meres.map((r) => `${r.nom} (${r.siren || "SIREN non écrit"})`).join(", ")
+            : (["filiales", "dispense", "confidentialite"].filter((k) => c.trouve[k]).join(", ") || "aucune mère nommée")));
     return [`actes ${m.actes.publics} publics, ${m.actes.confidentiels} confidentiels, ${m.actes.scannes}/${m.actes.lus} lus scannés`,
       `comptes ${m.comptes.publics} publics, ${m.comptes.confidentiels} confidentiels`, ...lus].join(" · ");
   };
@@ -1130,13 +1132,17 @@ async function vueAdmin(conteneur) {
     return [
       h("h2", {}, `Mesure sur ${n} sociétés`),
       h("p", { class: "note" }, "Ce que le registre et les comptes déposés permettent de savoir sur la détention : documents confidentiels, ",
-        "scannés, société consolidante, filiales, apports de titres. Règles fixes, aucune IA. ",
+        "scannés, société mère nommée dans les comptes, filiales, apports de titres. Règles fixes, aucune IA. ",
+        mesure.actes ? "" : "Actes non relus : leurs chiffres viennent de la mesure précédente. ",
         `Au plus ${mesure.cout_max} requêtes, environ ${mesure.duree_max_min} min à 10 par minute, `,
         mesure.remontee ? "avec remontée de la chaîne." : "sans remontée de la chaîne. ",
         "Passe comme vos consultations : hors plafond du jour. L'échantillon est dans config/mesure.yaml."),
       h("p", { class: "actions" },
         `${compte(["fait", "inconnu"])}/${n} mesurées · ${compte(["en_cours"])} en cours · ${compte(["en_attente"])} en attente`,
-        restantes ? bouton(`Lancer la mesure (${restantes} société${restantes > 1 ? "s" : ""})`, () => api("/api/admin/mesure", "POST"), false) : null,
+        restantes ? bouton(`Lancer la mesure (${restantes} société${restantes > 1 ? "s" : ""})`, () => api("/api/admin/mesure", "POST"), false)
+          : !compte(["en_cours", "en_attente"]) ? bouton(`Relancer la mesure (${n} sociétés)`, () => {
+            if (confirm(`Relancer la mesure sur les ${n} sociétés ? Au plus ${mesure.cout_max} requêtes.`)) return api("/api/admin/mesure", "POST");
+          }, false) : null,
         syn.mesurees ? h("a", { href: "/api/admin/mesure/rapport.md" }, "Télécharger le rapport (Markdown)") : null),
       syn.trouvees ? h("details", { class: "aide" }, h("summary", {}, "Premiers chiffres"),
         tableau(["Constat", "Sociétés"], Object.entries(syn.societes).map(([k, v]) => h("tr", {}, h("td", {}, k), h("td", {}, v)))),

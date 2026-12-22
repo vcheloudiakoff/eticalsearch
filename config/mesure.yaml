@@ -1,0 +1,57 @@
+# Mesure sur 30 sociétés (décidée le 22/12/2026, docs/PLAN.md) : ce que le
+# registre et les comptes déposés permettent de savoir sur la détention, avant
+# d'ajouter de nouvelles règles à la remontée de la chaîne.
+#
+# Lancée depuis la page d'administration. Passe comme une consultation de
+# l'administrateur : 10 requêtes par minute au plus, hors plafond du jour.
+# Coût : au plus 2 + actes_lus_max (inpi.yaml) + comptes_lus_max requêtes par
+# société.
+#
+# Échantillon choisi par Vincent le 22/12/2026 ; SIREN vérifiés dans
+# l'annuaire des entreprises (recherche-entreprises.api.gouv.fr) le même jour,
+# et dans les mentions légales pour Vakita et Vert.
+
+comptes_lus_max: 2   # derniers comptes sociaux (ou simplifiés) + derniers consolidés
+remontee: false      # la mesure porte sur ces sociétés ; la remontée se lance ensuite
+
+echantillon:
+  # médias
+  - {siren: "412916215", nom: "CNews (Société d'exploitation d'un service d'information)", groupe: médias}
+  - {siren: "482672714", nom: "BFM TV", groupe: médias}
+  - {siren: "532956794", nom: "Quotidien, émission de TMC (Bangumi)", groupe: médias}
+  - {siren: "432766947", nom: "Slash (France Télévisions)", groupe: médias}
+  # médias indépendants
+  - {siren: "917931255", nom: "Vakita (Impact Infos Action Entraide)", groupe: médias indépendants,
+     verifie: "mentions légales de vakita.fr, relevées par Vincent le 22/12/2026"}
+  - {siren: "883289969", nom: "Vert", groupe: médias indépendants,
+     verifie: "mentions légales de vert.eco, relevées par Vincent le 22/12/2026"}
+  # commerce
+  - {siren: "652014051", nom: "Carrefour", groupe: commerce}
+  - {siren: "722064102", nom: "Intermarché (ITM Entreprises)", groupe: commerce}
+  - {siren: "304602956", nom: "Super U (Coopérative U)", groupe: commerce}
+  - {siren: "642007991", nom: "E.Leclerc (Galec, coopérative d'achat)", groupe: commerce}
+  - {siren: "753308238", nom: "Action France", groupe: commerce}
+  - {siren: "055800296", nom: "Fnac Darty", groupe: commerce}
+  - {siren: "347384570", nom: "Boulanger", groupe: commerce}
+  - {siren: "306844622", nom: "Jardiland", groupe: commerce}
+  # librairies
+  - {siren: "519780795", nom: "Cultura (Socultur)", groupe: librairies}
+  - {siren: "390068518", nom: "Gibert Joseph", groupe: librairies}
+  - {siren: "956513147", nom: "Decitre", groupe: librairies}
+  - {siren: "459500864", nom: "Le Furet du Nord", groupe: librairies}
+  # alimentaire bio
+  - {siren: "491945895", nom: "Compagnie Léa Nature", groupe: alimentaire bio}
+  - {siren: "343173647", nom: "Ecotone France (Bjorg)", groupe: alimentaire bio}
+  - {siren: "382891752", nom: "Biocoop", groupe: alimentaire bio}
+  # alimentaire non bio
+  - {siren: "428682447", nom: "Andros (Bonne Maman)", groupe: alimentaire}
+  - {siren: "572058329", nom: "Fleury Michon", groupe: alimentaire}
+  - {siren: "672039971", nom: "Danone Produits Frais France", groupe: alimentaire}
+  # marques diverses
+  - {siren: "539130195", nom: "Le Slip Français", groupe: marques diverses}
+  - {siren: "542880125", nom: "Petit Bateau", groupe: marques diverses}
+  - {siren: "306138900", nom: "Decathlon", groupe: marques diverses}
+  - {siren: "479205460", nom: "Michel et Augustin", groupe: marques diverses}
+  # deux de plus pour arriver à 30 : la tête d'Intermarché et la filiale française de Carrefour
+  - {siren: "789169323", nom: "Les Mousquetaires", groupe: commerce}
+  - {siren: "672050085", nom: "Carrefour France", groupe: commerce}

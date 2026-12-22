@@ -397,6 +397,40 @@ et la file n'avait pas de taille maximale. Décisions :
   puisque le public ne l'utilise pas.
 - Publication : essai en local d'abord, avant de pousser sur GitHub.
 
+### Mesure sur 30 sociétés (décidée le 22/12/2026)
+
+Première étape de l'enrichissement de l'actionnariat : savoir, chiffres à
+l'appui, ce que le registre et les documents déposés permettent d'apprendre,
+avant d'ajouter des règles à la remontée de la chaîne.
+
+- **Échantillon** (choisi par Vincent, `config/mesure.yaml`) : médias (CNews,
+  BFM TV, Quotidien/Bangumi, Slash/France Télévisions), médias indépendants
+  (Vakita/Impact Infos Action Entraide, Vert), commerce (Carrefour, Intermarché,
+  Super U, E.Leclerc, Action, Fnac Darty, Boulanger, Jardiland), librairies
+  (Cultura, Gibert Joseph, Decitre, Furet du Nord), alimentaire bio et non bio,
+  marques diverses ; plus Les Mousquetaires et Carrefour France (ajoutés pour
+  arriver à 30). SIREN vérifiés dans l'annuaire des entreprises et, pour Vakita
+  et Vert, dans leurs mentions légales.
+- **Ce qui est lu**, par règles fixes (aucune IA) : fiche et liste des
+  documents (dont le nombre d'actes et de comptes **confidentiels**, comptés et
+  non lus), jusqu'à 5 actes (texte ou scan, règle « apport de titres »), et les
+  derniers comptes sociaux et consolidés publics (`eticalsearch/inpi/comptes.py`) :
+  société consolidante, filiales et participations, dispense de consolidation,
+  demande de confidentialité, SIREN valides (clé de Luhn) cités près de ces
+  passages. Seuls des nombres et des SIREN de sociétés sont gardés (index
+  `registre-mesures`) ; ni extrait, ni nom de personne.
+- **Scans** : signalés, pas lus. Tesseract (reconnaissance de texte) a été
+  accepté à la collecte, mais Vincent demande « sans IA » : ses versions
+  récentes reposent sur un réseau de neurones. Décision reportée après la
+  mesure, qui dira la part de documents scannés. Non vérifié : si l'ancien
+  moteur sans réseau de neurones (`--oem 0`) reste utilisable.
+- **Déroulé** : lancé depuis la page d'administration, comme une consultation
+  de l'administrateur (10 requêtes par minute, hors plafond du jour), **sans
+  remontée de la chaîne** (`remontee: false`), pour une mesure courte et
+  limitée à l'échantillon. Au plus 270 requêtes, environ 30 minutes. Rapport en
+  Markdown téléchargeable depuis l'administration.
+- Sur le NAS, monté comme en production.
+
 ### Étape 3 : moteurs web (vérifié le 18/12/2026)
 
 | Moteur | API de résultats web | Conditions |

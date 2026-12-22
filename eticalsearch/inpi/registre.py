@@ -115,9 +115,14 @@ def resumer(siren: str, fiche: dict, documents: dict | None, reglages: dict) -> 
         if date:  # une observation sans date n'est pas datable : non affichée
             observations.append({"date": date, "texte": texte})
 
+    # documents non publics : comptés (ce qu'on ne peut pas lire), jamais lus
+    confidentiels = {"actes": 0, "bilans": 0}
     actes, vus = [], set()
     for a in (documents or {}).get("actes") or []:
-        if a.get("deleted") or a.get("confidentiality") not in (None, "Public"):
+        if a.get("deleted"):
+            continue
+        if a.get("confidentiality") not in (None, "Public"):
+            confidentiels["actes"] += 1
             continue
         types = [{"type": nettoyer(t.get("typeActe") or ""), "decision": nettoyer(t.get("decision") or "") or None}
                  for t in a.get("typeRdd") or [] if t.get("typeActe")]
@@ -132,7 +137,10 @@ def resumer(siren: str, fiche: dict, documents: dict | None, reglages: dict) -> 
 
     bilans = []
     for b in (documents or {}).get("bilans") or []:
-        if b.get("deleted") or b.get("confidentiality") not in (None, "Public"):
+        if b.get("deleted"):
+            continue
+        if b.get("confidentiality") not in (None, "Public"):
+            confidentiels["bilans"] += 1
             continue
         if not _date(b.get("dateCloture")):
             continue
@@ -154,6 +162,7 @@ def resumer(siren: str, fiche: dict, documents: dict | None, reglages: dict) -> 
         "observations_exclues": exclues,
         "actes": sorted(actes, key=lambda a: a["date_depot"], reverse=True),
         "bilans": sorted(bilans, key=lambda b: (b["date_cloture"], b["type"] or ""), reverse=True),
+        "confidentiels": confidentiels,
     }
 
 

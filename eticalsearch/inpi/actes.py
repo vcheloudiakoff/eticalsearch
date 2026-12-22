@@ -58,7 +58,7 @@ def a_lire(actes: list[dict], nombre: int) -> list[dict]:
     return [a for _, a in candidats[:nombre]]
 
 
-def texte_des_pages(pdf: bytes) -> list[str]:
+def texte_des_pages(pdf: bytes, pages_max: int = PAGES_MAX) -> list[str]:
     from pypdf import PdfReader  # BSD-3-Clause
 
     if len(pdf) > TAILLE_MAX:
@@ -66,7 +66,7 @@ def texte_des_pages(pdf: bytes) -> list[str]:
     lecteur = PdfReader(io.BytesIO(pdf))
     pages = []
     for i, page in enumerate(lecteur.pages):
-        if i >= PAGES_MAX:
+        if i >= pages_max:
             break
         try:
             pages.append(page.extract_text() or "")

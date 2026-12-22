@@ -27,7 +27,7 @@ from datetime import datetime, timedelta, timezone
 
 from elasticsearch import Elasticsearch, NotFoundError, helpers
 
-from . import actes, pistes, registre
+from . import actes, comptes, mesure, pistes, registre
 from .client import Client, ErreurRegistre, QuotaDepasse
 
 journal = logging.getLogger("eticalsearch.inpi")
@@ -54,6 +54,8 @@ ATTENTE_MAPPING = {
         "demandes": {"type": "integer"},      # nombre de demandes reçues (jamais qui)
         "motif": {"type": "keyword"},         # pour une piste : pourquoi elle est suivie
         "nom": {"type": "keyword", "index": False},
+        "mesure": {"type": "boolean"},        # fait partie de la mesure (comptes lus en plus)
+        "remonter": {"type": "boolean"},      # false : pas de remontée de la chaîne après
     },
 }
 
@@ -72,6 +74,7 @@ HISTORIQUE_MAPPING = {
         "etat": {"type": "keyword"},          # fait | inconnu | erreur | quota
         "requetes": {"type": "integer"},
         "constat": {"type": "keyword", "index": False},
+        "mesure": {"type": "boolean"},
     },
 }
 
@@ -188,6 +191,28 @@ class MemoireHistorique:
         return [h["_source"] for h in r["hits"]["hits"]]
 
 
+class MemoireMesures:
+    """Une ligne par société mesurée (eticalsearch/inpi/mesure.py)."""
+
+    def __init__(self, es: Elasticsearch, prefixe: str):
+        self.es, self.index = es, f"{prefixe}registre-mesures"
+        self._pret = False
+
+    def ecrire(self, ligne: dict) -> None:
+        if not self._pret:
+            assurer_index(self.es, self.index, {"dynamic": False, "properties": {
+                "siren": {"type": "keyword"}, "mesure_le": {"type": "date"}, "etat": {"type": "keyword"}}})
+            self._pret = True
+        self.es.index(index=self.index, id=ligne["siren"], document=ligne, refresh=True)
+
+    def toutes(self) -> dict[str, dict]:
+        if not self.es.indices.exists(index=self.index):
+            return {}
+        if not self._pret:
+            self.es.cluster.health(index=self.index, wait_for_status="green", timeout="30s")
+        return {h["_id"]: h["_source"] for h in helpers.scan(self.es, index=self.index)}
+
+
 def maintenant() -> datetime:
     return datetime.now(timezone.utc)
 
@@ -210,6 +235,9 @@ class Registre:
         self._debut: str | None = None   # début de la consultation en cours
         self.attente = MemoireAttente(es, prefixe)
         self.historique = MemoireHistorique(es, prefixe)
+        self.mesures = MemoireMesures(es, prefixe)
+        self._mesure: set[str] = set()         # comptes lus en plus, ligne de mesure écrite
+        self._sans_remontee: set[str] = set()  # pas de remontée de la chaîne après
         self._memoire_admin = MemoireCompteur(es, prefixe)
         self.suspendu = False   # par l'administrateur : seules ses consultations passent
         self._charge = False
@@ -257,6 +285,10 @@ class Registre:
                     self._motif[siren] = d["motif"]
                 if d.get("nom"):
                     self._nom[siren] = d["nom"]
+                if d.get("mesure"):
+                    self._mesure.add(siren)
+                if d.get("remonter") is False:
+                    self._sans_remontee.add(siren)
                 self._file_de(siren).append(siren)
             self.suspendu = bool(admin.get("suspendu"))
             self._charge = True
@@ -279,7 +311,8 @@ class Registre:
             "siren": siren, "priorite": self._priorite[siren], "demande_le": self._demande_le[siren],
             "profondeur": self._profondeur.get(siren, 0), "origine": self._origine.get(siren, siren),
             "demandes": self._demandes.get(siren, 0), "motif": self._motif.get(siren),
-            "nom": self._nom.get(siren)})
+            "nom": self._nom.get(siren), "mesure": siren in self._mesure,
+            "remonter": siren not in self._sans_remontee})
 
     def _enfiler(self, siren: str, priorite: str, profondeur: int, origine: str, demandes: int,
                  motif: str | None = None, nom: str | None = None) -> None:
@@ -306,6 +339,8 @@ class Registre:
         for d in (self._origine, self._profondeur, self._priorite, self._demandes, self._demande_le,
                   self._motif, self._nom):
             d.pop(siren, None)
+        self._mesure.discard(siren)
+        self._sans_remontee.discard(siren)
         self.attente.effacer(siren)
 
     def _par_societe(self) -> int:
@@ -451,6 +486,29 @@ class Registre:
         self._nommer_racine(siren)
         self._demarrer()
         return self.etat(siren)
+
+    def lancer_mesure(self, echantillon: list[dict], remontee: bool = False) -> dict:
+        """Administrateur : met l'échantillon en tête de liste (priorité de
+        l'administrateur : hors plafond du jour, 10 requêtes par minute au plus).
+        Une société déjà en liste ou en cours n'est pas ajoutée deux fois."""
+        self._assurer_charge()
+        ajoutees, deja = [], []
+        with self._verrou:
+            for e in echantillon:
+                siren = e["siren"]
+                if siren == self._en_cours or (self._en_liste(siren) and siren in self._mesure):
+                    deja.append(siren)
+                    continue
+                self._sortir(siren)
+                self._mesure.add(siren)
+                if not remontee:
+                    self._sans_remontee.add(siren)
+                self._enfiler(siren, ADMIN, 0, siren, self._demandes.get(siren, 0), nom=e.get("nom"))
+                self._ouvrir_suivi(siren)
+                ajoutees.append(siren)
+        if ajoutees:
+            self._demarrer()
+        return {"ajoutees": len(ajoutees), "deja": len(deja)}
 
     def retirer(self, siren: str) -> bool:
         """Administrateur : retire la société de la liste."""
@@ -689,7 +747,12 @@ class Registre:
                 # revérifié chaque minute : le plafond du jour se lève à minuit (UTC)
                 while not self._traitable():
                     self._verrou.wait(60)
-            self.traiter_un()
+            try:
+                self.traiter_un()
+            except Exception:
+                # réponse inattendue du registre : la société sort de la liste
+                # (notée « erreur » dans l'historique), le fil continue
+                journal.exception("consultation interrompue par une erreur inattendue")
 
     def traiter_un(self) -> str | None:
         """Consulte la première société de la file ; renvoie son SIREN."""
@@ -718,18 +781,20 @@ class Registre:
             self._debut = self.horloge().isoformat(timespec="seconds")
             trace = {"siren": siren, "nom": self._nom.get(siren), "priorite": self._priorite.get(siren),
                      "origine": self._origine.get(siren, siren), "profondeur": self._profondeur.get(siren, 0),
-                     "motif": self._motif.get(siren), "debut": self._debut}
+                     "motif": self._motif.get(siren), "debut": self._debut, "mesure": siren in self._mesure}
+            remonter = siren not in self._sans_remontee
         lim = getattr(self.client, "limiteur", None)
         avant = lim.total if lim else None
         racine = self._origine.get(siren, siren)
         self._etape(siren, "lecture de la fiche du registre", etat="en_cours")
         resume = None
         try:
-            resume = self._consulter(siren)
+            resume = self._consulter(siren, comptes_lus_max=self.comptes_mesure if trace["mesure"] else 0)
             if resume:
                 self._noter(racine, siren, {"etat": "fait", "etape": None,
                                             **self._constat(siren, resume, racine)})
-                self._suivre_pistes(siren, resume)
+                if remonter:
+                    self._suivre_pistes(siren, resume)
             else:
                 doc = self.lire(siren) or {}
                 if doc.get("etat") in ("inconnu", "erreur"):
@@ -762,8 +827,16 @@ class Registre:
                 "etat": etat, "requetes": requetes, "constat": (suivi.get(siren) or {}).get("constat")})
         except Exception as e:
             journal.warning("historique non écrit : %s", type(e).__name__)
+        if trace.get("mesure") and not remise:
+            try:
+                self.mesures.ecrire(mesure.construire(siren, resume, etat, requetes,
+                                                      self.horloge().isoformat(timespec="seconds")))
+            except Exception as e:
+                journal.warning("mesure non écrite : %s", type(e).__name__)
 
-    def _consulter(self, siren: str) -> dict | None:
+    comptes_mesure = 2  # comptes lus par société mesurée (config/mesure.yaml : comptes_lus_max)
+
+    def _consulter(self, siren: str, comptes_lus_max: int = 0) -> dict | None:
         horodatage = self.horloge().isoformat(timespec="seconds")
         try:
             fiche = self.client.fiche(siren)
@@ -786,8 +859,38 @@ class Registre:
         resume = registre.resumer(siren, fiche, documents, self.reglages)
         resume["consulte_le"] = horodatage
         resume["lectures"], resume["lecture_incomplete"] = self._lire_actes(siren, resume["actes"])
+        if comptes_lus_max and not resume["lecture_incomplete"]:
+            resume["comptes_lus"], incomplet = self._lire_comptes(siren, resume["bilans"], comptes_lus_max)
+            resume["lecture_incomplete"] = incomplet
         self._ecrire({"siren": siren, "etat": "fait", "consulte_le": horodatage, "resume": resume})
         return resume
+
+    def _lire_comptes(self, siren: str, bilans: list[dict], nombre: int) -> tuple[list[dict], bool]:
+        """Télécharge et lit les derniers comptes (mesure) ; le PDF reste en mémoire."""
+        lus = []
+        choisis = comptes.a_lire(bilans, nombre)
+        for i, b in enumerate(choisis, 1):
+            genre = comptes.TYPES.get(b.get("type") or "", "comptes")
+            self._etape(siren, f"lecture des comptes {i} sur {len(choisis)} ({genre}, "
+                               f"clos le {'/'.join(reversed(b['date_cloture'].split('-')))})")
+            base = {"bilan": b["id"], "type": b.get("type"), "date_cloture": b["date_cloture"]}
+            try:
+                pdf = self.client.pdf_bilan(b["id"])
+            except QuotaDepasse:
+                with self._verrou:
+                    self._pause_jusqua = self.horloge() + PAUSE_QUOTA
+                return lus, True
+            except ErreurRegistre as e:
+                lus.append({**base, "erreur": str(e)})
+                continue
+            try:
+                lus.append({**base, **comptes.lire(pdf, siren)})
+            except Exception as e:  # PDF illisible : on le note, on continue
+                journal.warning("comptes %s illisibles : %s", b["id"], type(e).__name__)
+                lus.append({**base, "erreur": f"PDF illisible ({type(e).__name__})"})
+            finally:
+                del pdf
+        return lus, False
 
     def _lire_actes(self, siren: str, liste: list[dict]) -> tuple[list[dict], bool]:
         """Télécharge et lit les actes les plus utiles ; le PDF reste en mémoire."""

@@ -803,3 +803,54 @@ def test_societes_a_reconsulter(es):
     assert reg.echeances()[0]["depasse"]
     reg.consulter_maintenant("111111111")
     assert reg.echeances()[0]["en_liste"]
+
+
+class ClientComptes(FauxClient):
+    def pdf_bilan(self, identifiant):
+        self.appels.append(("bilan", identifiant))
+        return pdf_minimal([
+            "ANNEXE. La societe est incluse dans le perimetre de consolidation de la societe",
+            "CARREFOUR, societe consolidante, 652 014 051 RCS Evry. Comptes consolides disponibles.",
+        ] * 4)
+
+
+def test_mesure_lit_les_comptes_sans_remonter(es):
+    client = ClientComptes({"123456789": fiche(pouvoirs=[societe_dirigeante("73", "111222333")])})
+    reg = registre_test(es, client)
+    assert reg.lancer_mesure([{"siren": "123456789", "nom": "Holding Test"}]) == {"ajoutees": 1, "deja": 0}
+    assert reg.lancer_mesure([{"siren": "123456789"}]) == {"ajoutees": 0, "deja": 1}
+    assert reg.etat("123456789")["priorite"] == "admin"
+    assert registre_test(es, client).liste()[0]["siren"] == "123456789"  # gardée au redémarrage
+    assert reg.traiter_un() == "123456789"
+    assert ("bilan", "b1") in client.appels
+    assert reg.liste() == []  # pas de remontée : la société dirigeante n'est pas suivie
+    ligne = reg.mesures.toutes()["123456789"]
+    assert ligne["etat"] == "fait" and ligne["actes"]["confidentiels"] == 1
+    (lu,) = ligne["comptes"]["lus"]
+    assert lu["type"] == "K" and lu["siren_consolidante"] == ["652014051"]
+    assert reg.historique.dernieres()[0]["mesure"] is True
+
+
+def test_erreur_inattendue_n_arrete_pas_le_fil(es):
+    client = FauxClient({"222222222": fiche("222222222")})  # 111111111 inconnu : KeyError
+    reg = Registre(es, "test-inpi-", client, {**REGLAGES, "actes_lus_max": 0})
+    reg.demander("111111111"), reg.demander("222222222")
+    import time
+    for _ in range(50):
+        if reg.etat("222222222")["etat"] == "fait":
+            break
+        time.sleep(0.1)
+    assert reg.etat("222222222")["etat"] == "fait"
+    assert {x["siren"]: x["etat"] for x in reg.historique.dernieres()}["111111111"] == "erreur"
+
+
+def test_api_mesure(api_inpi):
+    app, client = api_inpi
+    assert app.get("/api/admin/mesure").status_code == 401
+    app.post("/api/admin/connexion", json={"mot_de_passe": "mot de passe admin"})
+    d = app.get("/api/admin/mesure").json()
+    assert len(d["lignes"]) == 30 and {l["etat"] for l in d["lignes"]} == {"a_faire"}
+    assert d["cout_max"] == 30 * (2 + REGLAGES["actes_lus_max"] + 2) and not d["remontee"]
+    r = app.get("/api/admin/mesure/rapport.md")
+    assert r.status_code == 200 and r.text.startswith("# Mesure du ")
+    assert client.appels == []

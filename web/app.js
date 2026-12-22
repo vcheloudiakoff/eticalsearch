@@ -1012,9 +1012,9 @@ const tableau = (titres, lignes) => h("table", { class: "liste-admin" },
 
 async function vueAdmin(conteneur) {
   clearTimeout(rafraichir);
-  let d;
+  let d, mesure;
   try {
-    d = await api("/api/admin/registre");
+    [d, mesure] = await Promise.all([api("/api/admin/registre"), api("/api/admin/mesure").catch(() => null)]);
   } catch (e) {
     if (/connexion/.test(e.message)) { formulaireConnexion(conteneur); return; }
     conteneur.replaceChildren(h("p", { class: "etat" }, `Erreur : ${e.message}`));
@@ -1110,6 +1110,45 @@ async function vueAdmin(conteneur) {
     ...cartes,
   ];
 
+  // mesure sur l'échantillon
+  const ETATS_MESURE = { a_faire: "à faire", en_attente: "en attente", en_cours: "en cours", fait: "mesurée",
+    inconnu: "introuvable au registre", erreur: "erreur du registre", quota: "interrompue (quota)" };
+  const resumeMesure = (m) => {
+    if (!m || m.etat !== "fait") return "";
+    const lus = (m.comptes.lus || []).map((c) => c.erreur ? "comptes : erreur"
+      : c.scanne ? `comptes ${(c.date_cloture || "").slice(0, 4)} scannés`
+        : `comptes ${(c.date_cloture || "").slice(0, 4)}${c.type === "K" ? " consolidés" : ""} : `
+          + (["consolidante", "filiales", "dispense", "confidentialite"].filter((k) => c.trouve[k]).join(", ") || "rien trouvé"));
+    return [`actes ${m.actes.publics} publics, ${m.actes.confidentiels} confidentiels, ${m.actes.scannes}/${m.actes.lus} lus scannés`,
+      `comptes ${m.comptes.publics} publics, ${m.comptes.confidentiels} confidentiels`, ...lus].join(" · ");
+  };
+  const blocMesure = !mesure ? [] : (() => {
+    const n = mesure.lignes.length;
+    const compte = (etats) => mesure.lignes.filter((l) => etats.includes(l.etat)).length;
+    const restantes = compte(["a_faire", "erreur", "quota"]);
+    const syn = mesure.synthese;
+    return [
+      h("h2", {}, `Mesure sur ${n} sociétés`),
+      h("p", { class: "note" }, "Ce que le registre et les comptes déposés permettent de savoir sur la détention : documents confidentiels, ",
+        "scannés, société consolidante, filiales, apports de titres. Règles fixes, aucune IA. ",
+        `Au plus ${mesure.cout_max} requêtes, environ ${mesure.duree_max_min} min à 10 par minute, `,
+        mesure.remontee ? "avec remontée de la chaîne." : "sans remontée de la chaîne. ",
+        "Passe comme vos consultations : hors plafond du jour. L'échantillon est dans config/mesure.yaml."),
+      h("p", { class: "actions" },
+        `${compte(["fait", "inconnu"])}/${n} mesurées · ${compte(["en_cours"])} en cours · ${compte(["en_attente"])} en attente`,
+        restantes ? bouton(`Lancer la mesure (${restantes} société${restantes > 1 ? "s" : ""})`, () => api("/api/admin/mesure", "POST"), false) : null,
+        syn.mesurees ? h("a", { href: "/api/admin/mesure/rapport.md" }, "Télécharger le rapport (Markdown)") : null),
+      syn.trouvees ? h("details", { class: "aide" }, h("summary", {}, "Premiers chiffres"),
+        tableau(["Constat", "Sociétés"], Object.entries(syn.societes).map(([k, v]) => h("tr", {}, h("td", {}, k), h("td", {}, v)))),
+        tableau(["Constat", "Nombre"], Object.entries(syn.documents).map(([k, v]) => h("tr", {}, h("td", {}, k), h("td", {}, v))))) : null,
+      tableau(["Groupe", "Société", "État", "Ce qu'on a vu"], mesure.lignes.map((l) => h("tr", {},
+        h("td", {}, l.groupe || ""),
+        h("td", {}, lienSociete(l.siren, l.nom)),
+        h("td", {}, ETATS_MESURE[l.etat] || l.etat),
+        h("td", { class: "note" }, resumeMesure(l.mesure))))),
+    ];
+  })();
+
   // consultation immédiate
   const champ = h("input", { id: "siren", inputmode: "numeric", placeholder: "SIREN (9 chiffres)", required: "required" });
   const consulter = h("form", { class: "connexion" },
@@ -1165,7 +1204,7 @@ async function vueAdmin(conteneur) {
     return;
   }
   conteneur.replaceChildren(...[
-    h("h1", {}, "Administration"), aide, maintenant, ...attente, consulter, ...echeances, ...historique,
+    h("h1", {}, "Administration"), aide, maintenant, ...attente, consulter, ...blocMesure, ...echeances, ...historique,
     h("p", {}, sortir),
   ].filter(Boolean));
   rafraichir = setTimeout(() => vueAdmin(conteneur), 10000);

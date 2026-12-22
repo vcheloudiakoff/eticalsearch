@@ -20,6 +20,9 @@ Administration (session ouverte par mot de passe, voir eticalsearch/admin.py) :
     POST /api/admin/registre/{siren}   consultation immédiate
     DELETE /api/admin/registre/{siren} retirer de la liste
     POST /api/admin/pause              {"suspendu": true|false}
+    GET  /api/admin/mesure             échantillon, avancement, synthèse
+    POST /api/admin/mesure             lance la mesure (config/mesure.yaml)
+    GET  /api/admin/mesure/rapport.md  rapport en Markdown
 
 Ouvrir une fiche n'appelle jamais le registre.
 
@@ -48,7 +51,7 @@ from elasticsearch import Elasticsearch, NotFoundError, helpers
 from urllib.parse import urlsplit
 
 from fastapi import FastAPI, HTTPException, Query, Request, Response
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, PlainTextResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
@@ -56,7 +59,7 @@ from .. import articles, fiche, index, isbn as isbn_mod
 from ..admin import Acces, TropDEssais
 from ..dossiers import Dossiers
 from ..graphe import Graphe
-from ..inpi import registre as inpi_registre
+from ..inpi import mesure as inpi_mesure, registre as inpi_registre
 from ..inpi.client import Client as ClientInpi
 from ..inpi.service import MemoireCompteur, Registre, journal as journal_inpi
 from ..modele import GENRES
@@ -271,6 +274,10 @@ def creer_app(es: Elasticsearch | None = None, prefixe: str | None = None,
     registre = Registre(es, prefixe, client_inpi, reglages_inpi)
     if client_inpi and hasattr(client_inpi, "limiteur"):  # le compteur survit aux redémarrages
         client_inpi.limiteur.brancher(MemoireCompteur(es, prefixe))
+    try:  # comptes lus par société mesurée, même après un redémarrage
+        registre.comptes_mesure = int(inpi_mesure.charger(RACINE / "config").get("comptes_lus_max", 2))
+    except (OSError, ValueError):
+        pass
     try:  # la liste d'attente gardée reprend où elle en était
         registre.reprendre()
     except Exception as e:  # Elasticsearch indisponible : reprise à la première demande
@@ -495,6 +502,48 @@ def creer_app(es: Elasticsearch | None = None, prefixe: str | None = None,
         if not registre.retirer(siren):
             raise HTTPException(404, "société absente de la liste")
         return {"retiree": siren}
+
+    def echantillon_mesure() -> dict:
+        try:
+            return inpi_mesure.charger(RACINE / "config")
+        except (OSError, ValueError) as e:
+            raise HTTPException(500, f"config/mesure.yaml illisible : {e}")
+
+    @app.get("/api/admin/mesure")
+    def admin_mesure(request: Request):
+        admin_requis(request)
+        c = echantillon_mesure()
+        mesures = registre.mesures.toutes()
+        attente = {l["siren"]: l for l in registre.tableau()["liste"]}
+        en_cours = registre._en_cours
+        lignes = []
+        for e in c["echantillon"]:
+            m = mesures.get(e["siren"])
+            etat = ("en_cours" if e["siren"] == en_cours else "en_attente" if e["siren"] in attente
+                    else (m or {}).get("etat") or "a_faire")
+            lignes.append({**e, "etat": etat, "mesure": m})
+        par = 2 + reglages_inpi.get("actes_lus_max", 0) + c.get("comptes_lus_max", 2)
+        return {"lignes": lignes, "synthese": inpi_mesure.synthese(c["echantillon"], mesures),
+                "cout_max": par * len(c["echantillon"]),
+                "duree_max_min": round(par * len(c["echantillon"]) / reglages_inpi.get("requetes_par_minute", 10)),
+                "remontee": bool(c.get("remontee"))}
+
+    @app.post("/api/admin/mesure")
+    def admin_mesure_lancer(request: Request):
+        admin_requis(request)
+        if not registre.actif:
+            raise HTTPException(503, "registre non configuré sur ce serveur (identifiants INPI absents)")
+        c = echantillon_mesure()
+        registre.comptes_mesure = int(c.get("comptes_lus_max", 2))
+        return registre.lancer_mesure(c["echantillon"], remontee=bool(c.get("remontee")))
+
+    @app.get("/api/admin/mesure/rapport.md")
+    def admin_mesure_rapport(request: Request):
+        admin_requis(request)
+        c = echantillon_mesure()
+        texte = inpi_mesure.rapport(c["echantillon"], registre.mesures.toutes(), aujourdhui().isoformat())
+        return PlainTextResponse(texte, media_type="text/markdown; charset=utf-8", headers={
+            "Content-Disposition": f'attachment; filename="mesure-{aujourdhui().isoformat()}.md"'})
 
     @app.post("/api/admin/pause")
     def admin_pause(p: Pause, request: Request):

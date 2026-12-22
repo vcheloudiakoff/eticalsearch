@@ -115,7 +115,8 @@ def test_interface_et_politique_de_contenu(client):
     # Aucune ressource externe. Seules exceptions : des liens cliquables (pas
     # des chargements) vers les fiches officielles (annuaire, registre INPI).
     liens_autorises = ["https://annuaire-entreprises.data.gouv.fr/entreprise/",
-                       "https://data.inpi.fr/entreprises/"]
+                       "https://data.inpi.fr/entreprises/",
+                       "https://github.com/vcheloudiakoff/eticalsearch"]  # code source (AGPL)
     for page in ("index.html", "fiche.html", "sources.html", "style.css", "app.js"):
         texte = client.get(f"/{page}").text
         for lien in liens_autorises:
@@ -137,8 +138,12 @@ def test_rechargement_apres_import(client, monkeypatch):
         index.ecrire(es, DONNEES, PREFIXE)
 
 
-def test_dossier_sujet_absent_de_l_index(client):
+def test_dossier_sujet_absent_de_l_index(client, monkeypatch):
     """Carrefour a un dossier : trouvé et consultable même si l'index l'ignore."""
+    from eticalsearch.api.app import Donnees
+
+    # relire l'index tout de suite : le test précédent vient de le réécrire
+    monkeypatch.setattr(Donnees, "VERIFIER_TOUTES_LES", 0)
     r = client.get("/api/recherche", params={"q": "carrefour"}).json()["resultats"][0]
     assert r["id"] == "organisation:siren-652014051" and r["dossier"] is True
     f = client.get(f"/api/entite/{r['id']}").json()

@@ -95,9 +95,18 @@ class Registre:
             if not self.es.indices.exists(index=self.index):
                 self.es.indices.create(index=self.index, mappings=MAPPING,
                                        settings={"number_of_shards": 1, "number_of_replicas": 0})
+            # l'index existe dès le début de sa création, avant que son shard
+            # soit prêt : une lecture à ce moment-là recevrait un 503. « yellow »
+            # ne suffit pas (un index neuf l'est avant d'avoir son shard) ;
+            # « green » est atteignable, l'index n'a pas de réplique.
+            self.es.cluster.health(index=self.index, wait_for_status="green", timeout="30s")
             self._index_pret = True
 
     def lire(self, siren: str) -> dict | None:
+        if not self._index_pret:
+            if not self.es.indices.exists(index=self.index):
+                return None
+            self._assurer_index()
         try:
             return self.es.get(index=self.index, id=siren)["_source"]
         except NotFoundError:

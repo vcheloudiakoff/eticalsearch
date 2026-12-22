@@ -92,7 +92,12 @@ def siren_valide(s: str) -> bool:
 
 # polices mal encodées : ligatures rendues par d'autres caractères
 # (vu le 22/12/2026 dans des comptes déposés : « integraɵon », « meʃre », « Υiscale »)
-_LIGATURES = str.maketrans({"ɵ": "ti", "ʃ": "tt", "Υ": "f", "ﬁ": "fi", "ﬂ": "fl", "ﬀ": "ff", "ﬃ": "ffi", "ﬄ": "ffl"})
+# appliquée après normaliser, qui met en minuscules : « Ɵ » devient « ɵ », « Υ » « υ »
+_LIGATURES = str.maketrans({"ɵ": "ti", "ʃ": "tt", "υ": "f", "ﬁ": "fi", "ﬂ": "fl", "ﬀ": "ff", "ﬃ": "ffi", "ﬄ": "ffl"})
+
+
+def _texte(brut: str) -> str:
+    return normaliser(re.sub(r"\s+", " ", brut)).translate(_LIGATURES)
 
 FORMES = r"(?:sa|sas|sasu|sarl|eurl|snc|sca|se|scs|sc|bv|b\.v\.?|nv|ltd|limited|gmbh|ag|slu|sl|spa|srl|inc|llc|plc)"
 # fin d'un nom : adresse, capital, numéro, ponctuation forte, suite de phrase
@@ -104,7 +109,10 @@ _PAS_UN_NOM = {"", "ci-dessous", "ci-apres", "suivant", "suivante", "suivantes",
                "le groupe", "-", "nom", "denomination", "francaise", "une societe francaise", "elle-meme"}
 
 # intitulés de formulaires laissés vides (« tête de groupe : date de clôture : »)
-_ETIQUETTE = re.compile(r"(?:date|adresse|montant|exercice|designation|denomination|siret?|n°|numero|forme|nom)\b")
+_ETIQUETTE = re.compile(r"(?:date|adresse|montant|exercice|designation|denomination|siret?|n°|numero|forme|nom)\b"
+                        # comptes consolidés d'une tête de groupe : méthodes, pas des sociétés (mesure du 22/12/2026)
+                        r"|(?:la |une )?(?:methode|integration|mise en equivalence|consolidation|depuis|filiales|"
+                        r"entreprises|participations|societes|entites|ensemble|perimetre|exercice)\b")
 
 _MERES = [
     # 1. bloc normalisé : le nom suit l'en-tête (« nom : cma cgm siege : … »)
@@ -116,7 +124,7 @@ _MERES = [
                      r"(?P<nom>[a-z][^:]{1,80}?)(?=\s+(?:siege\b|\d))"),
     # 2. inclus dans les comptes consolidés de X
     ("consolidante", r"(?:inclus|integres?|consolides?|compris)e?s?,?\s(?:[^.]{0,80}?)dans les (?:comptes|etats financiers) consolides"
-                     r" (?:de|du groupe|de la societe)\s*:?\s*(?:nom de la societe\s*:\s*)?(?P<nom>[^:]{2,80})"),
+                     r" (?:de|du groupe|de la societe)\b\s*:?\s*(?:nom de la societe\s*:\s*)?(?P<nom>[^:]{2,80})"),
     # 3. consolidée par la société X ; périmètre de consolidation du groupe X
     ("consolidante", r"(?:fait l.objet d.une consolidation|est consolidee?|sont consolides)[^.]{0,80}?\bpar (?:la societe |le groupe )?(?P<nom>[^:]{2,80})"),
     ("consolidante", r"(?:fait partie du|(?:incluse?|integree?|comprise?)s? dans le) perimetre de consolidation"
@@ -135,6 +143,8 @@ _MERES = [(g, re.compile(m)) for g, m in _MERES]
 def _nom(brut: str) -> str | None:
     """Le nom de société au début de `brut`, coupé à la première fin plausible."""
     brut = brut.strip()
+    if not brut[:1].isalnum():  # « (filiales et entreprises associées » : début de parenthèse, pas un nom
+        return None
     m = _FIN_NOM.search(brut, 1)
     nom = brut[: m.start()] if m else brut
     nom = re.sub(r"^(?:la societe|le groupe|societe|groupe)\s+", "", nom).strip(" .-'\"")
@@ -165,7 +175,7 @@ def meres(pages: list[str], siren: str, nom_soi: str | None = None) -> list[dict
     page."""
     trouves: dict[tuple, dict] = {}
     for n, page in enumerate(pages, 1):
-        t = normaliser(re.sub(r"\s+", " ", page.translate(_LIGATURES)))
+        t = _texte(page)
         for genre, motif in _MERES:
             for m in motif.finditer(t):
                 nom = _nom(m.group("nom"))
@@ -208,7 +218,7 @@ def lire(pdf: bytes, siren: str, nom_soi: str | None = None) -> dict:
     tronque = len(pages) >= PAGES_MAX
     if sum(len(p.strip()) for p in pages) < 200:
         return {"pages": len(pages), "scanne": True}
-    texte = normaliser(" ".join(pages).translate(_LIGATURES))
+    texte = _texte(" ".join(pages))
     trouve, pres = {}, {}
     for cle, motif in _MOTIFS.items():
         positions = [m.start() for m in motif.finditer(texte)]

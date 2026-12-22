@@ -98,9 +98,22 @@ def test_mere_pas_soi_meme_ni_formulaire_vide():
 
 
 def test_ligatures_mal_encodees():
-    p = ["Elle fait parɵe d'un groupe d'intégraɵon fiscale dont la société mère est Mu SA (convenɵon)."]
-    (r,) = comptes.meres(p, "775662604", "Nu")
-    assert r["nom"] == "mu sa"
+    for p in (["Elle fait parɵe d'un groupe d'intégraɵon fiscale dont la société mère est Mu SA (convenɵon)."],
+              ["Elle fait parƟe d'un groupe d'intégraƟon Υiscale dont la société mère est Mu SA (convenƟon)."]):
+        (r,) = comptes.meres(p, "775662604", "Nu")
+        assert r["nom"] == "mu sa"
+
+
+def test_comptes_consolides_d_une_tete_de_groupe():
+    """Les méthodes de consolidation ne sont pas des sociétés mères (fausses
+    prises de la mesure du 22/12/2026, sur les comptes consolidés de têtes de groupe)."""
+    p = pages("Les filiales sont consolidées par la méthode d'intégration globale, les entreprises associées "
+              "sont consolidées par la méthode de mise en équivalence.",
+              "Xi est incluse dans les comptes consolidés depuis le 1er janvier 2025.",
+              "Sociétés incluses dans les comptes consolidés (filiales et entreprises associées) : voir note 3.",
+              "Les sociétés sont intégrées dans le périmètre de consolidation de intégration proportionnelle.",
+              "Omicron est consolidée par intégration globale suite à la détention par le groupe de 60 %.")
+    assert comptes.meres(p, "775662604", "Pi") == []
 
 
 def test_comptes_scannes():

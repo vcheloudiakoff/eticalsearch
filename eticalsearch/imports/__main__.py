@@ -102,6 +102,22 @@ def charger_openfoodfacts(nom: str = "openfoodfacts") -> dict | None:
     return openfoodfacts.normaliser_source(chemin, config)
 
 
+# Sources facultatives injoignables ou en erreur : sautées, l'import continue,
+# et le rapport le dit (une panne d'un site public ne doit pas faire échouer
+# un import d'une heure).
+SAUTEES: list[str] = []
+
+
+def facultatif(nom: str, fonction, defaut=None):
+    try:
+        return fonction()
+    except Exception as e:  # réseau, format changé, site fermé…
+        message = f"{nom} sautée : {type(e).__name__} : {str(e)[:200]}"
+        print(message, file=sys.stderr, flush=True)
+        SAUTEES.append(message)
+        return defaut
+
+
 def charger_egapro() -> dict:
     """Index de l'égalité professionnelle et représentation aux postes de
     direction (ministère du Travail) : 25 Mo, repris s'il a moins de
@@ -150,7 +166,9 @@ def charger_engagements(sans: set[str] = frozenset()) -> list[dict]:
         if cle in sans:
             continue
         print(f"Engagements : liste {cle}…", file=sys.stderr, flush=True)
-        sortie.append(engagements.charger(cle, sources[cle], DATA / "raw"))
+        lu = facultatif(cle, lambda cle=cle: engagements.charger(cle, sources[cle], DATA / "raw"))
+        if lu is not None:
+            sortie.append(lu)
     return sortie
 
 
@@ -160,15 +178,20 @@ def charger_reproches(sans: set[str]) -> dict:
     sources, raw, lus = _yaml("sources.yaml"), DATA / "raw", {}
     if "rappelconso" not in sans:
         print("RappelConso : export des rappels (≈ 19 Mo)…", file=sys.stderr, flush=True)
-        chemin, config = rappelconso.telecharger_source(sources["rappelconso"], raw)
-        lus["rappelconso"] = rappelconso.normaliser_source(chemin, config)
+        lu = facultatif("rappelconso", lambda: rappelconso.normaliser_source(
+            *rappelconso.telecharger_source(sources["rappelconso"], raw)))
+        if lu is not None:
+            lus["rappelconso"] = lu
     if "cnil" not in sans:
         print("CNIL : délibérations (≈ 20 Mo la première fois)…", file=sys.stderr, flush=True)
-        chemins, config = cnil.telecharger_source(sources["cnil"], raw)
-        lus["cnil"] = cnil.normaliser_source(chemins, config)
+        lu = facultatif("cnil", lambda: cnil.normaliser_source(*cnil.telecharger_source(sources["cnil"], raw)))
+        if lu is not None:
+            lus["cnil"] = lu
     if "concurrence" not in sans:
-        chemin, config = concurrence.telecharger_source(sources["concurrence"], raw)
-        lus["concurrence"] = concurrence.normaliser_source(chemin, config)
+        lu = facultatif("concurrence", lambda: concurrence.normaliser_source(
+            *concurrence.telecharger_source(sources["concurrence"], raw)))
+        if lu is not None:
+            lus["concurrence"] = lu
     return lus
 
 
@@ -189,8 +212,12 @@ def charger_environnement(sans: set[str]) -> dict[str, dict]:
             continue
         config = sources[nom]
         print(f"{config['nom']} : téléchargement et lecture…", file=sys.stderr, flush=True)
-        chemin = module.telecharger_source(config, DATA / "raw")
-        lus[nom] = {"config": config, "chemin": chemin, "donnees": module.lire(chemin)}
+        def lire(module=module, config=config):
+            chemin = module.telecharger_source(config, DATA / "raw")
+            return {"config": config, "chemin": chemin, "donnees": module.lire(chemin)}
+        lu = facultatif(nom, lire)
+        if lu is not None:
+            lus[nom] = lu
     return lus
 
 
@@ -357,7 +384,8 @@ def rapport(m: dict, c: dict, f: dict, sir: dict | None = None, bod: dict | None
         avert_sirene = avert_sirene[:20] + [f"… et {len(sir['avertissements']) - 20} autres (Sirene)"]
     avert_off = [a for o in lues for a in o["avertissements"]]
     avert_eng = [a for e in eng or [] for a in e.get("avertissements") or []]
-    for a in m["avertissements"] + c["avertissements"] + avert_sirene + avert_off + avert_eng + f["journal"]:
+    for a in (SAUTEES + m["avertissements"] + c["avertissements"] + avert_sirene + avert_off + avert_eng
+              + f["journal"]):
         lignes.append(f"- {a}")
     return "\n".join(lignes) + "\n"
 
@@ -439,7 +467,7 @@ def main(argv: list[str] | None = None) -> int:
     sources = _yaml("sources.yaml")
     sans = {o for _, o, _, _ in BASES_PRODUITS if getattr(args, f"sans_{o}")}
     noms_off = [] if args.commande == "proposer" else bases_a_lire(sources, sans)
-    off = [charger_openfoodfacts(nom) for nom in noms_off]
+    off = [o for nom in noms_off if (o := facultatif(nom, lambda nom=nom: charger_openfoodfacts(nom)))]
     eng = [] if args.commande == "proposer" else charger_engagements(
         {k for k in engagements.NORMALISER if getattr(args, f"sans_{k}")})
     sans_env = set(ENVIRONNEMENT) if args.sans_environnement or args.commande == "proposer" else {
@@ -459,11 +487,13 @@ def main(argv: list[str] | None = None) -> int:
     par_siren = []
     if not args.sans_egapro:
         print("Egapro : index de l'égalité professionnelle (25 Mo s'il manque)…", file=sys.stderr, flush=True)
-        par_siren.append(charger_egapro())
+        if (lot := facultatif("egapro", charger_egapro)) is not None:
+            par_siren.append(lot)
     if not args.sans_hatvp:
         print("HATVP : répertoire des représentants d'intérêts (14 Mo s'il manque)…",
               file=sys.stderr, flush=True)
-        par_siren.append(charger_hatvp())
+        if (lot := facultatif("hatvp", charger_hatvp)) is not None:
+            par_siren.append(lot)
     try:
         f = fusion.fusionner(m, c, regles, s, b, w, off_relie, par_siren, eng)
     except fusion.RapprochementManquant as e:

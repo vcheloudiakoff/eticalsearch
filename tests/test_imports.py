@@ -200,3 +200,15 @@ def test_mdiplo_sirene_sans_sirene_meme_identifiant(m, c):
 def test_mdiplo_sirene_incoherent(m, c, surs, message):
     with pytest.raises(fusion.RapprochementManquant, match=message):
         fusion.fusionner(m, c, {**REGLES, "mdiplo_sirene": {"surs": surs}})
+
+
+def test_source_facultative_en_panne_sautee():
+    from eticalsearch.imports import __main__ as imp
+    imp.SAUTEES.clear()
+
+    def panne():
+        raise OSError("site fermé")
+    assert imp.facultatif("icpe", panne, defaut={}) == {}
+    assert imp.facultatif("ok", lambda: 3) == 3
+    assert len(imp.SAUTEES) == 1 and imp.SAUTEES[0].startswith("icpe sautée : OSError")
+    imp.SAUTEES.clear()

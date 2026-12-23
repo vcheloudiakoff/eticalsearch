@@ -107,7 +107,16 @@ function pageRecherche() {
               e.societes > r.resultats.length ? h("li", { class: "note" }, `… et ${e.societes - r.resultats.length} autres.`) : "");
           } catch (err) { sous.replaceChildren(h("li", { class: "note" }, `Impossible : ${err.message}`)); }
         });
-        return h("li", { class: "autres" }, det);
+        // tête du réseau selon Wikidata (lu dans notre index, jamais en direct)
+        const fiche = (x) => h("a", { href: `fiche.html?id=${encodeURIComponent(x.id)}` }, x.nom);
+        const reseaux = (e.reseau || []).map((r) => h("p", { class: "reseau" },
+          "Réseau : ", fiche(r.enseigne),
+          r.chaine.map((niveau) => [" → ", niveau.map((d, i) => [i ? ", " : "", fiche(d),
+            d.qualificatif ? h("span", { class: "note" }, ` (${d.qualificatif})`) : ""])]),
+          h("span", { class: "note" }, " (Wikidata" + (r.enseigne.qid ? `, ${r.enseigne.qid}` : "") + ")")));
+        if (reseaux.length > 1) reseaux.unshift(h("p", { class: "note" },
+          "Wikidata a plusieurs éléments à ce nom ; chacun est donné tel quel :"));
+        return h("li", { class: "autres" }, reseaux, det);
       })();
       liste.replaceChildren(...principaux.map(ligne), blocEnseigne,
         autres.length ? h("li", { class: "autres" }, h("details", { open: principaux.length ? null : "" },

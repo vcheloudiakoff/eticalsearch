@@ -501,6 +501,21 @@ avant d'ajouter des règles à la remontée de la chaîne.
   pour 40 pages. Non vérifié : la qualité sur de vrais actes scannés du
   greffe (tampons, écriture manuscrite, pages de travers).
 
+### Enseignes, marques et pages scannées (23/12/2026)
+
+- **Wikidata, enseignes → tête de réseau** (docs/mesure-wikidata-enseignes.md) :
+  noms d'usage portés par au moins 10 sociétés Sirene, cherchés par nom exact ;
+  54 enseignes sur 140 rattachées (2 779 sociétés sur 4 742). Intermarché,
+  Bricomarché, Netto → Groupement Mousquetaires ; Shopi, 8 à Huit, Proxi →
+  Carrefour ; Weldom → Adeo. Sans réseau : Super U, E.Leclerc, Écomarché,
+  Champion. Affiché « Réseau : … (Wikidata) » dans le bloc d'enseigne.
+- **Open Food Facts** (docs/mesure-open-food-facts.md) : marques reliées à une
+  société Sirene seulement par le compte producteur et un nom exact unique ;
+  38 produits populaires sur 150, presque rien au-delà. Le compte peut être le
+  distributeur en France : c'est dit sur chaque lien.
+- **Tesseract** pour les pages scannées des actes et des comptes (40 pages au
+  plus par document) : voir plus haut.
+
 ### Étape 3 : moteurs web (vérifié le 18/12/2026)
 
 | Moteur | API de résultats web | Conditions |

@@ -601,3 +601,14 @@ details.suivi[open] > summary { margin-bottom: .5rem; }
 /* faits rangés par rubrique (config/faits.yaml) */
 .fait-tete { display: flex; align-items: center; gap: .4rem; flex-wrap: wrap; margin-bottom: .3rem; }
 .fait-libelle { font-weight: 600; font-size: .9rem; }
+
+/* banc d'essai du repli web (administration) */
+.tableau { border-collapse: collapse; width: 100%; font-size: .9rem; }
+.tableau th, .tableau td { text-align: left; padding: .3rem .5rem; border-bottom: 1px solid var(--bord); }
+.banc-entite { border-top: 1px solid var(--bord); margin-top: 1.5rem; padding-top: .5rem; }
+.banc-cases { list-style: none; padding: 0; }
+.banc-case { padding: .5rem 0; border-bottom: 1px dashed var(--bord); }
+.banc-case p { margin: .25rem 0; }
+.banc-texte { overflow-wrap: anywhere; }
+.banc-case input[type="text"] { width: 100%; max-width: 28rem; }
+.banc-case button[aria-pressed="true"] { background: var(--texte); color: var(--fond); border-color: var(--texte); }

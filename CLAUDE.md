@@ -50,6 +50,7 @@ uv venv .venv && uv pip install --python .venv/bin/python -e '.[dev]'
 .venv/bin/python -m eticalsearch.graphe media:le-monde   # têtes de chaîne d'après data/normalise
 .venv/bin/python -m eticalsearch.recherche "le figarro"   # recherche dans l'index
 .venv/bin/python -m eticalsearch.admin      # empreinte du mot de passe admin → ADMIN_EMPREINTE dans .env
+.venv/bin/python -m eticalsearch.banc       # banc d'essai du repli web → docs/banc-essai/resultats.md
 ```
 
 Rapport du dernier import : `data/normalise/rapport.md` ; données fusionnées :

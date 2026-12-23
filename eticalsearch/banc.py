@@ -1,0 +1,193 @@
+"""Banc d'essai du repli web (docs/BRIEF.md, étape 3).
+
+Sans clé d'API, la grille se remplit à la main : pour chaque entité de
+config/banc.yaml et chaque couple moteur × requête du modèle « propriété »,
+on ouvre la recherche et on note si l'un des 5 premiers résultats donne le
+propriétaire attendu, et quel site l'a donné. Les réponses sont gardées dans
+un petit index (un document par entité, non indexé, comme le compteur du
+registre). La synthèse donne le tableau, la recommandation de moteur et de
+requête par défaut, et la liste des sites qui ont fourni les bonnes
+réponses (point de départ d'un futur moteur maison).
+
+    python -m eticalsearch.banc             # synthèse → docs/banc-essai/resultats.md
+"""
+
+from __future__ import annotations
+
+import argparse
+import re
+import urllib.parse
+from collections import Counter
+from datetime import datetime, timezone
+from pathlib import Path
+
+import yaml
+
+from .repli import modeles as repli_modeles
+
+RACINE = Path(__file__).resolve().parents[1]
+TYPES = {"generale": "générale", "sources_choisies": "sources choisies", "simplifiee": "simplifiée"}
+REPONSES = ("oui", "non")
+
+
+def charger(config: Path) -> dict:
+    d = yaml.safe_load((config / "banc.yaml").read_text("utf-8"))
+    vus = set()
+    for e in d["entites"]:
+        if e["id"] in vus:
+            raise ValueError(f"banc.yaml : entité « {e['id']} » en double")
+        vus.add(e["id"])
+        if not e.get("attendu"):
+            raise ValueError(f"banc.yaml : « {e['id']} » sans propriétaire attendu")
+        e.setdefault("reference", "https://fr.wikipedia.org/w/index.php?search="
+                     + urllib.parse.quote_plus(e["nom"]))
+    return d
+
+
+def cellules(reglages: repli_modeles.Reglages, banc: dict, e: dict) -> list[dict]:
+    """Les couples moteur × requête à essayer pour une entité, dans l'ordre
+    d'affichage du repli (même construction que la fiche)."""
+    r = repli_modeles.repli(reglages, e["nom"], secteurs=e.get("secteurs") or [],
+                            seulement={banc.get("intention", "propriete")})
+    sortie = []
+    for intention in r["intentions"]:
+        for q in intention["requetes"]:
+            for l in q["liens"]:
+                sortie.append({"id": f"{q['type']}:{l['moteur']}", "type": q["type"],
+                               "moteur": l["moteur"], "nom_moteur": l["nom"],
+                               "texte": q["texte"], "url": l["url"]})
+    return sortie
+
+
+def grille(reglages, banc: dict, reponses: dict[str, dict]) -> dict:
+    lignes = []
+    for e in banc["entites"]:
+        notees = (reponses.get(e["id"]) or {}).get("cellules") or {}
+        lignes.append({**e, "cellules": [{**c, "reponse": notees.get(c["id"])}
+                                         for c in cellules(reglages, banc, e)]})
+    return {"entites": lignes, "nombre_resultats": banc.get("nombre_resultats", 5),
+            "synthese": synthese(reglages, banc, reponses)}
+
+
+def site_de(texte: str) -> str:
+    """« https://www.lesechos.fr/x » ou « Les Echos (lesechos.fr) » → « lesechos.fr »."""
+    texte = (texte or "").strip().lower()
+    m = re.search(r"([a-z0-9-]+(?:\.[a-z0-9-]+)+)", texte)
+    if not m:
+        return texte
+    hote = m.group(1)
+    return hote[4:] if hote.startswith("www.") else hote
+
+
+def noter(reponses: dict, entite: str, cellule: str, reponse: str | None, site: str = "") -> dict:
+    """Met à jour le document d'une entité ; `reponse` None efface la case."""
+    if reponse is not None and reponse not in REPONSES:
+        raise ValueError(f"réponse « {reponse} » : oui, non ou rien")
+    doc = reponses.get(entite) or {"cellules": {}}
+    if reponse is None:
+        doc["cellules"].pop(cellule, None)
+    else:
+        doc["cellules"][cellule] = {"reponse": reponse, "site": site_de(site) if reponse == "oui" else "",
+                                   "le": datetime.now(timezone.utc).isoformat(timespec="seconds")}
+    return doc
+
+
+def synthese(reglages, banc: dict, reponses: dict[str, dict]) -> dict:
+    """Taux par couple moteur × requête, recommandation, sites ayant répondu."""
+    ordre_moteurs = [m.id for m in reglages.moteurs]
+    total = len(banc["entites"])
+    colonnes: dict[str, dict] = {}
+    sites, par_entite = Counter(), {}
+    for e in banc["entites"]:
+        notees = (reponses.get(e["id"]) or {}).get("cellules") or {}
+        trouve = False
+        for c in cellules(reglages, banc, e):
+            k = colonnes.setdefault(c["id"], {"id": c["id"], "type": c["type"], "moteur": c["moteur"],
+                                               "nom_moteur": c["nom_moteur"], "oui": 0, "notees": 0})
+            n = notees.get(c["id"])
+            if n:
+                k["notees"] += 1
+                if n["reponse"] == "oui":
+                    k["oui"] += 1
+                    trouve = True
+                    if n.get("site"):
+                        sites[n["site"]] += 1
+        par_entite[e["id"]] = trouve
+    for k in colonnes.values():
+        k["taux"] = round(k["oui"] / k["notees"], 3) if k["notees"] else None
+    # au moins les trois quarts des entités notées pour être recommandé
+    eligibles = [k for k in colonnes.values() if k["notees"] >= max(1, round(total * 0.75))]
+    rang = lambda k: (-k["taux"], ordre_moteurs.index(k["moteur"]) if k["moteur"] in ordre_moteurs else 99,
+                      list(TYPES).index(k["type"]) if k["type"] in TYPES else 9)
+    recommande = sorted(eligibles, key=rang)[0] if eligibles else None
+    return {"colonnes": sorted(colonnes.values(), key=lambda k: (list(TYPES).index(k["type"]) if k["type"] in TYPES else 9,
+                                                                  ordre_moteurs.index(k["moteur"]) if k["moteur"] in ordre_moteurs else 99)),
+            "recommande": recommande, "total": total,
+            "cases": sum(k["notees"] for k in colonnes.values()),
+            "cases_total": sum(1 for e in banc["entites"] for _ in cellules(reglages, banc, e)),
+            "sans_reponse": sorted(eid for eid, t in par_entite.items()
+                                   if not t and (reponses.get(eid) or {}).get("cellules")),
+            "sites": sites.most_common()}
+
+
+def rapport(s: dict, banc: dict) -> str:
+    pct = lambda k: "—" if k["taux"] is None else f"{round(k['taux'] * 100)} %"
+    l = ["# Banc d'essai du repli web : résultats", "",
+         f"Généré le {datetime.now(timezone.utc).date().isoformat()} d'après la grille remplie à la main "
+         f"({s['cases']} cases notées sur {s['cases_total']}). Question : l'un des "
+         f"{banc.get('nombre_resultats', 5)} premiers résultats donne-t-il le propriétaire attendu "
+         "(config/banc.yaml) ?", "",
+         "| Requête | Moteur | Trouvé | Entités notées | Taux |", "|---|---|---|---|---|"]
+    for k in s["colonnes"]:
+        l.append(f"| {TYPES.get(k['type'], k['type'])} | {k['nom_moteur']} | {k['oui']} | {k['notees']} | {pct(k)} |")
+    l += ["", "## Recommandation", ""]
+    r = s["recommande"]
+    if r:
+        l.append(f"Par défaut : **{r['nom_moteur']}**, requête **{TYPES.get(r['type'], r['type'])}** "
+                 f"({pct(r)} sur {r['notees']} entités). Règle : meilleur taux parmi les couples notés pour "
+                 "au moins les trois quarts des entités ; à égalité, l'ordre de config/moteurs.yaml.")
+    else:
+        l.append("Pas encore de recommandation : aucun couple n'est noté pour les trois quarts des entités.")
+    if s["sans_reponse"]:
+        l += ["", "Aucune requête n'a trouvé le propriétaire pour : " + ", ".join(s["sans_reponse"]) + "."]
+    l += ["", "## Sites qui ont fourni les bonnes réponses", "",
+          "Point de départ de la liste des sites privilégiés et d'un futur moteur maison.", ""]
+    l += [f"- {site} : {n}" for site, n in s["sites"]] or ["- (aucun noté)"]
+    return "\n".join(l) + "\n"
+
+
+class MemoireBanc:
+    """Réponses du banc, un document par entité, dans un index non interrogé."""
+
+    def __init__(self, es, prefixe: str):
+        self.es, self.index = es, f"{prefixe}banc"
+
+    def toutes(self) -> dict[str, dict]:
+        from elasticsearch import helpers
+        if not self.es.indices.exists(index=self.index):
+            return {}
+        return {h["_id"]: h["_source"] for h in helpers.scan(self.es, index=self.index)}
+
+    def ecrire(self, entite: str, doc: dict) -> None:
+        if not self.es.indices.exists(index=self.index):
+            self.es.indices.create(index=self.index, mappings={"enabled": False},
+                                   settings={"number_of_shards": 1, "number_of_replicas": 0})
+            self.es.cluster.health(index=self.index, wait_for_status="green", timeout="30s")
+        self.es.index(index=self.index, id=entite, document=doc, refresh=True)
+
+
+def main(argv=None) -> None:
+    from . import index
+    p = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
+    p.add_argument("--sortie", type=Path, default=RACINE / "docs" / "banc-essai" / "resultats.md")
+    args = p.parse_args(argv)
+    config = RACINE / "config"
+    banc, reglages = charger(config), repli_modeles.charger(config)
+    texte = rapport(synthese(reglages, banc, MemoireBanc(index.client(), index.PREFIXE).toutes()), banc)
+    args.sortie.parent.mkdir(parents=True, exist_ok=True)
+    args.sortie.write_text(texte, "utf-8")
+    print(texte)
+
+
+if __name__ == "__main__":
+    main()

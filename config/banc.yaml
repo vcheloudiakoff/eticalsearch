@@ -1,0 +1,53 @@
+# Banc d'essai du repli web (docs/BRIEF.md, étape 3).
+#
+# 20 entités variées. Pour chacune : ce que la recherche doit faire trouver
+# (`attendu` : un des noms suffit), et une page de référence. Le banc
+# mesure, pour chaque couple moteur × requête du modèle « propriété », si
+# l'un des 5 premiers résultats donne le propriétaire attendu.
+#
+# Propriétaires attendus écrits le 23/12/2026 d'après des faits publics bien
+# établis, à relire par Vincent avant de remplir la grille (un rachat récent
+# a pu les changer). Page de référence : article Wikipédia, ouvert par une
+# recherche sur son titre (`reference` à préciser si l'article est ambigu).
+#
+# `secteurs` : comme pour le repli (préfixe NAF ou « media »), pour les sites
+# privilégiés par secteur de config/requetes/propriete.yaml.
+
+nombre_resultats: 5
+intention: propriete
+
+entites:
+  # --- médias ---
+  - {id: le-monde, nom: "Le Monde", genre: media, secteurs: [media],
+     attendu: ["Xavier Niel", "Le Monde libre", "Fonds pour l'indépendance de la presse"]}
+  - {id: bfm-tv, nom: "BFM TV", genre: media, secteurs: [media],
+     attendu: ["CMA CGM", "Rodolphe Saadé"]}
+  - {id: le-figaro, nom: "Le Figaro", genre: media, secteurs: [media],
+     attendu: ["Groupe Dassault", "Dassault"]}
+  - {id: les-echos, nom: "Les Échos", genre: media, secteurs: [media], attendu: ["LVMH"]}
+  - {id: le-point, nom: "Le Point", genre: media, secteurs: [media],
+     attendu: ["Artémis", "François Pinault", "famille Pinault"]}
+  - {id: paris-match, nom: "Paris Match", genre: media, secteurs: [media], attendu: ["LVMH"]}
+  - {id: ouest-france, nom: "Ouest-France", genre: media, secteurs: [media],
+     attendu: ["Association pour le soutien des principes de la démocratie humaniste", "SIPA"]}
+  # --- édition ---
+  - {id: gallimard, nom: "Éditions Gallimard", genre: organisation, secteurs: ["58.1"],
+     attendu: ["Madrigall", "famille Gallimard"]}
+  - {id: hachette-livre, nom: "Hachette Livre", genre: organisation, secteurs: ["58.1"],
+     attendu: ["Lagardère", "Vivendi", "Bolloré"]}
+  - {id: eyrolles, nom: "Groupe Eyrolles", genre: organisation, secteurs: ["58.1"],
+     attendu: ["famille Eyrolles"]}
+  # --- marques et produits alimentaires ---
+  - {id: nutella, nom: "Nutella", genre: marque, attendu: ["Ferrero"]}
+  - {id: evian, nom: "Evian", genre: marque, attendu: ["Danone"]}
+  - {id: lu, nom: "LU", genre: marque, attendu: ["Mondelez"],
+     reference: "https://fr.wikipedia.org/w/index.php?search=LU+biscuits"}
+  - {id: president, nom: "Président", genre: marque, attendu: ["Lactalis"],
+     reference: "https://fr.wikipedia.org/w/index.php?search=Pr%C3%A9sident+marque+Lactalis"}
+  - {id: herta, nom: "Herta", genre: marque, attendu: ["Casa Tarradellas"]}
+  - {id: bonne-maman, nom: "Bonne Maman", genre: marque, attendu: ["Andros"]}
+  # --- enseignes ---
+  - {id: intermarche, nom: "Intermarché", genre: marque, attendu: ["Les Mousquetaires", "ITM"]}
+  - {id: jardiland, nom: "Jardiland", genre: marque, attendu: ["InVivo", "Teract"]}
+  - {id: weldom, nom: "Weldom", genre: marque, attendu: ["Adeo", "Mulliez"]}
+  - {id: decathlon, nom: "Decathlon", genre: marque, attendu: ["Mulliez", "Association familiale Mulliez"]}

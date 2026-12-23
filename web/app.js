@@ -1294,6 +1294,8 @@ async function vueAdmin(conteneur) {
         "(têtes de réseau d'enseignes, sociétés de marques, grandes entreprises puis ETI), avec ce qui reste du plafond du jour moins une réserve ",
         "laissée aux visiteurs du matin. Réglages : config/inpi.yaml, section nuit.")));
   if (aideOuverte) aide.open = true;
+  const lienBanc = h("p", {}, h("a", { href: "banc.html" }, "Banc d'essai du repli web"),
+    " : grille à remplir pour choisir le moteur et la requête par défaut.");
   aide.addEventListener("toggle", () => { aideOuverte = aide.open; });
 
   // en ce moment
@@ -1489,7 +1491,7 @@ async function vueAdmin(conteneur) {
     return;
   }
   conteneur.replaceChildren(...[
-    h("h1", {}, "Administration"), aide, maintenant, ...attente, ...nuit, consulter, ...blocMesure, ...echeances, ...historique,
+    h("h1", {}, "Administration"), aide, lienBanc, maintenant, ...attente, ...nuit, consulter, ...blocMesure, ...echeances, ...historique,
     h("p", {}, sortir),
   ].filter(Boolean));
   rafraichir = setTimeout(() => vueAdmin(conteneur), 10000);
@@ -1504,4 +1506,127 @@ async function pageSources() {
   }
 }
 
-({ recherche: pageRecherche, fiche: pageFiche, sources: pageSources, admin: pageAdmin })[document.body.dataset.page]?.();
+/* ---------- banc d'essai du repli web (administration) ---------- */
+
+const TYPES_BANC = { generale: "générale", sources_choisies: "sources choisies", simplifiee: "simplifiée" };
+const pctBanc = (k) => (k.taux === null || k.taux === undefined ? "—" : `${Math.round(k.taux * 100)} %`);
+
+async function pageBanc() {
+  const conteneur = document.getElementById("banc");
+  let session;
+  try {
+    session = await api("/api/admin/session");
+  } catch (e) {
+    conteneur.replaceChildren(h("p", { class: "etat" }, `Indisponible : ${e.message}`));
+    return;
+  }
+  if (!session.ouverte) {
+    conteneur.replaceChildren(h("p", { class: "encadre" }, "Administration fermée sur ce serveur."));
+    return;
+  }
+  if (!session.connecte) {
+    conteneur.replaceChildren(h("p", { class: "encadre" }, "Connectez-vous d'abord sur la page ",
+      h("a", { href: "admin.html" }, "Administration"), ", puis revenez ici."));
+    return;
+  }
+  let d;
+  try {
+    d = await api("/api/admin/banc");
+  } catch (e) {
+    conteneur.replaceChildren(h("p", { class: "etat" }, `Erreur : ${e.message}`));
+    return;
+  }
+  const resume = h("section", { class: "encadre", "aria-live": "polite" });
+  const dessinerResume = (s) => {
+    const r = s.recommande;
+    resume.replaceChildren(
+      h("h2", {}, "Où en est la grille"),
+      h("p", {}, `${s.cases} cases notées sur ${s.cases_total}.`),
+      h("table", { class: "tableau" },
+        h("thead", {}, h("tr", {}, h("th", {}, "Requête"), h("th", {}, "Moteur"), h("th", {}, "Trouvé"), h("th", {}, "Notées"), h("th", {}, "Taux"))),
+        h("tbody", {}, s.colonnes.map((k) => h("tr", {},
+          h("td", {}, TYPES_BANC[k.type] || k.type), h("td", {}, k.nom_moteur),
+          h("td", {}, String(k.oui)), h("td", {}, String(k.notees)), h("td", {}, pctBanc(k)))))),
+      h("p", {}, r ? ["Recommandation actuelle : ", h("strong", {}, `${r.nom_moteur}, requête ${TYPES_BANC[r.type] || r.type}`), ` (${pctBanc(r)}).`]
+        : "Recommandation : quand un couple aura été noté pour les trois quarts des entités."),
+      s.sites.length ? h("p", { class: "note" }, "Sites qui ont donné la réponse : ",
+        s.sites.map(([site, n]) => `${site} (${n})`).join(", ")) : null,
+      h("p", {}, h("a", { href: "/api/admin/banc/resultats.md" }, "Télécharger les résultats (Markdown)")));
+  };
+  dessinerResume(d.synthese);
+
+  const filtre = h("input", { type: "checkbox", id: "reste" });
+  const entites = d.entites.map((e) => {
+    const cases = e.cellules.map((c) => caseBanc(e, c, dessinerResume));
+    const bloc = h("section", { class: "banc-entite" },
+      h("h2", {}, e.nom, " ", badgeGenre(e.genre)),
+      h("p", {}, "Propriétaire attendu : ", h("strong", {}, e.attendu.join(" ou ")), ". ",
+        h("a", { href: e.reference, target: "_blank", rel: "noopener noreferrer" }, "Page de référence"), " · ",
+        h("a", { href: `./?q=${encodeURIComponent(e.nom)}`, target: "_blank" }, "Ce que dit Eticalsearch")),
+      h("ul", { class: "banc-cases" }, cases.map((x) => x.li)));
+    return { bloc, cases };
+  });
+  const appliquerFiltre = () => {
+    for (const { bloc, cases } of entites) {
+      let visibles = 0;
+      for (const c of cases) {
+        const cacher = filtre.checked && c.notee();
+        c.li.hidden = cacher;
+        if (!cacher) visibles += 1;
+      }
+      bloc.hidden = visibles === 0;
+    }
+  };
+  filtre.addEventListener("change", appliquerFiltre);
+  conteneur.replaceChildren(
+    h("h1", {}, "Banc d'essai du repli web"),
+    h("details", { class: "aide", open: "open" }, h("summary", {}, "Comment remplir"),
+      h("ol", {},
+        h("li", {}, "Pour chaque ligne, ouvrez la recherche (nouvel onglet)."),
+        h("li", {}, `Regardez les ${d.nombre_resultats} premiers résultats seulement, sans publicité ni réponse rédigée par une IA.`),
+        h("li", {}, "« Oui » si l'un d'eux donne le propriétaire attendu (dans le titre, l'extrait ou la page). Notez alors le site qui l'a donné : vous pouvez coller son adresse."),
+        h("li", {}, "« Non » sinon. Chaque clic est enregistré tout de suite ; vous pouvez vous arrêter et reprendre plus tard."))),
+    resume,
+    h("p", {}, filtre, h("label", { for: "reste" }, " Ne montrer que ce qui reste à noter")),
+    entites.map((x) => x.bloc));
+}
+
+function caseBanc(e, c, dessinerResume) {
+  let reponse = c.reponse;
+  const site = h("input", { type: "text", placeholder: "site qui a répondu (ex. lesechos.fr)", "aria-label": `Site qui a répondu, ${c.nom_moteur}`, value: reponse?.site || "" });
+  const etat = h("span", { class: "note", "aria-live": "polite" });
+  const oui = h("button", { type: "button", class: "secondaire" }, "Oui");
+  const non = h("button", { type: "button", class: "secondaire" }, "Non");
+  const effacer = h("button", { type: "button", class: "secondaire" }, "Effacer");
+  const dessiner = () => {
+    oui.setAttribute("aria-pressed", reponse?.reponse === "oui" ? "true" : "false");
+    non.setAttribute("aria-pressed", reponse?.reponse === "non" ? "true" : "false");
+    site.hidden = reponse?.reponse !== "oui";
+    effacer.hidden = !reponse;
+  };
+  const envoyer = async (valeur) => {
+    etat.textContent = "…";
+    try {
+      const r = await api("/api/admin/banc", "POST", { entite: e.id, cellule: c.id, reponse: valeur, site: valeur === "oui" ? site.value : "" });
+      reponse = r.cellule || null;
+      if (reponse?.site) site.value = reponse.site;
+      etat.textContent = reponse ? "enregistré" : "effacé";
+      dessinerResume(r.synthese);
+    } catch (ex) {
+      etat.textContent = `non enregistré : ${ex.message}`;
+    }
+    dessiner();
+  };
+  oui.addEventListener("click", () => envoyer("oui"));
+  non.addEventListener("click", () => envoyer("non"));
+  effacer.addEventListener("click", () => envoyer(null));
+  site.addEventListener("change", () => { if (reponse?.reponse === "oui") envoyer("oui"); });
+  dessiner();
+  const li = h("li", { class: "banc-case" },
+    h("p", {}, h("a", { href: c.url, target: "_blank", rel: "noopener noreferrer" }, `${c.nom_moteur} — requête ${TYPES_BANC[c.type] || c.type}`)),
+    h("p", { class: "note banc-texte" }, c.texte),
+    h("p", { class: "actions" }, oui, non, effacer, etat), site);
+  return { li, notee: () => Boolean(reponse) };
+}
+
+({ recherche: pageRecherche, fiche: pageFiche, sources: pageSources, admin: pageAdmin, banc: pageBanc })[document.body.dataset.page]?.();

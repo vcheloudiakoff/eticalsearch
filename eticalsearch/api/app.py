@@ -59,7 +59,7 @@ from fastapi.responses import JSONResponse, PlainTextResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
-from .. import articles, fiche, index, isbn as isbn_mod
+from .. import articles, banc as banc_mod, fiche, index, isbn as isbn_mod
 from ..admin import Acces, TropDEssais
 from ..dossiers import Dossiers
 from ..graphe import Graphe
@@ -86,6 +86,13 @@ class Pause(BaseModel):
 
 class PauseNuit(BaseModel):
     suspendue: bool
+
+
+class NoteBanc(BaseModel):
+    entite: str
+    cellule: str
+    reponse: str | None = None   # « oui », « non », ou rien pour effacer
+    site: str = ""
 
 
 CSP = ("default-src 'self'; img-src 'self'; style-src 'self'; script-src 'self'; "
@@ -627,6 +634,43 @@ def creer_app(es: Elasticsearch | None = None, prefixe: str | None = None,
     def admin_nuit_vider(request: Request):
         admin_requis(request)
         return {"retirees": registre.vider_nuit()}
+
+    # --- banc d'essai du repli web (eticalsearch/banc.py) ---
+
+    memoire_banc = banc_mod.MemoireBanc(es, prefixe)
+
+    def banc_config() -> dict:
+        try:
+            return banc_mod.charger(RACINE / "config")
+        except (OSError, ValueError, KeyError) as e:
+            raise HTTPException(500, f"config/banc.yaml illisible : {e}")
+
+    @app.get("/api/admin/banc")
+    def admin_banc(request: Request):
+        admin_requis(request)
+        return banc_mod.grille(reglages_repli, banc_config(), memoire_banc.toutes())
+
+    @app.post("/api/admin/banc")
+    def admin_banc_noter(n: NoteBanc, request: Request):
+        admin_requis(request)
+        b = banc_config()
+        e = next((x for x in b["entites"] if x["id"] == n.entite), None)
+        if e is None or n.cellule not in {c["id"] for c in banc_mod.cellules(reglages_repli, b, e)}:
+            raise HTTPException(404, "entité ou case inconnue")
+        try:
+            doc = banc_mod.noter(memoire_banc.toutes(), n.entite, n.cellule, n.reponse, n.site[:200])
+        except ValueError as ex:
+            raise HTTPException(422, str(ex))
+        memoire_banc.ecrire(n.entite, doc)
+        return {"cellule": doc["cellules"].get(n.cellule),
+                "synthese": banc_mod.synthese(reglages_repli, b, memoire_banc.toutes())}
+
+    @app.get("/api/admin/banc/resultats.md")
+    def admin_banc_rapport(request: Request):
+        admin_requis(request)
+        b = banc_config()
+        return PlainTextResponse(banc_mod.rapport(banc_mod.synthese(reglages_repli, b, memoire_banc.toutes()), b),
+                                 media_type="text/markdown; charset=utf-8")
 
     @app.get("/api/repli")
     def repli(nom: str = Query(..., min_length=1, max_length=200)):

@@ -600,6 +600,26 @@ mode API (Brave, Mojeek) s'ajoutera derrière la même interface si une clé est
 fournie. Modèles : `config/requetes/*.yaml` ; moteurs : `config/moteurs.yaml`.
 Sites privilégiés provisoires, à corriger d'après le banc d'essai.
 
+### Banc d'essai (23/12/2026)
+
+- 20 entités dans `config/banc.yaml` (7 médias, 3 éditeurs, 6 marques
+  alimentaires, 4 enseignes), chacune avec son propriétaire attendu et une
+  page de référence (article Wikipédia). Propriétaires écrits d'après des
+  faits publics bien établis, **à relire par Vincent**.
+- Sans clé d'API : grille à remplir à la main sur `banc.html` (réservée à
+  l'administrateur), 7 couples par entité (requêtes générale et sources
+  choisies × Brave, Qwant, Mojeek ; requête simplifiée × DuckDuckGo), soit
+  140 cases. Chaque clic est gardé dans l'index `banc` (un document par
+  entité, non interrogé).
+- Synthèse : `python -m eticalsearch.banc` ou le lien de la page →
+  `docs/banc-essai/resultats.md` : taux par couple, recommandation (meilleur
+  taux parmi les couples notés pour au moins 15 entités ; à égalité, ordre de
+  `config/moteurs.yaml`), sites qui ont fourni les bonnes réponses.
+- Les fichiers prévus `banc/entites.yaml`, `executer.py` et
+  `grille_manuelle.py` (§3) sont remplacés par `config/banc.yaml`,
+  `eticalsearch/banc.py` et la page ; `executer.py` (mesure automatique)
+  attend une clé d'API.
+
 ## 5. Décisions à prendre avant de coder (difficiles à défaire)
 
 1. ~~Licence du code~~ — **décidé le 18/12/2026 : AGPL-3.0** (`LICENSE`),

@@ -79,3 +79,14 @@ def entier(chiffres: str) -> int | None:
     if re.fullmatch(r"\d{1,3}([.,]\d{3})+", c):
         c = re.sub(r"[.,]", "", c)
     return int(c) if c.isdigit() else None
+
+
+def siren_valide(s: str) -> bool:
+    """Clé de Luhn du SIREN : écarte la plupart des nombres qui n'en sont pas."""
+    if len(s) != 9 or not s.isdigit() or s == "000000000":
+        return False
+    total = 0
+    for i, c in enumerate(reversed(s)):
+        d = int(c) * (2 if i % 2 else 1)
+        total += d - 9 if d > 9 else d
+    return total % 10 == 0

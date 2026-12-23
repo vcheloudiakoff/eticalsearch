@@ -27,7 +27,7 @@ from datetime import datetime, timedelta, timezone
 
 from elasticsearch import Elasticsearch, NotFoundError, helpers
 
-from . import actes, comptes, mesure, pistes, registre
+from . import actes, comptes, mesure, ocr, pistes, registre
 from .client import Client, ErreurRegistre, QuotaDepasse
 
 journal = logging.getLogger("eticalsearch.inpi")
@@ -896,6 +896,10 @@ class Registre:
                 except Exception as e:  # sans index, la mère reste sans SIREN
                     journal.warning("mère par le nom : %s", type(e).__name__)
 
+    def _ocr(self) -> ocr.Reglages:
+        """Bornes de la reconnaissance de texte des pages scannées (config/inpi.yaml)."""
+        return ocr.Reglages.depuis(self.reglages)
+
     def _lire_comptes(self, siren: str, bilans: list[dict], nombre: int,
                       nom: str | None = None) -> tuple[list[dict], bool]:
         """Télécharge et lit les derniers comptes (mesure) ; le PDF reste en mémoire."""
@@ -916,7 +920,7 @@ class Registre:
                 lus.append({**base, "erreur": str(e)})
                 continue
             try:
-                lus.append({**base, **comptes.lire(pdf, siren, nom)})
+                lus.append({**base, **comptes.lire(pdf, siren, nom, ocr=self._ocr())})
             except Exception as e:  # PDF illisible : on le note, on continue
                 journal.warning("comptes %s illisibles : %s", b["id"], type(e).__name__)
                 lus.append({**base, "erreur": f"PDF illisible ({type(e).__name__})"})
@@ -944,7 +948,7 @@ class Registre:
                 lectures.append({**base, "erreur": str(e)})
                 continue
             try:
-                lectures.append({**base, **actes.lire(pdf, siren)})
+                lectures.append({**base, **actes.lire(pdf, siren, ocr=self._ocr())})
             except Exception as e:  # PDF illisible : on le note, on continue
                 journal.warning("acte %s illisible : %s", a["id"], type(e).__name__)
                 lectures.append({**base, "erreur": f"PDF illisible ({type(e).__name__})"})

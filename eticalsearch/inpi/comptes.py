@@ -36,9 +36,11 @@ Une société qui se désigne elle-même (« tête de groupe, à savoir France
 Télévisions SA ») est écartée. Les SIREN sont ceux écrits près du nom, clé de
 contrôle vérifiée ; un nom sans SIREN reste un nom, à rapprocher ensuite.
 
-Le PDF est lu en mémoire, jamais écrit sur le disque. Seuls ces constats
+Le PDF est lu en mémoire, jamais conservé (ocr.py : dossier temporaire
+effacé aussitôt). Seuls ces constats
 sortent du module : ni extrait, ni nom de personne. Un PDF sans texte est
-signalé « scanné », pas lu.
+signalé « scanné » ; ses pages sont lues par reconnaissance de texte
+(ocr.py) quand les réglages le permettent, et le résultat porte alors `ocr`.
 """
 
 from __future__ import annotations
@@ -46,7 +48,9 @@ from __future__ import annotations
 import re
 
 from ..normalisation import normaliser
+from . import ocr as reconnaissance
 from .actes import texte_des_pages
+from .nombres import siren_valide  # noqa: F401 (utilisée aussi par l'API)
 
 PAGES_MAX = 400          # des comptes consolidés dépassent souvent 200 pages
 PROCHE = 400             # caractères autour d'un passage pour y chercher des SIREN
@@ -77,17 +81,6 @@ MOTIFS = {
 }
 _MOTIFS = {k: re.compile("|".join(v)) for k, v in MOTIFS.items()}
 _SIREN = re.compile(r"(?<!\d)(\d{3})[ .\u00a0]?(\d{3})[ .\u00a0]?(\d{3})(?!\d)")
-
-
-def siren_valide(s: str) -> bool:
-    """Clé de Luhn du SIREN : écarte la plupart des nombres qui n'en sont pas."""
-    if len(s) != 9 or not s.isdigit() or s == "000000000":
-        return False
-    total = 0
-    for i, c in enumerate(reversed(s)):
-        d = int(c) * (2 if i % 2 else 1)
-        total += d - 9 if d > 9 else d
-    return total % 10 == 0
 
 
 # polices mal encodées : ligatures rendues par d'autres caractères
@@ -229,12 +222,19 @@ def a_lire(bilans: list[dict], nombre: int) -> list[dict]:
     return choisis
 
 
-def lire(pdf: bytes, siren: str, nom_soi: str | None = None) -> dict:
-    """Constats d'un PDF de comptes ; `scanne` s'il n'a pas de texte."""
+def lire(pdf: bytes, siren: str, nom_soi: str | None = None,
+         ocr: reconnaissance.Reglages | None = None) -> dict:
+    """Constats d'un PDF de comptes ; `scanne` s'il n'a pas de texte, `ocr` :
+    nombre de pages lues par reconnaissance de texte (avec `ocr` réglé)."""
     pages = texte_des_pages(pdf, PAGES_MAX)
     tronque = len(pages) >= PAGES_MAX
+    scanne = sum(len(p.strip()) for p in pages) < 200
+    pages, lues_ocr, non_lues = reconnaissance.lire_document(pdf, pages, ocr)
+    plus = {"ocr": lues_ocr} if lues_ocr else {}
+    if lues_ocr and non_lues:
+        plus["ocr_non_lues"] = non_lues
     if sum(len(p.strip()) for p in pages) < 200:
-        return {"pages": len(pages), "scanne": True}
+        return {"pages": len(pages), "scanne": True, **plus}
     texte = _texte(" ".join(pages))
     trouve, pres = {}, {}
     for cle, motif in _MOTIFS.items():
@@ -249,7 +249,7 @@ def lire(pdf: bytes, siren: str, nom_soi: str | None = None) -> dict:
         pres[cle] = sorted(voisins)
     tous = {"".join(m.groups()) for m in _SIREN.finditer(texte)}
     tous = {s for s in tous if s != siren and siren_valide(s)}
-    return {"pages": len(pages), "tronque": tronque, "scanne": False, "trouve": trouve,
+    return {"pages": len(pages), "tronque": tronque, "scanne": scanne, **plus, "trouve": trouve,
             "meres": meres(pages, siren, nom_soi),
             "siren_consolidante": pres["consolidante"], "siren_filiales": pres["filiales"],
             "siren_ailleurs": len(tous - set(pres["consolidante"]) - set(pres["filiales"]))}

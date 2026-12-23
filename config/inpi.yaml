@@ -27,6 +27,15 @@ actes_lus_max: 5
 # société mère y est souvent nommée (règle eticalsearch/inpi/comptes.py,
 # décidé le 23/12/2026). 0 pour ne pas les lire.
 comptes_lus_max: 1
+# Pages scannées (sans texte) des actes et des comptes : lues par
+# reconnaissance de texte (Tesseract, eticalsearch/inpi/ocr.py ; décidé le
+# 22/12/2026, collecte en amont seulement). Au plus `ocr_pages_max` pages par
+# document (0 : aucune), `ocr_delai_page` secondes par page et
+# `ocr_duree_max` secondes par document. Sans Tesseract installé, les
+# documents restent « scannés, non lus ».
+ocr_pages_max: 40
+ocr_delai_page: 60
+ocr_duree_max: 600
 # Après une erreur, attendre avant de réessayer la même société.
 reessayer_apres_heures: 6
 

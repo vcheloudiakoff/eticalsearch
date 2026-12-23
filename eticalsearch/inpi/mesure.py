@@ -3,10 +3,10 @@
 But : savoir, chiffres à l'appui, ce que le registre et les documents
 déposés permettent d'apprendre sur la détention, avant d'ajouter de
 nouvelles règles à la remontée de la chaîne. Combien de documents sont
-confidentiels, combien sont scannés (illisibles sans reconnaissance de
-texte), combien de comptes nomment leur société mère (règle « société
-mère », comptes.py) ou listent des filiales, combien de fois la règle
-« apport de titres » trouve quelque chose.
+confidentiels, combien sont scannés et combien de ceux-là ont été lus par
+reconnaissance de texte (ocr.py), combien de comptes nomment leur société
+mère (règle « société mère », comptes.py) ou listent des filiales, combien
+de fois la règle « apport de titres » trouve quelque chose.
 
 L'échantillon est dans `config/mesure.yaml`. Chaque société mesurée donne
 une ligne (index `registre-mesures`) : des nombres, des SIREN et des noms de
@@ -52,6 +52,7 @@ def construire(siren: str, resume: dict | None, etat: str, requetes: int | None,
     actes = {
         "publics": len(resume.get("actes") or []), "confidentiels": conf.get("actes", 0),
         "lus": len(lectures), "scannes": sum(bool(l.get("scanne")) for l in lectures),
+        "ocr": sum(bool(l.get("ocr")) for l in lectures),
         "erreurs": sum("erreur" in l for l in lectures),
         "avec_apport": sum(bool(l.get("constats")) for l in lectures),
     }
@@ -97,7 +98,7 @@ def synthese(echantillon: list[dict], mesures: dict[str, dict]) -> dict:
     faites = [mesures[e["siren"]] for e in echantillon if e["siren"] in mesures]
     trouvees = [m for m in faites if m.get("etat") == "fait"]
     lus = [c for m in trouvees for c in m["comptes"]["lus"] if "erreur" not in c]
-    textes = [c for c in lus if not c.get("scanne")]
+    textes = [c for c in lus if "trouve" in c]  # texte lu, y compris par OCR
     actes_lus = sum(m["actes"]["lus"] for m in trouvees)
     actes_tous = sum(m["actes"]["publics"] + m["actes"]["confidentiels"] for m in trouvees)
     comptes_tous = sum(m["comptes"]["publics"] + m["comptes"]["confidentiels"] for m in trouvees)
@@ -134,6 +135,8 @@ def synthese(echantillon: list[dict], mesures: dict[str, dict]) -> dict:
             "actes lus scannés": _pct(sum(m["actes"]["scannes"] for m in trouvees), actes_lus),
             "comptes confidentiels": _pct(sum(m["comptes"]["confidentiels"] for m in trouvees), comptes_tous),
             "comptes lus scannés": _pct(sum(1 for c in lus if c.get("scanne")), len(lus)),
+            "actes lus par OCR (au moins une page)": _pct(sum(m["actes"].get("ocr", 0) for m in trouvees), actes_lus),
+            "comptes lus par OCR (au moins une page)": _pct(sum(1 for c in lus if c.get("ocr")), len(lus)),
             "comptes lus : société mère nommée (règle)": _pct(sum(1 for c in textes if c.get("meres")), len(textes)),
             "comptes lus : mot « consolidation » ou « société mère » (indice large)": _pct(cpt("consolidante"), len(textes)),
             "comptes lus coupés (trop de pages)": _pct(sum(1 for c in textes if c.get("tronque")), len(textes)),
@@ -168,14 +171,16 @@ def _comptes_lus(m: dict) -> str:
         quand = (c.get("date_cloture") or "")[:4]
         if "erreur" in c:
             morceaux.append(f"{genre} {quand} : erreur")
-        elif c.get("scanne"):
-            morceaux.append(f"{genre} {quand} : scannés ({c['pages']} p.)")
+        elif "trouve" not in c:
+            ocr = f", {c['ocr']} p. lues par OCR" if c.get("ocr") else ""
+            morceaux.append(f"{genre} {quand} : scannés ({c['pages']} p.{ocr})")
         else:
             t = c["trouve"]
             vu = [k for k, lib in (("consolidante", "consolidante"), ("filiales", "filiales"),
                                    ("dispense", "dispense"), ("confidentialite", "confidentialité")) if t.get(k)]
             mere = "; ".join(_mere(r) for r in c.get("meres") or [])
-            morceaux.append(f"{genre} {quand} ({c['pages']} p.{', coupés' if c.get('tronque') else ''}) : "
+            ocr = f", {c['ocr']} p. par OCR" if c.get("ocr") else ""
+            morceaux.append(f"{genre} {quand} ({c['pages']} p.{ocr}{', coupés' if c.get('tronque') else ''}) : "
                             + (f"**mère : {mere}**" if mere else ", ".join(vu) or "rien de cherché"))
     return " · ".join(morceaux) or "aucun lu"
 
@@ -206,7 +211,7 @@ def rapport(echantillon: list[dict], mesures: dict[str, dict], date: str) -> str
         "",
         "## Détail",
         "",
-        "| Groupe | Société | SIREN | État | Forme | Dirigeants (pers./soc., hors CAC) | Actes publics / confid. / lus / scannés / apport | Comptes publics / confid. | Comptes lus | Requêtes |",
+        "| Groupe | Société | SIREN | État | Forme | Dirigeants (pers./soc., hors CAC) | Actes publics / confid. / lus / scannés / par OCR / apport | Comptes publics / confid. | Comptes lus | Requêtes |",
         "|---|---|---|---|---|---|---|---|---|---|",
     ]
     for e in echantillon:
@@ -221,6 +226,6 @@ def rapport(echantillon: list[dict], mesures: dict[str, dict], date: str) -> str
         lignes.append(
             f"| {e.get('groupe', '')} | {e['nom']} | {e['siren']} | mesurée | {m.get('forme_juridique') or ''} "
             f"| {d['personnes']} / {d['societes']} "
-            f"| {a['publics']} / {a['confidentiels']} / {a['lus']} / {a['scannes']} / {a['avec_apport']} "
+            f"| {a['publics']} / {a['confidentiels']} / {a['lus']} / {a['scannes']} / {a.get('ocr', 0)} / {a['avec_apport']} "
             f"| {c['publics']} / {c['confidentiels']} | {_comptes_lus(m)} | {m.get('requetes') or ''} |")
     return "\n".join(lignes) + "\n"

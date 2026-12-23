@@ -250,7 +250,8 @@ la « Licence de réutilisation des informations du RNE » (2024, homologuée) :
   `registre`, hors imports), redemandé après 90 jours. Rien de ce que tape ou
   ouvre une personne n'est enregistré. Lecture des PDF par règles fixes
   (pypdf, BSD) validée ; reconnaissance de texte (Tesseract) écartée pour
-  l'instant, à revoir après mesure de la part de PDF scannés.
+  l'instant, à revoir après mesure de la part de PDF scannés (adoptée le
+  22/12/2026, branchée le 23/12/2026 : voir « Reconnaissance de texte des scans »).
 - Codes de rôle (roleEntreprise) : aucune table officielle trouvée dans la
   documentation v3.0. Vérifiés en recoupant le registre et des annonces
   BODACC nommant les mêmes personnes ou sociétés : 51 Président du conseil
@@ -480,6 +481,25 @@ avant d'ajouter des règles à la remontée de la chaîne.
   Plusieurs homonymes (« Les Mousquetaires ») : aucun lien. Forme étrangère
   (BV, GmbH, Ltd…) : fin de chaîne dite. Sur les mères de la mesure, retrouvés
   par le nom : Danone, Teract, Financière Palidis, Carrefour, Vivendi, CMA CGM.
+- **Reconnaissance de texte des scans** (23/12/2026, `eticalsearch/inpi/ocr.py`) :
+  Tesseract 5.5.0 de Debian trixie (`tesseract-ocr`, `tesseract-ocr-fra`) et
+  `pdftoppm` (poppler-utils, 25.03) installés par le Dockerfile, appelés en
+  sous-processus ; aucune dépendance Python ajoutée. Chaque page d'un acte ou
+  de comptes sans texte (moins de 20 caractères) est rendue à 300 points par
+  pouce puis lue en français ; les mêmes règles fixes s'appliquent ensuite.
+  Bornes dans `config/inpi.yaml` : `ocr_pages_max: 40` pages par document,
+  `ocr_delai_page: 60` s par page, `ocr_duree_max: 600` s par document. Le PDF
+  et l'image de la page passent par un dossier temporaire (en mémoire vive,
+  /dev/shm, quand il existe) effacé aussitôt ; rien n'est gardé que les
+  constats. Le résultat porte `ocr` (pages reconnues) ; la mesure compte les
+  actes et comptes « lus par OCR ». Sans Tesseract : comportement inchangé
+  (« scanné, non lu »). SIREN : « O » pour « 0 », « l » ou « I » pour « 1 »
+  corrigés seulement dans un groupe de 9 caractères dont au moins 7 vrais
+  chiffres, et si la clé de Luhn passe ; la règle « apport de titres » écarte
+  désormais tout SIREN dont la clé ne passe pas. Mesuré dans le conteneur
+  (2 processeurs) : environ 3,3 s pour une page A4 pleine, donc 2 min environ
+  pour 40 pages. Non vérifié : la qualité sur de vrais actes scannés du
+  greffe (tampons, écriture manuscrite, pages de travers).
 
 ### Étape 3 : moteurs web (vérifié le 18/12/2026)
 

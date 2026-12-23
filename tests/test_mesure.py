@@ -139,7 +139,8 @@ def test_construire_synthese_rapport():
                                           "part_min": None, "ensemble": None, "page": 3}],
                                "siren_consolidante": ["652014051"], "siren_filiales": [], "siren_ailleurs": 0}]}
     m = mesure.construire("111111111", resume, "fait", 9, "2026-12-22T12:00:00+00:00", controle={"71", "72"})
-    assert m["actes"] == {"publics": 2, "confidentiels": 1, "lus": 2, "scannes": 1, "erreurs": 0, "avec_apport": 1}
+    assert m["actes"] == {"publics": 2, "confidentiels": 1, "lus": 2, "scannes": 1, "ocr": 0, "erreurs": 0,
+                          "avec_apport": 1}
     assert m["comptes"]["confidentiels"] == 2
     assert m["dirigeants"] == {"personnes": 1, "societes": 1, "controle": 1}  # commissaire aux comptes à part
     ech = [{"siren": "111111111", "nom": "Test", "groupe": "essai"},

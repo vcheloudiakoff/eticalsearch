@@ -1,6 +1,7 @@
 """Lecture des actes déposés au greffe, par règles fixes (aucune IA).
 
-Le PDF est lu en mémoire, jamais écrit sur le disque ni recopié : seuls les
+Le PDF est lu en mémoire, jamais conservé ni recopié (la reconnaissance de
+texte le pose un instant dans un dossier temporaire, effacé aussitôt) : seuls les
 constats extraits sont gardés, avec le numéro de page. Les actes contiennent
 des données personnelles mal masquées (dates de naissance, adresses) : rien
 d'autre que les constats ne sort de ce module.
@@ -13,7 +14,11 @@ titres de X à la date de l'acte. La règle ne s'applique qu'aux actes dont le
 type dit qu'il s'agit d'un apport ou d'une augmentation de capital, et
 jamais quand X est B elle-même.
 
-Les documents scannés (sans texte) sont signalés, pas lus.
+Les pages scannées (sans texte) sont lues par reconnaissance de texte
+(ocr.py, Tesseract) quand les réglages le permettent ; le résultat porte
+alors `ocr` (pages reconnues). Sans Tesseract, le document est signalé
+« scanné », pas lu. Les SIREN retenus passent la clé de Luhn : une erreur de
+lecture sur un chiffre ne donne pas un faux constat.
 """
 
 from __future__ import annotations
@@ -23,7 +28,8 @@ import logging
 import re
 
 from ..normalisation import normaliser
-from .nombres import en_chiffres, entier, queue_en_lettres
+from . import ocr as reconnaissance
+from .nombres import en_chiffres, entier, queue_en_lettres, siren_valide
 
 journal = logging.getLogger("eticalsearch.inpi")
 
@@ -157,7 +163,7 @@ def apports(pages: list[str], siren_deposant: str) -> list[dict]:
             siren = _siren(m.group("siren")) if m.group("siren") else nommees.get(cle)
             if not siren:  # « Groupe Eyrolles » nommée ailleurs « Paris. Groupe Eyrolles SA »
                 siren = next((s for k, s in nommees.items() if _meme_nom(cle, k)), None)
-            if not siren or siren == siren_deposant:
+            if not siren or siren == siren_deposant or not siren_valide(siren):
                 continue
             chiffres = entier(m.group("chiffres"))
             lettres_txt = queue_en_lettres(m.group("avant"))
@@ -188,10 +194,17 @@ def apports(pages: list[str], siren_deposant: str) -> list[dict]:
     return list(uniques.values())
 
 
-def lire(pdf: bytes, siren_deposant: str) -> dict:
-    """Constats d'un acte ; `scanne` si le PDF n'a pas de texte."""
+def lire(pdf: bytes, siren_deposant: str, ocr: reconnaissance.Reglages | None = None) -> dict:
+    """Constats d'un acte ; `scanne` si le PDF n'a pas de texte, `ocr` :
+    nombre de pages lues par reconnaissance de texte (avec `ocr` réglé)."""
     pages = texte_des_pages(pdf)
-    caracteres = sum(len(p.strip()) for p in pages)
-    if caracteres < 200:
-        return {"pages": len(pages), "scanne": True, "constats": []}
-    return {"pages": len(pages), "scanne": False, "constats": apports(pages, siren_deposant)}
+    scanne = sum(len(p.strip()) for p in pages) < 200
+    pages, lues_ocr, non_lues = reconnaissance.lire_document(pdf, pages, ocr)
+    sortie = {"pages": len(pages), "scanne": scanne}
+    if lues_ocr:
+        sortie["ocr"] = lues_ocr
+    if lues_ocr and non_lues:
+        sortie["ocr_non_lues"] = non_lues
+    if sum(len(p.strip()) for p in pages) < 200:
+        return {**sortie, "constats": []}
+    return {**sortie, "constats": apports(pages, siren_deposant)}

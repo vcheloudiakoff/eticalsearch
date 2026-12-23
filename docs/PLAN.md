@@ -615,6 +615,15 @@ Sites privilégiés provisoires, à corriger d'après le banc d'essai.
   `docs/banc-essai/resultats.md` : taux par couple, recommandation (meilleur
   taux parmi les couples notés pour au moins 15 entités ; à égalité, ordre de
   `config/moteurs.yaml`), sites qui ont fourni les bonnes réponses.
+- Mesure automatique (23/12/2026, la vérification à la main étant trop
+  longue) : Brave par son API officielle (`BRAVE_API_CLE`, secret de
+  private-nas recopié dans le `.env` du NAS), bouton sur `banc.html` ou
+  `python -m eticalsearch.banc --brave`. Règle lisible, sans IA : « oui » si
+  un nom attendu figure (mot entier, sans accents ni casse) dans le titre,
+  l'extrait ou le texte de la page d'un des 5 premiers résultats. Une note à
+  la main ou dictée l'emporte. Qwant, DuckDuckGo et Mojeek n'ont pas d'API
+  ouverte et leurs conditions interdisent l'interrogation par programme :
+  ils restent mesurés à la main (relevés dictés dans `config/banc.yaml`).
 - Les fichiers prévus `banc/entites.yaml`, `executer.py` et
   `grille_manuelle.py` (§3) sont remplacés par `config/banc.yaml`,
   `eticalsearch/banc.py` et la page ; `executer.py` (mesure automatique)

@@ -69,7 +69,11 @@ def avec_releves(banc: dict, reponses: dict[str, dict]) -> dict[str, dict]:
                                           "releve": True}
                                     for cid, c in cases.items()}}
     for eid, doc in reponses.items():
-        sortie.setdefault(eid, {"cellules": {}})["cellules"].update((doc or {}).get("cellules") or {})
+        cases = sortie.setdefault(eid, {"cellules": {}})["cellules"]
+        for cid, c in ((doc or {}).get("cellules") or {}).items():
+            if c.get("auto") and (cases.get(cid) or {}).get("releve"):
+                continue  # une mesure automatique ne remplace pas un relevé humain
+            cases[cid] = c
     return sortie
 
 
@@ -172,6 +176,88 @@ def rapport(s: dict, banc: dict) -> str:
     return "\n".join(l) + "\n"
 
 
+# --- mesure automatique (moteurs à API) --------------------------------------
+
+PAGE_MAX = 2_000_000
+AGENT = "Eticalsearch-banc/0.1 (logiciel libre, AGPL-3.0)"
+
+
+def lire_page(url: str) -> str:
+    """Texte brut d'une page de résultat (balises retirées), « » si illisible."""
+    import html
+    import urllib.request
+    try:
+        r = urllib.request.Request(url, headers={"User-Agent": AGENT, "Accept": "text/html"})
+        with urllib.request.urlopen(r, timeout=15) as rep:
+            if "html" not in (rep.headers.get("Content-Type") or ""):
+                return ""
+            brut = rep.read(PAGE_MAX).decode(rep.headers.get_content_charset() or "utf-8", "replace")
+    except Exception:
+        return ""
+    brut = re.sub(r"(?is)<(script|style)\b.*?</\1>", " ", brut)
+    return html.unescape(re.sub(r"<[^>]+>", " ", brut))
+
+
+def _contient(texte: str, noms: list[str]) -> str | None:
+    from .normalisation import normaliser
+    t = " " + re.sub(r"[^a-z0-9]+", " ", normaliser(texte)) + " "
+    for nom in noms:
+        n = " " + re.sub(r"[^a-z0-9]+", " ", normaliser(nom)).strip() + " "
+        if n.strip() and n in t:
+            return nom
+    return None
+
+
+def juger(resultats, attendu: list[str], lire=lire_page) -> dict:
+    """Règle lisible, sans IA : « oui » si un des noms attendus figure dans le
+    titre ou l'extrait d'un résultat ; sinon dans le texte de sa page. Les
+    sites qui le donnent sont gardés dans l'ordre des résultats."""
+    sites, preuves = [], []
+    for rang, r in enumerate(resultats, 1):
+        nom = _contient(f"{r.titre} {r.extrait} {r.url}", attendu)
+        comment = "extrait"
+        if not nom:
+            nom, comment = _contient(lire(r.url), attendu), "page"
+        if nom:
+            site = site_de(r.url)
+            if site not in sites:
+                sites.append(site)
+            preuves.append(f"{rang}. {site} ({comment} : {nom})")
+    return {"reponse": "oui" if sites else "non", "site": sites[0] if sites else "", "sites": sites,
+            "note": "; ".join(preuves) if preuves else f"aucun des {len(resultats)} résultats ne cite "
+                    + " ou ".join(attendu),
+            "resultats": [{"titre": r.titre, "url": r.url} for r in resultats],
+            "auto": True, "le": datetime.now(timezone.utc).isoformat(timespec="seconds")}
+
+
+def executer(reglages, banc: dict, moteur, memoire, lire=lire_page, journal=print, etat: dict | None = None) -> dict:
+    """Mesure toutes les cases du moteur `moteur` (qui sait `chercher`). Une
+    case notée à la main n'est pas remplacée."""
+    etat = etat if etat is not None else {}
+    nombre = banc.get("nombre_resultats", 5)
+    faites = erreurs = 0
+    for e in banc["entites"]:
+        doc = memoire.toutes().get(e["id"]) or {"cellules": {}}
+        for c in cellules(reglages, banc, e):
+            if c["moteur"] != moteur.id:
+                continue
+            deja = doc["cellules"].get(c["id"])
+            if deja and not deja.get("auto"):
+                continue
+            etat["en_cours"] = f"{e['nom']} — {TYPES.get(c['type'], c['type'])}"
+            try:
+                doc["cellules"][c["id"]] = juger(moteur.chercher(c["texte"], nombre), e["attendu"], lire)
+                faites += 1
+            except Exception as ex:
+                erreurs += 1
+                journal(f"{e['id']} {c['id']} : {type(ex).__name__} : {ex}")
+                etat["derniere_erreur"] = f"{e['nom']} : {type(ex).__name__} : {str(ex)[:200]}"
+            etat["faites"], etat["erreurs"] = faites, erreurs
+        memoire.ecrire(e["id"], doc)
+    etat["en_cours"] = None
+    return {"faites": faites, "erreurs": erreurs}
+
+
 class MemoireBanc:
     """Réponses du banc, un document par entité, dans un index non interrogé."""
 
@@ -196,9 +282,13 @@ def main(argv=None) -> None:
     from . import index
     p = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     p.add_argument("--sortie", type=Path, default=RACINE / "docs" / "banc-essai" / "resultats.md")
+    p.add_argument("--brave", action="store_true", help="mesurer d'abord les cases Brave par l'API (BRAVE_API_CLE)")
     args = p.parse_args(argv)
     config = RACINE / "config"
     banc, reglages = charger(config), repli_modeles.charger(config)
+    if args.brave:
+        from .repli.moteurs.brave import BraveApi
+        print(executer(reglages, banc, BraveApi(), MemoireBanc(index.client(), index.PREFIXE)))
     texte = rapport(synthese(reglages, banc, MemoireBanc(index.client(), index.PREFIXE).toutes()), banc)
     args.sortie.parent.mkdir(parents=True, exist_ok=True)
     args.sortie.write_text(texte, "utf-8")

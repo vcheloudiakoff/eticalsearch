@@ -1555,6 +1555,29 @@ async function pageBanc() {
   };
   dessinerResume(d.synthese);
 
+  // mesure automatique par l'API de Brave
+  const a = d.auto || {};
+  const auto = h("section", { class: "encadre" }, h("h2", {}, "Mesure automatique"),
+    !a.brave_disponible
+      ? h("p", {}, "Aucune clé d'API Brave sur ce serveur (BRAVE_API_CLE) : seules les notes à la main sont possibles.")
+      : a.actif
+        ? h("p", {}, `En cours : ${a.faites || 0} cases mesurées${a.erreurs ? `, ${a.erreurs} erreurs` : ""}`,
+          a.en_cours ? ` (${a.en_cours})` : "", ". La page se met à jour seule.")
+        : [h("p", {}, "Brave est interrogé par son API officielle (≈ 1 requête par seconde, ≈ 1 minute). ",
+          "Règle : « oui » si le nom du propriétaire attendu figure dans le titre, l'extrait ou la page d'un des ",
+          `${d.nombre_resultats} premiers résultats. Les cases notées à la main ne sont pas remplacées.`),
+          a.faites !== undefined ? h("p", { class: "note" }, `Dernière mesure : ${a.faites} cases, ${a.erreurs || 0} erreurs.`,
+            a.derniere_erreur ? ` Dernière erreur : ${a.derniere_erreur}` : "") : null,
+          (() => {
+            const b = h("button", { type: "button" }, "Mesurer Brave automatiquement");
+            b.addEventListener("click", async () => {
+              b.disabled = true;
+              try { await api("/api/admin/banc/auto", "POST"); pageBanc(); } catch (e) { b.after(h("p", { class: "note" }, e.message)); }
+            });
+            return h("p", {}, b);
+          })()]);
+  if (a.actif) setTimeout(pageBanc, 3000);
+
   const filtre = h("input", { type: "checkbox", id: "reste" });
   const entites = d.entites.map((e) => {
     const cases = e.cellules.map((c) => caseBanc(e, c, dessinerResume));
@@ -1586,6 +1609,7 @@ async function pageBanc() {
         h("li", {}, `Regardez les ${d.nombre_resultats} premiers résultats seulement, sans publicité ni réponse rédigée par une IA.`),
         h("li", {}, "« Oui » si l'un d'eux donne le propriétaire attendu (dans le titre, l'extrait ou la page). Notez alors le site qui l'a donné : vous pouvez coller son adresse."),
         h("li", {}, "« Non » sinon. Chaque clic est enregistré tout de suite ; vous pouvez vous arrêter et reprendre plus tard."))),
+    auto,
     resume,
     h("p", {}, filtre, h("label", { for: "reste" }, " Ne montrer que ce qui reste à noter")),
     ...entites.map((x) => x.bloc));
@@ -1626,6 +1650,7 @@ function caseBanc(e, c, dessinerResume) {
     h("p", {}, h("a", { href: c.url, target: "_blank", rel: "noopener noreferrer" }, `${c.nom_moteur} — requête ${TYPES_BANC[c.type] || c.type}`)),
     h("p", { class: "note banc-texte" }, c.texte),
     h("p", { class: "actions" }, oui, non, effacer, etat), site,
+    c.reponse?.auto ? h("p", { class: "note" }, "Mesuré automatiquement : ", c.reponse.note || "") : null,
     c.reponse?.releve ? h("p", { class: "note" }, "Relevé dicté dans la conversation",
       c.reponse.sites?.length ? ` : ${c.reponse.sites.join(", ")}` : "", c.reponse.note ? ` — ${c.reponse.note}` : "") : null);
   return { li, notee: () => Boolean(reponse) };

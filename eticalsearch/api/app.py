@@ -638,6 +638,11 @@ def creer_app(es: Elasticsearch | None = None, prefixe: str | None = None,
     # --- banc d'essai du repli web (eticalsearch/banc.py) ---
 
     memoire_banc = banc_mod.MemoireBanc(es, prefixe)
+    mesure_auto: dict = {"actif": False}
+
+    def brave_api():
+        from ..repli.moteurs.brave import BraveApi
+        return BraveApi()
 
     def banc_config() -> dict:
         try:
@@ -648,7 +653,32 @@ def creer_app(es: Elasticsearch | None = None, prefixe: str | None = None,
     @app.get("/api/admin/banc")
     def admin_banc(request: Request):
         admin_requis(request)
-        return banc_mod.grille(reglages_repli, banc_config(), memoire_banc.toutes())
+        return {**banc_mod.grille(reglages_repli, banc_config(), memoire_banc.toutes()),
+                "auto": {**mesure_auto, "brave_disponible": brave_api().disponible}}
+
+    @app.post("/api/admin/banc/auto")
+    def admin_banc_auto(request: Request):
+        """Mesure les cases Brave par l'API, en tâche de fond (≈ 1 requête par seconde)."""
+        admin_requis(request)
+        moteur = brave_api()
+        if not moteur.disponible:
+            raise HTTPException(503, "aucune clé d'API Brave (BRAVE_API_CLE) sur ce serveur")
+        if mesure_auto.get("actif"):
+            return mesure_auto
+        b = banc_config()
+        mesure_auto.clear()
+        mesure_auto.update({"actif": True, "faites": 0, "erreurs": 0, "debut": time.time()})
+
+        def tourner():
+            try:
+                mesure_auto.update(banc_mod.executer(reglages_repli, b, moteur, memoire_banc,
+                                                     journal=journal_inpi.warning, etat=mesure_auto))
+            except Exception as e:
+                mesure_auto["derniere_erreur"] = f"{type(e).__name__} : {e}"
+            finally:
+                mesure_auto["actif"] = False
+        threading.Thread(target=tourner, daemon=True).start()
+        return mesure_auto
 
     @app.post("/api/admin/banc")
     def admin_banc_noter(n: NoteBanc, request: Request):

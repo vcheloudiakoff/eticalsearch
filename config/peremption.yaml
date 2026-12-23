@@ -12,3 +12,14 @@ sources:
   mdiplo: >-
     Données de décembre 2024. Une version plus récente de la carte existe
     (décembre 2025) mais ses données ne sont pas publiées.
+  # reproches établis par des institutions publiques : la date est celle de
+  # l'événement, qui reste vrai ; seul son contexte a pu changer
+  rappelconso: >-
+    Rappel publié il y a plus de {seuil} mois : les lots concernés peuvent ne
+    plus être en vente.
+  cnil: >-
+    Décision de plus de {seuil} mois. Elle a pu faire l'objet d'un recours
+    devant le Conseil d'État : voir la délibération.
+  concurrence: >-
+    Décision de plus de {seuil} mois. Elle a pu faire l'objet d'un recours
+    devant la cour d'appel de Paris : voir la décision.

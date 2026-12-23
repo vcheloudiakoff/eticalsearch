@@ -19,7 +19,8 @@ from pathlib import Path
 
 import yaml
 
-from . import bodacc, carte2025, egapro, engagements, fusion, hatvp, mdiplo, openfoodfacts, sirene, wikidata
+from . import (bodacc, carte2025, cnil, concurrence, egapro, engagements, fusion, hatvp, mdiplo,
+               openfoodfacts, rappelconso, sirene, wikidata)
 
 RACINE = Path(os.environ.get("ETICALSEARCH_RACINE", Path(__file__).resolve().parents[2]))
 CONFIG = RACINE / "config"
@@ -122,6 +123,24 @@ def charger_engagements(sans: set[str] = frozenset()) -> list[dict]:
     return sortie
 
 
+def charger_reproches(sans: set[str]) -> dict:
+    """Reproches établis par des institutions publiques (docs/mesure-reproches-officiels.md),
+    lus sans rattachement ; `sans` : sources à ne pas lire."""
+    sources, raw, lus = _yaml("sources.yaml"), DATA / "raw", {}
+    if "rappelconso" not in sans:
+        print("RappelConso : export des rappels (≈ 19 Mo)…", file=sys.stderr, flush=True)
+        chemin, config = rappelconso.telecharger_source(sources["rappelconso"], raw)
+        lus["rappelconso"] = rappelconso.normaliser_source(chemin, config)
+    if "cnil" not in sans:
+        print("CNIL : délibérations (≈ 20 Mo la première fois)…", file=sys.stderr, flush=True)
+        chemins, config = cnil.telecharger_source(sources["cnil"], raw)
+        lus["cnil"] = cnil.normaliser_source(chemins, config)
+    if "concurrence" not in sans:
+        chemin, config = concurrence.telecharger_source(sources["concurrence"], raw)
+        lus["concurrence"] = concurrence.normaliser_source(chemin, config)
+    return lus
+
+
 def charger(avec_sirene: bool = True, off: dict | list[dict] | None = None, avec_etablissements: bool = True,
             eng: list[dict] | None = None) -> tuple[dict, dict, dict | None, dict | None]:
     """`off` : bases de produits lues (Open Food Facts et bases sœurs)."""
@@ -170,7 +189,8 @@ def charger(avec_sirene: bool = True, off: dict | list[dict] | None = None, avec
 
 def rapport(m: dict, c: dict, f: dict, sir: dict | None = None, bod: dict | None = None,
             off: dict | list[dict] | None = None, off_relie: dict | list[dict] | None = None,
-            par_siren: list[dict] | None = None, eng: list[dict] | None = None) -> str:
+            par_siren: list[dict] | None = None, eng: list[dict] | None = None,
+            reproches: dict | None = None) -> str:
     lignes = ["# Rapport d'import", ""]
     for s in f["sources"]:
         lignes.append(f"- {s.id} : {s.nom} — données du {s.date_donnees}, version {s.version[:12]}, "
@@ -241,6 +261,7 @@ def rapport(m: dict, c: dict, f: dict, sir: dict | None = None, bod: dict | None
                           f"{e['lues']} lignes, {e['sans_siret']} sans SIRET valide, "
                           f"{len(e['par_siren'])} SIREN distincts, "
                           f"{e.get('rattaches', 0)} rattachés à une société de la base")
+    lignes += rapport_reproches(reproches or {})
     lignes += ["", "## Avertissements", ""]
     avert_sirene = sir["avertissements"] if sir else []
     if len(avert_sirene) > 20:
@@ -250,6 +271,35 @@ def rapport(m: dict, c: dict, f: dict, sir: dict | None = None, bod: dict | None
     for a in m["avertissements"] + c["avertissements"] + avert_sirene + avert_off + avert_eng + f["journal"]:
         lignes.append(f"- {a}")
     return "\n".join(lignes) + "\n"
+
+
+def rapport_reproches(relies: dict) -> list[str]:
+    """Lignes du rapport pour les reproches établis par des institutions publiques."""
+    if not relies:
+        return []
+    n = lambda x: f"{x:,}".replace(",", " ")
+    lignes = ["", "## Reproches établis par des institutions publiques", ""]
+    if "rappelconso" in relies:
+        k = relies["rappelconso"]["compte"]
+        lignes.append(f"- RappelConso : {n(k['rappels'])} fiches lues, {n(k['rappels_rattaches'])} rattachées "
+                      f"à une entité ; faits sur des produits (code-barres) {n(k['faits_produits'])}, "
+                      f"sur des marques {n(k['faits_marques'])}, sur des sociétés "
+                      f"(config/rapprochements.yaml) {n(k['faits_societes'])} ; sans marque {n(k['sans_marque'])}")
+    if "cnil" in relies:
+        k, r = relies["cnil"]["compte"], relies["cnil"]
+        lignes.append(f"- CNIL : {n(k['sanctions'])} délibérations de sanction ; anonymes ou hors sociétés "
+                      f"{n(k['anonymes_ou_hors_societes'])} ; publication nominative expirée "
+                      f"{n(k['publication_nominative_expiree'])} ; faits créés {n(k['faits'])} ; "
+                      f"sociétés nommées non rattachées {n(k['societes_non_rattachees'])}")
+        lignes += [f"  - non rattachée : {x}" for x in r["non_rattachees"][:30]]
+    if "concurrence" in relies:
+        k, r = relies["concurrence"]["compte"], relies["concurrence"]
+        lignes.append(f"- Autorité de la concurrence : {n(k['decisions_avec_sanction'])} décisions avec un "
+                      f"montant de sanction ; plusieurs entreprises concernées (non importées) "
+                      f"{n(k['plusieurs_entreprises'])} ; faits créés {n(k['faits'])} ; "
+                      f"entreprise non rattachée {n(k['non_rattachees'])}")
+        lignes += [f"  - non rattachée : {x}" for x in r["non_rattachees"][:30]]
+    return lignes
 
 
 def sauver(f: dict, texte_rapport: str) -> Path:
@@ -285,6 +335,10 @@ def main(argv: list[str] | None = None) -> int:
                      ("epv", "la liste des entreprises du patrimoine vivant"),
                      ("ecolabel", "les listes de l'Écolabel européen (ADEME)")):
         p.add_argument(f"--sans-{cle}", action="store_true", help=f"ne pas lire {nom}")
+    p.add_argument("--sans-rappelconso", action="store_true", help="ne pas lire RappelConso")
+    p.add_argument("--sans-cnil", action="store_true", help="ne pas lire les sanctions de la CNIL")
+    p.add_argument("--sans-concurrence", action="store_true",
+                   help="ne pas lire les sanctions de l'Autorité de la concurrence")
     args = p.parse_args(argv)
 
     sources = _yaml("sources.yaml")
@@ -315,7 +369,9 @@ def main(argv: list[str] | None = None) -> int:
     except fusion.RapprochementManquant as e:
         print(e, file=sys.stderr)
         return 2
-    texte = rapport(m, c, f, s, b, off, off_relie, par_siren, eng)
+    sans_rep = {nom for nom in ("rappelconso", "cnil", "concurrence") if getattr(args, f"sans_{nom}")}
+    relies = fusion.ajouter_reproches(f, charger_reproches(sans_rep), regles, _yaml("sources.yaml"))
+    texte = rapport(m, c, f, s, b, off, off_relie, par_siren, eng, relies)
     dossier = sauver(f, texte)
     print(texte)
     print(f"Résultat écrit dans {dossier}")

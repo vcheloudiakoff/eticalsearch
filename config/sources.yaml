@@ -505,3 +505,69 @@ ecolabel:
     Titulaires français de l'Écolabel européen certifiés par un organisme
     national (AFNOR en France, ou celui d'un autre pays). Le SIRET des produits est celui
     du fabricant. Les listes ne donnent pas la date d'attribution des licences.
+
+# --- Reproches établis par des institutions publiques (23/12/2026) ----------
+# Mesure préalable : docs/mesure-reproches-officiels.md. Faits rattachés
+# seulement à des entités déjà dans la base ; jamais à une personne physique.
+
+# RappelConso : rappels de produits (alimentation, jouets, véhicules…).
+rappelconso:
+  nom: "RappelConso, rappels de produits"
+  producteur: "DGCCRF, DGAL, DGEC et DGPR (ministères de l'Économie, de l'Agriculture et de la Transition écologique)"
+  url: https://data.economie.gouv.fr/explore/dataset/rappelconso-v2-gtin-espaces/
+  licence: Licence-Ouverte-2.0
+  licence_url: https://www.etalab.gouv.fr/licence-ouverte-open-licence/
+  attribution: "RappelConso (rappel.conso.gouv.fr), DGCCRF, DGAL, DGEC et DGPR, data.economie.gouv.fr, Licence Ouverte 2.0"
+  # export restreint aux champs utiles (≈ 19 Mo le 23/12/2026) ; images,
+  # distributeurs et numéros de contact non importés
+  url_export: https://data.economie.gouv.fr/api/explore/v2.1/catalog/datasets/rappelconso-v2-gtin-espaces/exports/jsonl
+  # vide : export le plus récent (retéléchargé s'il a plus de
+  # `reutiliser_jours` jours) ; une date fige l'export gardé dans data/raw
+  date_extraction:
+  reutiliser_jours: 7
+  note: >-
+    Fiches publiées par les entreprises sous le contrôle des administrations.
+    La source donne la marque et les codes-barres, pas le fabricant.
+  # mentions du champ « marque » qui ne désignent pas une marque
+  marques_ignorees: ["sans marque", "sans", "neutre", "aucune", "aucune marque", "non applicable",
+                     "nc", "n/a", "inconnue", "marque inconnue", "divers", "vrac", "autre"]
+
+# CNIL : délibérations de sanction de la formation restreinte, fonds CNIL de
+# Légifrance publié par la DILA (une archive complète + archives quotidiennes).
+cnil:
+  nom: "Délibérations de la CNIL (sanctions)"
+  producteur: "Commission nationale de l'informatique et des libertés (CNIL), publié par la DILA"
+  url: https://www.data.gouv.fr/datasets/les-deliberations-de-la-cnil
+  # data.gouv.fr indique « fr-lo » : Licence Ouverte (version 1.0)
+  licence: Licence-Ouverte-1.0
+  licence_url: https://www.etalab.gouv.fr/licence-ouverte-open-licence/
+  attribution: "Délibérations de la CNIL, CNIL et DILA (Légifrance), Licence Ouverte"
+  url_telechargement: https://echanges.dila.gouv.fr/OPENDATA/CNIL/
+  date_extraction:
+  reutiliser_jours: 7
+  note: >-
+    La plupart des sanctions sont publiées sans le nom de l'organisme. La CNIL
+    limite souvent la publication nominative à deux ans : passé ce délai, la
+    sanction n'est plus attribuée à la société.
+
+# Autorité de la concurrence : métadonnées des décisions publiées depuis 1988
+# (le texte intégral, 223 Mo, n'est pas téléchargé).
+concurrence:
+  nom: "Décisions publiées par l'Autorité de la concurrence (métadonnées)"
+  producteur: "Autorité de la concurrence"
+  url: https://www.data.gouv.fr/datasets/decisions-publiees-par-lautorite-de-la-concurrence-depuis-1988
+  licence: Licence-Ouverte-2.0
+  licence_url: https://www.etalab.gouv.fr/licence-ouverte-open-licence/
+  attribution: "Décisions publiées par l'Autorité de la concurrence depuis 1988, Autorité de la concurrence, Licence Ouverte 2.0"
+  # adresse stable de la ressource sur data.gouv.fr (fichier remplacé chaque semaine)
+  url_telechargement: https://www.data.gouv.fr/api/1/datasets/r/f5311517-e389-4951-9196-3daf3f3a7193
+  date_extraction:
+  sha256:
+  reutiliser_jours: 7
+  note: >-
+    Le montant donné est le total des sanctions de la décision. Seules les
+    décisions qui ne concernent qu'une entreprise sont rattachées à une société.
+
+# DGCCRF, sanctions administratives nominatives (délais de paiement…) : aucune
+# source ouverte réutilisable le 23/12/2026 (pages web seulement, données
+# ouvertes en statistiques agrégées). Non importé.

@@ -402,3 +402,31 @@ def proposer_wikidata(mdiplo: dict, wd: dict, rapprochements: dict) -> str:
         if len(trouves) == 1:
             sortie.append(f"  {q}: {trouves[0]}  # nom identique : {e.nom}")
     return "\n".join(sortie) + "\n"
+
+
+def ajouter_reproches(f: dict, lus: dict, rapprochements: dict, config: dict,
+                      aujourd_hui=None) -> dict:
+    """Faits établis par des institutions publiques (RappelConso, CNIL,
+    Autorité de la concurrence), rattachés aux entités de la base fusionnée
+    `f` (modifiée sur place : sources et faits ajoutés). `lus` : source →
+    résultat de son `normaliser_source` (une source absente n'est pas lue).
+    Renvoie, par source, le résultat de son `relier` (comptes pour le rapport)."""
+    from . import cnil, concurrence, rappelconso
+    from .rattachement import Societes
+    if not lus:
+        return {}
+    entites = {e.id: e for e in f["entites"]}
+    societes = Societes(f["entites"]) if {"cnil", "concurrence"} & lus.keys() else None
+    relies = {}
+    if "rappelconso" in lus:
+        relies["rappelconso"] = rappelconso.relier(
+            lus["rappelconso"], entites, config.get("rappelconso") or {},
+            (rapprochements or {}).get("rappelconso_marques") or {})
+    if "cnil" in lus:
+        relies["cnil"] = cnil.relier(lus["cnil"], societes, aujourd_hui)
+    if "concurrence" in lus:
+        relies["concurrence"] = concurrence.relier(lus["concurrence"], societes)
+    for r in relies.values():
+        f["sources"].append(r["source"])
+        f["faits"] += r["faits"]
+    return relies

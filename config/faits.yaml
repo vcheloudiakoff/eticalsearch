@@ -49,3 +49,21 @@ natures:
                                  libelle: "Entreprise du patrimoine vivant"}
   ecolabel_europeen: {rubrique: engagement, preuve: officiel, heritee: false,
                       libelle: "Écolabel européen"}
+
+  # --- reproches établis par des institutions publiques (23/12/2026,
+  # imports rappelconso, cnil, concurrence ; docs/mesure-reproches-officiels.md)
+  rappel_produit:            # ne concerne que le produit, la marque ou la société visée
+    rubrique: reproche
+    preuve: officiel
+    heritee: false
+    libelle: "Rappel de produit"
+  sanction_cnil:
+    rubrique: reproche
+    preuve: officiel
+    heritee: true
+    libelle: "Sanction de la CNIL"
+  sanction_concurrence:
+    rubrique: reproche
+    preuve: officiel
+    heritee: true
+    libelle: "Sanction de l'Autorité de la concurrence"

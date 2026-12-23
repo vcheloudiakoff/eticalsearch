@@ -29,3 +29,23 @@ natures:
     preuve: officiel
     heritee: false
     libelle: "Déclaration incomplète à la HATVP"
+
+  # --- Engagements et reconnaissances (23/12/2026, docs/mesure-engagements.md) ---
+  # Statuts inscrits au répertoire Sirene. heritee : une filiale d'une société
+  # à mission n'est pas à mission elle-même, mais la mission est souvent
+  # celle du groupe (ex. Danone SA) : montrée chez les filiales, avec la
+  # mention « chez le détenteur », comme un reproche fait au détenteur.
+  # L'ESS tient aux statuts de la société elle-même (coopérative, mutuelle,
+  # agrément) : non héritée, la chaîne nomme déjà le détenteur.
+  societe_a_mission: {rubrique: engagement, preuve: officiel, heritee: true,
+                      libelle: "Société à mission"}
+  economie_sociale_solidaire: {rubrique: engagement, preuve: officiel, heritee: false,
+                               libelle: "Économie sociale et solidaire"}
+  # Labels et certifications d'établissements ou de produits : propres à la
+  # société qui les détient.
+  certification_bio: {rubrique: engagement, preuve: officiel, heritee: false,
+                      libelle: "Engagé en bio (Agence Bio)"}
+  entreprise_patrimoine_vivant: {rubrique: engagement, preuve: officiel, heritee: false,
+                                 libelle: "Entreprise du patrimoine vivant"}
+  ecolabel_europeen: {rubrique: engagement, preuve: officiel, heritee: false,
+                      libelle: "Écolabel européen"}

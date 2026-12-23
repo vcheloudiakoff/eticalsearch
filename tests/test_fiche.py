@@ -258,5 +258,9 @@ def test_catalogue_des_natures_verifie(tmp_path):
     (tmp_path / "faits.yaml").write_text("natures:\n  x: {rubrique: bravo, preuve: officiel}\n")
     with pytest.raises(ValueError):
         fiche.charger_natures(tmp_path)
-    # le vrai catalogue se charge (chaque import y ajoute ses natures)
-    assert isinstance(fiche.charger_natures(fiche.Path(__file__).resolve().parents[1] / "config"), dict)
+    natures = fiche.charger_natures(fiche.Path(__file__).resolve().parents[1] / "config")
+    assert natures["societe_a_mission"]["heritee"] is True
+    assert all(natures[n]["rubrique"] == "engagement" and natures[n]["preuve"] == "officiel"
+               and natures[n]["heritee"] is False
+               for n in ("economie_sociale_solidaire", "certification_bio",
+                         "entreprise_patrimoine_vivant", "ecolabel_europeen"))

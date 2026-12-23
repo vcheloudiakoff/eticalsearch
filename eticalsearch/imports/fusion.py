@@ -23,7 +23,7 @@ from collections import Counter
 
 from ..modele import Entite, Fait
 from ..normalisation import identifiant, normaliser
-from . import carte2025
+from . import carte2025, sirene as _sirene
 
 NOUVEAU = "nouveau"
 
@@ -35,11 +35,12 @@ class RapprochementManquant(Exception):
 def fusionner(mdiplo: dict, carte: dict | None, rapprochements: dict,
               sirene: dict | None = None, bodacc: dict | None = None,
               wikidata: dict | None = None, openfoodfacts: dict | list[dict] | None = None,
-              par_siren: list[dict] | None = None) -> dict:
+              par_siren: list[dict] | None = None, engagements: list[dict] | None = None) -> dict:
     """`openfoodfacts` : résultat de openfoodfacts.relier, ou liste de ces
     résultats (Open Food Facts et ses bases sœurs). `par_siren` : lots de faits
     désignant des sociétés par leur SIREN (Egapro, HATVP…), chacun
-    {"sources": [...], "faits": [...]} ; voir `ajouter_faits_par_siren`."""
+    {"sources": [...], "faits": [...]} ; voir `ajouter_faits_par_siren`.
+    `engagements` : listes de labels (Agence Bio, EPV, Écolabel)."""
     entites = {e.id: e for e in mdiplo["entites"]}
     liens = list(mdiplo["liens"])
     faits: list[Fait] = list(mdiplo["faits"])
@@ -151,6 +152,13 @@ def fusionner(mdiplo: dict, carte: dict | None, rapprochements: dict,
     for lot in par_siren or []:
         sources += lot["sources"]
         journal += ajouter_faits_par_siren(entites, faits, lot)
+    if sirene is not None:
+        # société à mission, ESS : pour toute entité qui a des données Sirene
+        faits += _sirene.faits_engagements(entites.values(), sirene["source"])
+
+    for eng in engagements or []:
+        sources.append(eng["source"])
+        journal.append(ajouter_engagements(entites, faits, eng))
 
     return {
         "sources": sources,
@@ -315,6 +323,16 @@ def ajouter_faits_par_siren(entites: dict, faits: list, lot: dict) -> list[str]:
     lot["rattaches"] = dict(gardes)
     return [f"{s} : {n} faits sur des sociétés absentes de la base, non repris"
             for s, n in sorted(ecartes.items())]
+
+
+def ajouter_engagements(entites: dict, faits: list, eng: dict) -> str:
+    """Faits rangés par SIREN (imports/engagements.py) : gardés pour les
+    sociétés déjà dans la base, les autres comptés et laissés de côté."""
+    gardes = [x for x in eng["faits"] if x.entite in entites]
+    faits += gardes
+    eng["rattaches"] = len(gardes)
+    return (f"{eng['source'].id} : {len(gardes)} faits rattachés à une société de la base, "
+            f"{len(eng['faits']) - len(gardes)} laissés de côté (SIREN absent de la base)")
 
 
 def completer(e: Entite, sir: Entite) -> None:

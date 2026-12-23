@@ -58,3 +58,26 @@ def fichier_recent(url: str, dossier: Path, nom: str, reutiliser_jours: int = 7,
     recents = [j for j in deja if (aujourd_hui - date.fromisoformat(j)).days < reutiliser_jours]
     jour = recents[0] if recents else aujourd_hui.isoformat()
     return telecharger(url, dossier / jour / nom), jour
+
+def telecharger_recent(fichiers: dict[str, str], dossier: Path, reutiliser_jours: int = 7,
+                       aujourd_hui=None) -> tuple[dict[str, Path], str]:
+    """Petits fichiers publiés sans version figée (listes mises à jour par
+    leur producteur) : `fichiers` = {nom local: url}. Les fichiers déjà
+    téléchargés depuis moins de `reutiliser_jours` jours sont repris ; sinon
+    ceux du jour. Renvoie les chemins et le jour du téléchargement (nom du
+    dossier) ; l'empreinte est calculée à la lecture, pour le rapport."""
+    from datetime import date
+    aujourd_hui = aujourd_hui or date.today()
+    deja = sorted((p.name for p in dossier.glob("*")
+                   if p.is_dir() and all((p / n).exists() for n in fichiers)), reverse=True)
+    recents = [j for j in deja if (aujourd_hui - date.fromisoformat(j)).days < reutiliser_jours]
+    jour = recents[0] if recents else aujourd_hui.isoformat()
+    return {n: telecharger(u, dossier / jour / n) for n, u in fichiers.items()}, jour
+
+
+def lire_json(url: str):
+    """Métadonnées d'un jeu de données (date de mise à jour), en JSON."""
+    import json
+    requete = urllib.request.Request(url, headers={"User-Agent": AGENT})
+    with urllib.request.urlopen(requete, timeout=60) as reponse:
+        return json.load(reponse)

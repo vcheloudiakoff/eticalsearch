@@ -19,7 +19,7 @@ from pathlib import Path
 
 import yaml
 
-from . import bodacc, carte2025, egapro, fusion, hatvp, mdiplo, openfoodfacts, sirene, wikidata
+from . import bodacc, carte2025, egapro, engagements, fusion, hatvp, mdiplo, openfoodfacts, sirene, wikidata
 
 RACINE = Path(os.environ.get("ETICALSEARCH_RACINE", Path(__file__).resolve().parents[2]))
 CONFIG = RACINE / "config"
@@ -110,8 +110,20 @@ def bases_a_lire(sources: dict, sans: set[str]) -> list[str]:
             if nom in sources and (sources[nom] or {}).get("actif", True) and option not in sans]
 
 
-def charger(avec_sirene: bool = True, off: dict | list[dict] | None = None, avec_etablissements: bool = True
-            ) -> tuple[dict, dict, dict | None, dict | None]:
+def charger_engagements(sans: set[str] = frozenset()) -> list[dict]:
+    """Listes d'engagements (Agence Bio, EPV, Écolabel européen), quelques
+    mégaoctets chacune, reprises si téléchargées depuis moins d'une semaine."""
+    sources, sortie = _yaml("sources.yaml"), []
+    for cle in engagements.NORMALISER:
+        if cle in sans:
+            continue
+        print(f"Engagements : liste {cle}…", file=sys.stderr, flush=True)
+        sortie.append(engagements.charger(cle, sources[cle], DATA / "raw"))
+    return sortie
+
+
+def charger(avec_sirene: bool = True, off: dict | list[dict] | None = None, avec_etablissements: bool = True,
+            eng: list[dict] | None = None) -> tuple[dict, dict, dict | None, dict | None]:
     """`off` : bases de produits lues (Open Food Facts et bases sœurs)."""
     bases = [off] if isinstance(off, dict) else list(off or [])
     sources = _yaml("sources.yaml")
@@ -135,8 +147,13 @@ def charger(avec_sirene: bool = True, off: dict | list[dict] | None = None, avec
         for o in bases:
             activites += [str(a) for a in o["config"].get("activites_proprietaires") or ()
                           if str(a) not in activites]
+        # titulaires des labels dont la liste le prévoit (importer_titulaires),
+        # retenus même hors des secteurs suivis
+        en_plus = {siren for e in eng or [] if sources[e["source"].id].get("importer_titulaires")
+                   for siren in e["par_siren"]}
         s = sirene.normaliser_source(
-            unites, sources["sirene"], etablissements=etab, noms=noms, activites_noms=tuple(activites))
+            unites, sources["sirene"], etablissements=etab, noms=noms, activites_noms=tuple(activites),
+            sirens_en_plus=en_plus)
     b = None
     if s is not None:
         # annonces téléchargées pour les secteurs suivis seulement, pas pour
@@ -153,7 +170,7 @@ def charger(avec_sirene: bool = True, off: dict | list[dict] | None = None, avec
 
 def rapport(m: dict, c: dict, f: dict, sir: dict | None = None, bod: dict | None = None,
             off: dict | list[dict] | None = None, off_relie: dict | list[dict] | None = None,
-            par_siren: list[dict] | None = None) -> str:
+            par_siren: list[dict] | None = None, eng: list[dict] | None = None) -> str:
     lignes = ["# Rapport d'import", ""]
     for s in f["sources"]:
         lignes.append(f"- {s.id} : {s.nom} — données du {s.date_donnees}, version {s.version[:12]}, "
@@ -182,6 +199,8 @@ def rapport(m: dict, c: dict, f: dict, sir: dict | None = None, bod: dict | None
         lignes.append(f"- unités légales lues : {sir['lues']:,}".replace(",", " "))
         lignes.append(f"- retenues (secteurs, actives, diffusibles, personnes morales) : {len(sir['entites'])}")
         lignes.append(f"  - dont retenues par un établissement d'un secteur suivi : {sir.get('par_etablissement', 0)}")
+        lignes.append(f"  - dont retenues hors secteurs comme société à mission ou titulaire d'un label : "
+                      f"{sir.get('par_engagement', 0)}")
         for code, n in sorted(Counter(e.attributs["sirene"]["activite"] for e in sir["entites"]).items()):
             lignes.append(f"  - {code} : {n}")
     if bod is not None:
@@ -209,12 +228,26 @@ def rapport(m: dict, c: dict, f: dict, sir: dict | None = None, bod: dict | None
                       + (f", {n(k['produits_au_dela_du_plafond'])} au-delà du plafond"
                          if k["produits_au_dela_du_plafond"] else ""))
     lignes += rapport_par_siren(par_siren or [])
+    natures_eng = ("societe_a_mission", "economie_sociale_solidaire", "certification_bio",
+                   "entreprise_patrimoine_vivant", "ecolabel_europeen")
+    comptes = Counter(x.nature for x in f["faits"] if x.nature in natures_eng)
+    if comptes or eng:
+        lignes += ["", "## Engagements et reconnaissances", ""]
+        for nature in natures_eng:
+            if comptes[nature]:
+                lignes.append(f"- {nature} : {comptes[nature]} faits")
+        for e in eng or []:
+            lignes.append(f"- liste {e['source'].id} (mise à jour du {e['source'].date_donnees}) : "
+                          f"{e['lues']} lignes, {e['sans_siret']} sans SIRET valide, "
+                          f"{len(e['par_siren'])} SIREN distincts, "
+                          f"{e.get('rattaches', 0)} rattachés à une société de la base")
     lignes += ["", "## Avertissements", ""]
     avert_sirene = sir["avertissements"] if sir else []
     if len(avert_sirene) > 20:
         avert_sirene = avert_sirene[:20] + [f"… et {len(sir['avertissements']) - 20} autres (Sirene)"]
     avert_off = [a for o in lues for a in o["avertissements"]]
-    for a in m["avertissements"] + c["avertissements"] + avert_sirene + avert_off + f["journal"]:
+    avert_eng = [a for e in eng or [] for a in e.get("avertissements") or []]
+    for a in m["avertissements"] + c["avertissements"] + avert_sirene + avert_off + avert_eng + f["journal"]:
         lignes.append(f"- {a}")
     return "\n".join(lignes) + "\n"
 
@@ -248,14 +281,20 @@ def main(argv: list[str] | None = None) -> int:
                    help="ne pas lire l'index de l'égalité professionnelle (25 Mo)")
     p.add_argument("--sans-hatvp", action="store_true",
                    help="ne pas lire le répertoire des représentants d'intérêts de la HATVP (14 Mo)")
+    for cle, nom in (("agencebio", "l'annuaire de l'Agence Bio"),
+                     ("epv", "la liste des entreprises du patrimoine vivant"),
+                     ("ecolabel", "les listes de l'Écolabel européen (ADEME)")):
+        p.add_argument(f"--sans-{cle}", action="store_true", help=f"ne pas lire {nom}")
     args = p.parse_args(argv)
 
     sources = _yaml("sources.yaml")
     sans = {o for _, o, _, _ in BASES_PRODUITS if getattr(args, f"sans_{o}")}
     noms_off = [] if args.commande == "proposer" else bases_a_lire(sources, sans)
     off = [charger_openfoodfacts(nom) for nom in noms_off]
+    eng = [] if args.commande == "proposer" else charger_engagements(
+        {k for k in engagements.NORMALISER if getattr(args, f"sans_{k}")})
     m, c, s, b = charger(avec_sirene=not args.sans_sirene and args.commande != "proposer", off=off,
-                         avec_etablissements=not args.sans_etablissements)
+                         avec_etablissements=not args.sans_etablissements, eng=eng)
     w = charger_wikidata(s["entites"] if s else None)
     regles = _yaml("rapprochements.yaml")
     if args.commande == "proposer":
@@ -272,11 +311,11 @@ def main(argv: list[str] | None = None) -> int:
               file=sys.stderr, flush=True)
         par_siren.append(charger_hatvp())
     try:
-        f = fusion.fusionner(m, c, regles, s, b, w, off_relie, par_siren)
+        f = fusion.fusionner(m, c, regles, s, b, w, off_relie, par_siren, eng)
     except fusion.RapprochementManquant as e:
         print(e, file=sys.stderr)
         return 2
-    texte = rapport(m, c, f, s, b, off, off_relie, par_siren)
+    texte = rapport(m, c, f, s, b, off, off_relie, par_siren, eng)
     dossier = sauver(f, texte)
     print(texte)
     print(f"Résultat écrit dans {dossier}")

@@ -139,6 +139,12 @@ sirene:
     url_telechargement: https://static.data.gouv.fr/resources/base-sirene-des-entreprises-et-de-leurs-etablissements-siren-siret/20261201-074733/stock-stocketablissement-csv.zip
     sha1: 4d71918c5edf03c8bd812e3b5d541fffd891edc8
     alias_max: 8
+  # Sociétés à mission (variable societeMissionUniteLegale = « O ») de toute
+  # activité, ajoutées le 23/12/2026 : environ 2 760 actives (API Recherche
+  # d'entreprises, 23/12/2026), sans condition de salariés. Les titulaires des
+  # labels dont la liste porte `importer_titulaires` (EPV, Écolabel) le sont
+  # aussi. Mesure : docs/mesure-engagements.md.
+  toutes_activites_societes_a_mission: true
   # Unités retenues : actives, diffusibles, personnes morales.
   etat: A
   exclure_categories_juridiques: ["1000"]   # entrepreneurs individuels
@@ -431,3 +437,71 @@ openpetfoodfacts:
     - "47.76Z"  # commerce de détail d'animaux de compagnie et de leurs aliments
     - "64.20Z"  # sociétés holding
     - "70.10Z"  # sièges sociaux
+
+# --- Engagements et reconnaissances (23/12/2026, docs/mesure-engagements.md) ---
+# Listes publiques sous Licence Ouverte 2.0, mises à jour par leur producteur
+# sans version figée : l'import prend la plus récente (reprise si téléchargée
+# depuis moins de `reutiliser_jours` jours) ; la date de mise à jour lue dans
+# les métadonnées (meta_url, meta_cle) devient la date des données, et
+# l'empreinte des fichiers la version. Rattachement par le SIREN seulement.
+
+agencebio:
+  nom: "Professionnels engagés en BIO"
+  producteur: "Agence Bio"
+  url: https://www.data.gouv.fr/datasets/professionnels-engages-en-bio
+  licence: Licence-Ouverte-2.0
+  licence_url: https://www.etalab.gouv.fr/licence-ouverte-open-licence/
+  attribution: "Professionnels engagés en BIO, Agence Bio, Licence Ouverte 2.0"
+  fichiers:
+    operateursbio.csv: https://www.data.gouv.fr/api/1/datasets/r/657789db-d349-4554-aef6-eabde4bd1c57
+  meta_url: https://www.data.gouv.fr/api/1/datasets/professionnels-engages-en-bio/resources/657789db-d349-4554-aef6-eabde4bd1c57/
+  meta_cle: last_modified
+  reutiliser_jours: 7
+  # Pas d'import des titulaires hors secteurs : environ 29 000 sociétés,
+  # surtout agricoles (NAF 01), estimation sur échantillon. À décider.
+  importer_titulaires: false
+  note: >-
+    Opérateurs notifiés auprès de l'Agence Bio ; informations validées et mises
+    à jour par les organismes certificateurs agréés par l'INAO. Une ligne par
+    établissement (SIRET).
+
+epv:
+  nom: "Entreprises du patrimoine vivant (EPV)"
+  producteur: "Direction générale des entreprises (DGE), ministères économiques et financiers"
+  url: https://www.data.gouv.fr/datasets/entreprises-du-patrimoine-vivant-epv
+  licence: Licence-Ouverte-2.0
+  licence_url: https://www.etalab.gouv.fr/licence-ouverte-open-licence/
+  attribution: "Entreprises du patrimoine vivant (EPV), DGE, Licence Ouverte 2.0"
+  fichiers:
+    epv.csv: https://data.economie.gouv.fr/api/explore/v2.1/catalog/datasets/entreprises-du-patrimoine-vivant-epv/exports/csv?use_labels=true
+  meta_url: https://data.economie.gouv.fr/api/explore/v2.1/catalog/datasets/entreprises-du-patrimoine-vivant-epv
+  meta_cle: metas.default.data_processed
+  reutiliser_jours: 7
+  importer_titulaires: true     # environ 1 240 sociétés
+  note: >-
+    Label de l'État décerné par les préfets de région pour cinq ans à des
+    entreprises artisanales et industrielles aux savoir-faire rares.
+
+ecolabel:
+  nom: "Écolabel européen : produits, hébergements touristiques et services de nettoyage certifiés en France"
+  producteur: "ADEME"
+  url: https://data.ademe.fr/datasets/ecolabel-europeen-produits-certifies-en-france
+  licence: Licence-Ouverte-2.0
+  licence_url: https://www.etalab.gouv.fr/licence-ouverte-open-licence/
+  attribution: "Écolabel européen, listes de l'ADEME, Licence Ouverte 2.0"
+  fichiers:
+    produits.csv: https://data.ademe.fr/data-fair/api/v1/datasets/ecolabel-europeen-produits-certifies-en-france/lines?format=csv&size=10000
+    hebergements.csv: https://data.ademe.fr/data-fair/api/v1/datasets/ecolabel-hebergement-touristique/lines?format=csv&size=10000
+    nettoyage.csv: https://data.ademe.fr/data-fair/api/v1/datasets/ecolabel-service-nettoyage/lines?format=csv&size=10000
+  pages:
+    produits: https://data.ademe.fr/datasets/ecolabel-europeen-produits-certifies-en-france
+    hebergements: https://data.ademe.fr/datasets/ecolabel-hebergement-touristique
+    nettoyage: https://data.ademe.fr/datasets/ecolabel-service-nettoyage
+  meta_url: https://data.ademe.fr/data-fair/api/v1/datasets/ecolabel-europeen-produits-certifies-en-france
+  meta_cle: dataUpdatedAt
+  reutiliser_jours: 7
+  importer_titulaires: true     # environ 490 sociétés (88 fabricants, ~400 hébergements)
+  note: >-
+    Titulaires français de l'Écolabel européen certifiés par un organisme
+    national (AFNOR en France, ou celui d'un autre pays). Le SIRET des produits est celui
+    du fabricant. Les listes ne donnent pas la date d'attribution des licences.

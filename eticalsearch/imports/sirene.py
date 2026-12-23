@@ -29,7 +29,7 @@ import zipfile
 from datetime import datetime, timezone
 from pathlib import Path
 
-from ..modele import Entite, Source
+from ..modele import Entite, Fait, Source
 from ..normalisation import cle_societe, nettoyer, normaliser
 from .telechargement import sha256, telecharger
 
@@ -185,6 +185,7 @@ def entite_depuis_ligne(l: dict, secteurs: dict[str, str], groupes: dict[str, st
         "annee_effectif": l.get("anneeEffectifsUniteLegale") or None,
         "categorie_entreprise": CATEGORIES_ENTREPRISE.get(l.get("categorieEntreprise") or "") or None,
         "ess": l.get("economieSocialeSolidaireUniteLegale") == "O",
+        "societe_mission": l.get("societeMissionUniteLegale") == "O",
     }
     return Entite(
         id=f"organisation:siren-{siren}", nom=nom, genre="organisation", alias=alias,
@@ -196,13 +197,18 @@ def entite_depuis_ligne(l: dict, secteurs: dict[str, str], groupes: dict[str, st
 
 def normaliser_source(chemin: Path, config: dict, date_consultation: str | None = None,
                       etablissements: Path | None = None,
-                      noms: set[str] | None = None, activites_noms: tuple[str, ...] = ()) -> dict:
+                      noms: set[str] | None = None, activites_noms: tuple[str, ...] = (),
+                      sirens_en_plus: set[str] | None = None) -> dict:
     """Unités retenues par secteur ; et, si `noms` est donné, dans `par_nom`,
     les unités de toute activité commençant par un préfixe de `activites_noms`
     (mêmes filtres : actives, diffusibles, personnes morales) dont le nom
     (`cle_societe`) est dans `noms`. Sert à Open Food Facts : rattacher une
     société citée par son nom, seulement si ce nom est porté par une seule
-    unité."""
+    unité.
+
+    Hors secteurs, sont aussi retenues (mêmes filtres) les sociétés à mission
+    si `toutes_activites_societes_a_mission` est vrai, et les SIREN de
+    `sirens_en_plus` (titulaires d'un label importé : EPV, Écolabel)."""
     date_consultation = date_consultation or datetime.now(timezone.utc).isoformat(timespec="seconds")
     secteurs = {str(k): v for k, v in config["secteurs"].items()}
     secteurs |= {str(k): v for k, v in (config.get("holdings") or {}).items()}
@@ -218,7 +224,9 @@ def normaliser_source(chemin: Path, config: dict, date_consultation: str | None 
         dans_secteur, enseignes = lire_etablissements(
             etablissements, {str(k): v for k, v in config["secteurs"].items()}, groupes)
     alias_max = int((config.get("etablissements") or {}).get("alias_max", 8))
-    par_etablissement = 0
+    missions = bool(config.get("toutes_activites_societes_a_mission"))
+    sirens_en_plus = sirens_en_plus or set()
+    par_etablissement = par_engagement = 0
     entites, avertissements = [], []
     par_nom: dict[str, list[Entite]] = {}
     activites_noms = tuple(str(a) for a in activites_noms)
@@ -226,6 +234,7 @@ def normaliser_source(chemin: Path, config: dict, date_consultation: str | None 
     for l in lignes_csv(chemin):
         lues += 1
         code = l["activitePrincipaleUniteLegale"]
+        par_label = False
         if noms and code.startswith(activites_noms):
             cle = cle_societe(l.get("denominationUniteLegale") or "")
             if (cle in noms and l["etatAdministratifUniteLegale"] == etat
@@ -237,6 +246,9 @@ def normaliser_source(chemin: Path, config: dict, date_consultation: str | None 
             if g is None:
                 if (l.get("categorieEntreprise") or "") in categories:
                     pass
+                elif l["siren"] in sirens_en_plus or (
+                        missions and l.get("societeMissionUniteLegale") == "O"):
+                    par_label = True  # compté une fois tous les filtres passés
                 elif (l["siren"] in dans_secteur
                       and (l.get("trancheEffectifsUniteLegale") or "") not in SANS_SALARIE):
                     par_etablissement += 1
@@ -257,11 +269,57 @@ def normaliser_source(chemin: Path, config: dict, date_consultation: str | None 
         if l["siren"] in enseignes:
             e.alias += _alias_etablissements(e.nom, e.alias, enseignes[l["siren"]], alias_max)
         entites.append(e)
+        par_engagement += par_label
     return {
         "source": construire_source(config, date_consultation, config.get("sha256") or sha256(chemin)),
         "entites": entites,
         "lues": lues,
         "par_etablissement": par_etablissement,
+        "par_engagement": par_engagement,
         "par_nom": par_nom,
         "avertissements": avertissements,
     }
+
+
+# --- engagements inscrits au répertoire ------------------------------------------
+
+URL_FICHE = "https://annuaire-entreprises.data.gouv.fr/entreprise/{siren}"
+
+
+def faits_engagements(entites, source: Source) -> list[Fait]:
+    """Société à mission et appartenance à l'ESS, telles qu'inscrites au
+    répertoire (variables `societeMissionUniteLegale` et
+    `economieSocialeSolidaireUniteLegale`, valeur « O »), pour toutes les
+    entités de la base qui ont des données Sirene. Le répertoire ne donne pas
+    la date de l'inscription : celle du fait est la date des données."""
+    date_donnees = source.date_donnees
+    jour = _date_fr(date_donnees)
+    faits = []
+    for e in entites:
+        a = e.attributs.get(SOURCE_ID) or {}
+        siren = a.get("siren")
+        if not siren:
+            continue
+        if a.get("societe_mission"):
+            faits.append(Fait(
+                id=f"{SOURCE_ID}:mission:{siren}", entite=e.id, theme="juridique",
+                nature="societe_a_mission", date=date_donnees, source=SOURCE_ID,
+                texte=("Société à mission (loi Pacte de 2019) : qualité inscrite au répertoire "
+                       f"Sirene de l'Insee, données du {jour}. La loi impose à une société à "
+                       "mission d'inscrire dans ses statuts une raison d'être et des objectifs "
+                       "sociaux et environnementaux, suivis par un comité de mission (ou un "
+                       "référent) et vérifiés par un organisme tiers indépendant."),
+                url=URL_FICHE.format(siren=siren)))
+        if a.get("ess"):
+            faits.append(Fait(
+                id=f"{SOURCE_ID}:ess:{siren}", entite=e.id, theme="social",
+                nature="economie_sociale_solidaire", date=date_donnees, source=SOURCE_ID,
+                texte=("Appartient au champ de l'économie sociale et solidaire (loi du 31 juillet "
+                       f"2014) selon le répertoire Sirene de l'Insee, données du {jour}."),
+                url=URL_FICHE.format(siren=siren)))
+    return faits
+
+
+def _date_fr(iso: str) -> str:
+    from .engagements import date_fr
+    return date_fr(iso)

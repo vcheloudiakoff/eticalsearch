@@ -1625,7 +1625,9 @@ function caseBanc(e, c, dessinerResume) {
   const li = h("li", { class: "banc-case" },
     h("p", {}, h("a", { href: c.url, target: "_blank", rel: "noopener noreferrer" }, `${c.nom_moteur} — requête ${TYPES_BANC[c.type] || c.type}`)),
     h("p", { class: "note banc-texte" }, c.texte),
-    h("p", { class: "actions" }, oui, non, effacer, etat), site);
+    h("p", { class: "actions" }, oui, non, effacer, etat), site,
+    c.reponse?.releve ? h("p", { class: "note" }, "Relevé dicté dans la conversation",
+      c.reponse.sites?.length ? ` : ${c.reponse.sites.join(", ")}` : "", c.reponse.note ? ` — ${c.reponse.note}` : "") : null);
   return { li, notee: () => Boolean(reponse) };
 }
 

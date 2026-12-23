@@ -59,7 +59,22 @@ def cellules(reglages: repli_modeles.Reglages, banc: dict, e: dict) -> list[dict
     return sortie
 
 
+def avec_releves(banc: dict, reponses: dict[str, dict]) -> dict[str, dict]:
+    """Relevés dictés (config/banc.yaml, `releves`) complétés par les notes de
+    la page, qui l'emportent case par case."""
+    sortie = {}
+    for eid, cases in (banc.get("releves") or {}).items():
+        sortie[eid] = {"cellules": {cid: {"reponse": c["reponse"], "site": (c.get("sites") or [""])[0],
+                                          "sites": list(c.get("sites") or []), "note": c.get("note", ""),
+                                          "releve": True}
+                                    for cid, c in cases.items()}}
+    for eid, doc in reponses.items():
+        sortie.setdefault(eid, {"cellules": {}})["cellules"].update((doc or {}).get("cellules") or {})
+    return sortie
+
+
 def grille(reglages, banc: dict, reponses: dict[str, dict]) -> dict:
+    reponses = avec_releves(banc, reponses)
     lignes = []
     for e in banc["entites"]:
         notees = (reponses.get(e["id"]) or {}).get("cellules") or {}
@@ -94,6 +109,7 @@ def noter(reponses: dict, entite: str, cellule: str, reponse: str | None, site: 
 
 def synthese(reglages, banc: dict, reponses: dict[str, dict]) -> dict:
     """Taux par couple moteur × requête, recommandation, sites ayant répondu."""
+    reponses = avec_releves(banc, reponses)
     ordre_moteurs = [m.id for m in reglages.moteurs]
     total = len(banc["entites"])
     colonnes: dict[str, dict] = {}
@@ -110,8 +126,8 @@ def synthese(reglages, banc: dict, reponses: dict[str, dict]) -> dict:
                 if n["reponse"] == "oui":
                     k["oui"] += 1
                     trouve = True
-                    if n.get("site"):
-                        sites[n["site"]] += 1
+                    for site in n.get("sites") or ([n["site"]] if n.get("site") else []):
+                        sites[site] += 1
         par_entite[e["id"]] = trouve
     for k in colonnes.values():
         k["taux"] = round(k["oui"] / k["notees"], 3) if k["notees"] else None

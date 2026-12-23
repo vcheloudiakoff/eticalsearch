@@ -51,3 +51,21 @@ entites:
   - {id: jardiland, nom: "Jardiland", genre: marque, attendu: ["InVivo", "Teract"]}
   - {id: weldom, nom: "Weldom", genre: marque, attendu: ["Adeo", "Mulliez"]}
   - {id: decathlon, nom: "Decathlon", genre: marque, attendu: ["Mulliez", "Association familiale Mulliez"]}
+
+# Relevés dictés par Vincent dans la conversation, recopiés tels quels. La
+# grille du site les montre comme déjà notés ; une note faite sur la page
+# l'emporte. `sites` : sites des bons résultats, dans l'ordre d'apparition.
+releves:
+  le-monde:
+    "generale:brave": {reponse: oui, sites: [], note: "plus direct et correct que Qwant"}
+    "sources_choisies:brave": {reponse: oui, sites: [lemonde.fr], note: "2 articles du Monde sur ses actionnaires"}
+    "generale:qwant": {reponse: oui, sites: [wikipedia.org], note: "réponse IA « Flash » puis Wikipédia en premier"}
+    "sources_choisies:qwant": {reponse: oui, sites: [wikipedia.org], note: "mêmes résultats que la requête générale"}
+    "simplifiee:duckduckgo": {reponse: oui, sites: [wikipedia.org], note: "à peine mieux, Wikipédia en tête"}
+  bfm-tv:
+    "generale:brave": {reponse: oui, sites: [ouest-france.fr, blast-info.fr]}
+    "sources_choisies:brave": {reponse: oui, sites: [lemonde.fr, lesechos.fr, challenges.fr],
+                               note: "filtre des sites respecté par Brave"}
+    "generale:qwant": {reponse: oui, sites: [lemonde.fr, ouest-france.fr, challenges.fr]}
+    "sources_choisies:qwant": {reponse: oui, sites: [lemonde.fr, ouest-france.fr, challenges.fr],
+                               note: "réponse IA « Flash » ; mêmes résultats que la requête générale (filtre des sites ignoré ?)"}

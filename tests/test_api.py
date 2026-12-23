@@ -171,14 +171,17 @@ def test_banc_d_essai_reserve_et_enregistre():
         assert app.get("/api/admin/banc").status_code == 401
         assert app.post("/api/admin/connexion", json={"mot_de_passe": "mdp banc"}).status_code == 200
         g = app.get("/api/admin/banc").json()
-        assert len(g["entites"]) == 20 and g["synthese"]["cases"] == 0
+        assert len(g["entites"]) == 20
+        deja = g["synthese"]["cases"]  # relevés dictés de config/banc.yaml
         r = app.post("/api/admin/banc", json={"entite": "nutella", "cellule": "generale:brave",
                                               "reponse": "oui", "site": "https://www.ferrero.fr/x"})
         assert r.status_code == 200 and r.json()["cellule"]["site"] == "ferrero.fr"
         assert app.post("/api/admin/banc", json={"entite": "nutella", "cellule": "inconnue",
                                                  "reponse": "oui"}).status_code == 404
         g = app.get("/api/admin/banc").json()
-        assert g["synthese"]["cases"] == 1
+        assert g["synthese"]["cases"] == deja + (0 if any(
+            c["id"] == "generale:brave" and c["reponse"] and c["reponse"].get("releve")
+            for e in g["entites"] if e["id"] == "nutella" for c in e["cellules"]) else 1)
         assert "ferrero.fr : 1" in app.get("/api/admin/banc/resultats.md").text
     finally:
         restes = list(es.indices.get(index=f"{prefixe}*").keys())

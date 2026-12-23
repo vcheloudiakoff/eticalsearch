@@ -49,6 +49,7 @@ def test_noter_et_effacer():
 
 
 def test_synthese_et_recommandation(reglages, b):
+    b = {**b, "releves": {}}
     reponses = {}
     for i, e in enumerate(b["entites"]):
         doc = banc.noter({}, e["id"], "generale:brave", "oui" if i % 2 else "non", "lesechos.fr")
@@ -63,6 +64,19 @@ def test_synthese_et_recommandation(reglages, b):
 
 
 def test_pas_de_recommandation_trop_tot(reglages, b):
+    b = {**b, "releves": {}}
     e = b["entites"][0]
     s = banc.synthese(reglages, b, {e["id"]: banc.noter({}, e["id"], "generale:brave", "oui")})
     assert s["recommande"] is None and s["cases"] == 1
+
+
+def test_releves_dictes_comptes_et_remplacables(reglages, b):
+    s = banc.synthese(reglages, b, {})
+    col = {k["id"]: k for k in s["colonnes"]}
+    assert col["sources_choisies:brave"]["oui"] >= 2
+    assert dict(s["sites"])["lemonde.fr"] >= 2
+    # une note faite sur la page l'emporte sur le relevé
+    page = {"bfm-tv": banc.noter({}, "bfm-tv", "generale:brave", "non")}
+    g = banc.grille(reglages, b, page)
+    bfm = next(e for e in g["entites"] if e["id"] == "bfm-tv")
+    assert next(c for c in bfm["cellules"] if c["id"] == "generale:brave")["reponse"]["reponse"] == "non"

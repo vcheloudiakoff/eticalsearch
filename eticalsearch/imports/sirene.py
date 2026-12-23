@@ -2,7 +2,8 @@
 
 Lit le stock des unités légales (CSV dans une archive zip, ~30 millions de
 lignes) en flux, sans tout charger en mémoire, et ne garde que :
-- les activités listées dans config/sources.yaml (`secteurs`, `holdings`) ;
+- les activités listées dans config/sources.yaml (`secteurs`, `holdings`,
+  et `consommation`, par groupes de la NAF) ;
 - les unités actives (`etat`) et diffusibles (statut de diffusion « O ») ;
 - les personnes morales (les entrepreneurs individuels sont exclus).
 
@@ -81,7 +82,26 @@ def lignes_csv(chemin: Path):
             yield from csv.DictReader(f)
 
 
-def entite_depuis_ligne(l: dict, secteurs: dict[str, str]) -> Entite:
+def _groupe(code: str, groupes: dict[str, str]) -> str | None:
+    """Clé de `groupes` qui couvre le code NAF : « 47.7 » couvre « 47.71Z »,
+    « 14 » couvre « 14.13Z ». La plus précise l'emporte."""
+    for cle in sorted(groupes, key=len, reverse=True):
+        if code.startswith(cle if "." in cle else cle + "."):
+            return cle
+    return None
+
+
+SANS_SALARIE = {"", "NN", "00"}
+
+
+def libelle_activite(code: str, secteurs: dict[str, str], groupes: dict[str, str]) -> str | None:
+    if code in secteurs:
+        return secteurs[code]
+    g = _groupe(code, groupes)
+    return groupes[g] if g else None
+
+
+def entite_depuis_ligne(l: dict, secteurs: dict[str, str], groupes: dict[str, str] | None = None) -> Entite:
     siren = l["siren"]
     nom = nettoyer(l["denominationUniteLegale"])
     alias = []
@@ -96,7 +116,7 @@ def entite_depuis_ligne(l: dict, secteurs: dict[str, str]) -> Entite:
     attributs = {
         "siren": siren,
         "activite": activite,
-        "activite_libelle": secteurs.get(activite, activite),
+        "activite_libelle": libelle_activite(activite, secteurs, groupes or {}) or activite,
         "activite_naf25": l.get("activitePrincipaleNAF25UniteLegale") or None,
         "categorie_juridique": cj,
         "categorie_juridique_libelle": CATEGORIES_JURIDIQUES.get(cj, f"catégorie juridique {cj}"),
@@ -118,14 +138,23 @@ def normaliser_source(chemin: Path, config: dict, date_consultation: str | None 
     date_consultation = date_consultation or datetime.now(timezone.utc).isoformat(timespec="seconds")
     secteurs = {str(k): v for k, v in config["secteurs"].items()}
     secteurs |= {str(k): v for k, v in (config.get("holdings") or {}).items()}
+    groupes = {str(k): v for k, v in (config.get("consommation") or {}).items()}
+    avec_salaries = {str(k) for k in config.get("consommation_avec_salaries") or []}
+    categories = {str(k) for k in config.get("toutes_activites_categories") or []}
     exclues = {str(c) for c in config.get("exclure_categories_juridiques", [])}
     etat = config.get("etat", "A")
     entites, avertissements = [], []
     lues = 0
     for l in lignes_csv(chemin):
         lues += 1
-        if l["activitePrincipaleUniteLegale"] not in secteurs:
-            continue
+        code = l["activitePrincipaleUniteLegale"]
+        if code not in secteurs:
+            g = _groupe(code, groupes)
+            if g is None:
+                if (l.get("categorieEntreprise") or "") not in categories:
+                    continue
+            elif g in avec_salaries and (l.get("trancheEffectifsUniteLegale") or "") in SANS_SALARIE:
+                continue
         if l.get("nomenclatureActivitePrincipaleUniteLegale") not in ("NAFRev2", "", None):
             continue
         if l["etatAdministratifUniteLegale"] != etat or l["statutDiffusionUniteLegale"] != "O":
@@ -135,7 +164,7 @@ def normaliser_source(chemin: Path, config: dict, date_consultation: str | None 
         if not nettoyer(l.get("denominationUniteLegale") or ""):
             avertissements.append(f"SIREN {l['siren']} : sans dénomination, ignoré")
             continue
-        entites.append(entite_depuis_ligne(l, secteurs))
+        entites.append(entite_depuis_ligne(l, secteurs, groupes))
     return {
         "source": construire_source(config, date_consultation, config.get("sha256") or sha256(chemin)),
         "entites": entites,

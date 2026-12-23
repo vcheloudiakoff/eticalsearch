@@ -79,6 +79,54 @@ sirene:
     "64.20Z": "Activités des sociétés holding"
     "66.30Z": "Gestion de fonds"
     "70.10Z": "Activités des sièges sociaux"
+  # Consommation, ajoutée le 23/12/2026 pour que les entreprises qu'on achète
+  # (fabricants, grossistes, enseignes) soient trouvables : « Biocoop »,
+  # « Decathlon » ou « Le Slip Français » ne l'étaient pas. Clés : groupes de
+  # la NAF rév. 2 (3 chiffres, ou division à 2 chiffres) ; libellé du groupe,
+  # le code exact reste affiché. Comptage du 23/12/2026 (Sirene du 01/12/2026,
+  # mêmes filtres) : environ 510 000 sociétés. Pas d'annonces BODACC pour elles
+  # (trop nombreuses), comme pour les holdings.
+  # Non retenus pour l'instant : restauration, hébergement, sport et loisirs,
+  # cinéma, télécoms, banques, assurances, voyagistes (environ 740 000).
+  consommation:
+    "10.1": "Transformation et conservation de la viande"
+    "10.2": "Transformation et conservation de poisson, crustacés et mollusques"
+    "10.3": "Transformation et conservation de fruits et légumes"
+    "10.4": "Fabrication d'huiles et graisses végétales et animales"
+    "10.5": "Fabrication de produits laitiers"
+    "10.6": "Travail des grains ; fabrication de produits amylacés"
+    "10.7": "Fabrication de produits de boulangerie-pâtisserie et de pâtes alimentaires"
+    "10.8": "Fabrication d'autres produits alimentaires"
+    "10.9": "Fabrication d'aliments pour animaux"
+    "11": "Fabrication de boissons"
+    "12": "Fabrication de produits à base de tabac"
+    "13": "Fabrication de textiles"
+    "14": "Industrie de l'habillement"
+    "15": "Industrie du cuir et de la chaussure"
+    "20.4": "Fabrication de savons, de produits d'entretien et de parfums"
+    "21": "Industrie pharmaceutique"
+    "27.5": "Fabrication d'appareils ménagers"
+    "31": "Fabrication de meubles"
+    "32": "Autres industries manufacturières (bijouterie, instruments, sport, jeux et jouets…)"
+    "46.17A": "Centrale d'achat alimentaire"       # Biocoop, Galec (E.Leclerc), Coopérative U
+    "46.19A": "Centrale d'achat non alimentaire"
+    "46.3": "Commerce de gros alimentaire, boissons et tabac"
+    "46.4": "Commerce de gros de biens domestiques"
+    "47.1": "Commerce de détail en magasin non spécialisé"
+    "47.2": "Commerce de détail alimentaire en magasin spécialisé"
+    "47.4": "Commerce de détail d'équipements informatiques et de communication"
+    "47.5": "Commerce de détail d'autres équipements du foyer"
+    "47.6": "Commerce de détail de biens culturels et de loisirs"
+    "47.7": "Autres commerces de détail en magasin spécialisé"
+    "47.9": "Commerce de détail hors magasin (vente à distance…)"
+    "77.40Z": "Location-bail de propriété intellectuelle (marques…)"   # ITM Entreprises (Intermarché)
+  # 47.9 : 180 000 sociétés sans salarié déclaré, surtout de petites boutiques
+  # en ligne ; on ne garde que celles qui déclarent des salariés (≈ 11 000).
+  consommation_avec_salaries: ["47.9"]
+  # Grandes entreprises (catégorie GE de l'Insee, attribuée au niveau du
+  # groupe) de toute activité : Decathlon SE est classée 68.20B (location de
+  # biens immobiliers), un code trop large pour être importé en entier.
+  toutes_activites_categories: ["GE"]
   # Unités retenues : actives, diffusibles, personnes morales.
   etat: A
   exclure_categories_juridiques: ["1000"]   # entrepreneurs individuels

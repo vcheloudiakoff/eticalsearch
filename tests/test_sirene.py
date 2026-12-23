@@ -60,3 +60,40 @@ def test_fiche_dit_que_sirene_ne_connait_pas_les_actionnaires():
     f = fiche.construire(e["id"], ctx, {})
     assert f["detention"]["message"] == fiche.AUCUN_DETENTEUR
     assert "actionnaires" in f["detention"]["precision"]
+
+
+def test_consommation_par_groupes_naf(tmp_path):
+    """Groupes de la NAF : « 47.7 » couvre « 47.71Z », « 14 » couvre « 14.13Z » ;
+    vente à distance (47.9) gardée seulement avec des salariés."""
+    import csv
+    entete = (Path(__file__).parent / "fixtures" / "sirene.csv").read_text("utf-8").splitlines()[0].split(",")
+
+    def ligne(siren, nom, code, tranche=""):
+        l = dict.fromkeys(entete, "")
+        l.update(siren=siren, statutDiffusionUniteLegale="O", etatAdministratifUniteLegale="A",
+                 denominationUniteLegale=nom, categorieJuridiqueUniteLegale="5710",
+                 activitePrincipaleUniteLegale=code, nomenclatureActivitePrincipaleUniteLegale="NAFRev2",
+                 trancheEffectifsUniteLegale=tranche)
+        return l
+
+    chemin = tmp_path / "sirene.csv"
+    with chemin.open("w", encoding="utf-8", newline="") as f:
+        w = csv.DictWriter(f, entete)
+        w.writeheader()
+        w.writerows([ligne("100000001", "ENSEIGNE BIO", "47.29Z", "12"),
+                     ligne("100000002", "SLIP TEST", "14.13Z"),
+                     ligne("100000003", "BOUTIQUE EN LIGNE", "47.91B", "00"),
+                     ligne("100000004", "VPC AVEC SALARIES", "47.91B", "11"),
+                     ligne("100000005", "RESTAURANT", "56.10A", "11"),
+                     ligne("100000006", "EDITEUR", "58.11Z", "11"),
+                     ligne("100000007", "PAS UN COMMERCE", "47.30Z", "11"),
+                     {**ligne("100000008", "GRAND GROUPE", "68.20B", "52"), "categorieEntreprise": "GE"},
+                     {**ligne("100000009", "SCI", "68.20B", "00"), "categorieEntreprise": "PME"}])
+    config = {**CONFIG, "consommation": {"47.2": "Commerce de détail alimentaire", "14": "Habillement",
+                                         "47.9": "Hors magasin"},
+              "consommation_avec_salaries": ["47.9"], "toutes_activites_categories": ["GE"]}
+    r = sirene.normaliser_source(chemin, config, "2026-12-23T00:00:00+00:00")
+    retenues = {e.identifiants["siren"]: e.attributs["sirene"]["activite_libelle"] for e in r["entites"]}
+    assert retenues == {"100000001": "Commerce de détail alimentaire", "100000002": "Habillement",
+                        "100000004": "Hors magasin", "100000006": "Édition de livres",
+                        "100000008": "68.20B"}  # grande entreprise : code exact, faute de libellé

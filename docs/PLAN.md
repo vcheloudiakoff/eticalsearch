@@ -355,6 +355,26 @@ la « Licence de réutilisation des informations du RNE » (2024, homologuée) :
   - art. 3 : usage « personnel pour ses besoins propres » du service de
     recherche ; la réutilisation relève de la licence (art. 4.4, 6.4).
 
+### Entreprises de consommation dans Sirene (23/12/2026)
+
+Le bilan du 23/12/2026 a montré que Biocoop, Decathlon ou Le Slip Français
+étaient introuvables : seuls l'édition, l'audiovisuel et les holdings étaient
+importés. Ajouté (`config/sources.yaml`, `consommation`), par groupes de la
+NAF : industries alimentaires, boissons, tabac, textile, habillement, cuir,
+cosmétiques, pharmacie, électroménager, meubles, jouets et articles de sport ;
+commerce de gros de biens de consommation ; commerce de détail (vente à
+distance seulement avec salariés) ; centrales d'achat (46.17A, 46.19A : Biocoop,
+Galec, Coopérative U) ; détenteurs de marques (77.40Z : ITM Entreprises) ; et
+les grandes entreprises (catégorie GE) de toute activité (Decathlon SE est en
+68.20B). Base locale : 957 680 entités (contre 406 743), index de 320 Mo,
+import en 4 min avec 4,3 Gio de mémoire au plus (conteneur d'import), sans
+annonces BODACC pour ces sociétés.
+
+Reste : une **enseigne** n'est pas le nom de sa tête de réseau. « Intermarché »
+donne 922 magasins indépendants (nom d'usage « INTERMARCHE ») et pas ITM
+Entreprises ; idem Leclerc (Galec), Super U (Coopérative U), Cultura
+(Socultur). À traiter avec les marques (étape 2).
+
 ### Accès au registre (décidé le 22/12/2026)
 
 Constat : la limite de 10 requêtes par minute était respectée, mais n'importe

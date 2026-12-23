@@ -4,7 +4,7 @@ FROM python:3.13-slim
 # décidé le 22/12/2026) : Tesseract 5 de Debian trixie avec le français, et
 # pdftoppm (poppler-utils) pour rendre les pages en image.
 RUN apt-get update \
- && apt-get install -y --no-install-recommends tesseract-ocr tesseract-ocr-fra poppler-utils \
+ && apt-get install -y --no-install-recommends tesseract-ocr tesseract-ocr-fra poppler-utils tzdata \
  && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
 COPY pyproject.toml ./

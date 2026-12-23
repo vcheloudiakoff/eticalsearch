@@ -739,6 +739,10 @@ def test_administration_reservee(api_inpi):
         time.sleep(0.1)
     assert client.appels[0] == ("fiche", "123456789")
     assert app.get("/api/admin/registre").json()["liste"] == []
+    # hors de la base : permis à l'administrateur si la clé du SIREN est valide
+    assert app.post("/api/admin/registre/334806502").status_code == 200
+    assert app.post("/api/admin/registre/999999999").status_code == 404
+    assert app.post("/api/registre/334806502").status_code == 404  # pas aux visiteurs
     app.post("/api/admin/deconnexion")
     assert app.get("/api/admin/registre").status_code == 401
 

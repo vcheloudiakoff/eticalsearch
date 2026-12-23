@@ -60,7 +60,7 @@ from .. import articles, fiche, index, isbn as isbn_mod
 from ..admin import Acces, TropDEssais
 from ..dossiers import Dossiers
 from ..graphe import Graphe
-from ..inpi import mesure as inpi_mesure, registre as inpi_registre
+from ..inpi import comptes as inpi_comptes, mesure as inpi_mesure, registre as inpi_registre
 from ..inpi.client import Client as ClientInpi
 from ..inpi.service import MemoireCompteur, Registre, journal as journal_inpi
 from ..modele import GENRES
@@ -506,7 +506,11 @@ def creer_app(es: Elasticsearch | None = None, prefixe: str | None = None,
     @app.post("/api/admin/registre/{siren}")
     def admin_consulter(siren: str, request: Request):
         admin_requis(request)
-        siren = siren_connu(siren)
+        # l'administrateur peut consulter une société absente de la base (ex.
+        # Hyteck, derrière Aroma-Zone, classée hors des secteurs importés) :
+        # elle aura sa fiche, comme les sociétés trouvées par la remontée
+        if not inpi_comptes.siren_valide(siren):
+            siren = siren_connu(siren)  # clé invalide : seulement une société de la base
         if not registre.actif:
             raise HTTPException(503, "registre non configuré sur ce serveur (identifiants INPI absents)")
         return registre.consulter_maintenant(siren)

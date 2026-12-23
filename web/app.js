@@ -118,7 +118,9 @@ function pageRecherche() {
           "Wikidata a plusieurs éléments à ce nom ; chacun est donné tel quel :"));
         return h("li", { class: "autres" }, reseaux, det);
       })();
-      liste.replaceChildren(...principaux.map(ligne), blocEnseigne,
+      // le groupe des magasins juste après le meilleur résultat, pas en bas de page
+      const lignes = principaux.map(ligne);
+      liste.replaceChildren(...lignes.slice(0, 1), blocEnseigne, ...lignes.slice(1),
         autres.length ? h("li", { class: "autres" }, h("details", { open: principaux.length ? null : "" },
           h("summary", {}, `Autres sociétés au nom proche : holdings, sociétés familiales ou patrimoniales (${autres.length})`),
           h("p", { class: "note" }, "Elles détiennent souvent d'autres sociétés sans rien vendre elles-mêmes. "

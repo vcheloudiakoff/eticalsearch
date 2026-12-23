@@ -132,9 +132,11 @@ def _par_alias_seulement(q: str) -> dict:
     q = nettoyer(q)
     return {"bool": {"must": [{"bool": {"should": [{"match_phrase": {"alias": q}},
                                                    {"match": {"alias.colle": q}}]}}],
-                     "must_not": [{"match_phrase": {"nom": q}}, {"match": {"nom.colle": q}},
-                                  # tête de réseau ou filiale du groupe, pas un magasin
-                                  {"terms": {"attributs.sirene.categorie_entreprise": ["grande entreprise", "ETI"]}}]}}
+                     # pas de filtre sur la catégorie d'entreprise : Sirene la calcule au
+                     # niveau du groupe, un magasin franchisé peut être « grande entreprise »
+                     # (32 magasins Intermarché le 23/12/2026) ; la tête du réseau est donnée
+                     # par Wikidata (reseau.py)
+                     "must_not": [{"match_phrase": {"nom": q}}, {"match": {"nom.colle": q}}]}}
 
 
 def enseigne(es: Elasticsearch, q: str, prefixe: str = "") -> dict | None:

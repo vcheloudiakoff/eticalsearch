@@ -33,12 +33,20 @@ def _yaml(nom: str) -> dict:
         return yaml.safe_load(f) or {}
 
 
-def charger_wikidata() -> dict:
+def charger_wikidata(entites_sirene: list | None = None) -> dict:
+    """`entites_sirene` : pour chercher dans Wikidata les enseignes (noms
+    d'usage) portées par de nombreuses sociétés ; sans elles, la dernière
+    extraction des enseignes est reprise s'il y en a une."""
     sources, regles = _yaml("sources.yaml"), _yaml("rapprochements.yaml")
+    config = sources["wikidata"]
     t = regles.get("mdiplo_sirene") or {}
     sirens = sorted({str(s) for s in [*(t.get("surs") or {}).values(), *(t.get("a_confirmer") or {}).values()]})
-    chemin = wikidata.telecharger_source(sources["wikidata"], DATA / "raw", sirens)
-    return wikidata.normaliser_source(chemin, sources["wikidata"])
+    chemin = wikidata.telecharger_source(config, DATA / "raw", sirens)
+    ens = None
+    if config.get("enseignes"):
+        noms = wikidata.enseignes_sirene(entites_sirene or [], int(config["enseignes"].get("seuil", 10)))
+        ens = wikidata.telecharger_enseignes(config, DATA / "raw", noms)
+    return wikidata.normaliser_source(chemin, config, ens)
 
 
 def charger_openfoodfacts() -> dict | None:
@@ -184,7 +192,7 @@ def main(argv: list[str] | None = None) -> int:
     off = None if args.sans_off or args.commande == "proposer" else charger_openfoodfacts()
     m, c, s, b = charger(avec_sirene=not args.sans_sirene and args.commande != "proposer", off=off,
                          avec_etablissements=not args.sans_etablissements)
-    w = charger_wikidata()
+    w = charger_wikidata(s["entites"] if s else None)
     regles = _yaml("rapprochements.yaml")
     if args.commande == "proposer":
         sys.stdout.write(fusion.proposer(m, c, regles))

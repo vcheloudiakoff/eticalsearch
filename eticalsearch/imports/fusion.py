@@ -242,6 +242,10 @@ def ajouter_wikidata(entites: dict, liens: list, faits: list, wd: dict, rapproch
                 if entites[eid].identifiants.get("qid") else None))
     journal.append(f"Wikidata : {ajoutes} liens ajoutés, {sum(len(v) for v in a_cote.values())} "
                    f"donnés à côté (sociétés déjà décrites par une autre source : {len(a_cote)})")
+    doutes = [a for a in wd.get("avertissements") or [] if a.startswith("enseigne ")]
+    if wd.get("enseignes") or doutes:
+        journal.append(f"Wikidata : {len(wd.get('enseignes') or {})} enseignes rattachées à un élément de même nom, "
+                       f"{len(doutes)} laissées sans rattachement (plusieurs éléments possibles)")
     return journal
 
 

@@ -72,3 +72,10 @@ def cle_societe(nom: str) -> str:
     except ValueError:
         return ""
     return _FORME_FIN.sub("", _FORME_DEBUT.sub("", s))
+
+
+def cle_enseigne(nom: str) -> str:
+    """Forme de comparaison d'une enseigne : sans accents, casse, espaces ni
+    ponctuation (« E.Leclerc » = « E LECLERC » = « e-leclerc »). Deux noms ne
+    sont rapprochés que si ces formes sont égales : jamais d'approximation."""
+    return re.sub(r"\W|_", "", normaliser(nom))

@@ -9,7 +9,16 @@ Au moment de l'import seulement (le site n'interroge jamais Wikidata) :
    de fin passée) ; part (P1107) et date (P585) quand elles sont données ;
 3. nom, SIREN (P1616), pays et nature (personne ou non) de chaque élément ;
 4. les éléments portant les SIREN de la table mdiplo_sirene, pour confirmer
-   les rapprochements douteux.
+   les rapprochements douteux ;
+5. (23/12/2026) les enseignes : pour chaque nom d'usage porté par au moins
+   `enseignes.seuil` sociétés Sirene (« INTERMARCHE », 808 magasins), les
+   éléments dont un libellé ou un alias est exactement ce nom (sans accents,
+   casse, espaces ni ponctuation), puis leurs détenteurs comme en 2, avec en
+   plus l'« exploitant » (P137) de l'enseigne. Un élément n'est retenu que
+   s'il est français (P17) ou une chaîne de magasins (classes de la config),
+   et s'il dit quelque chose de sa détention (P749, P127, P137) ou a un SIREN.
+   Plusieurs éléments pour un même nom : le seul français s'il n'y en a qu'un,
+   sinon aucun (doute, noté dans l'extraction).
 
 Par l'API classique (recherche, wbgetentities), requêtes espacées, refus
 respectés ; l'extraction gardée dans data/raw/wikidata est réutilisée pendant
@@ -33,7 +42,7 @@ from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
 from ..modele import Entite, Lien, Source
-from ..normalisation import nettoyer
+from ..normalisation import cle_enseigne, nettoyer
 
 SOURCE_ID = "wikidata"
 AGENT = "Eticalsearch/0.1 (logiciel libre, AGPL-3.0)"
@@ -115,11 +124,11 @@ def chercher_tous(requeter, expression: str) -> list[str]:
     return sortie
 
 
-def lire_elements(requeter, qids: list[str]) -> dict:
+def lire_elements(requeter, qids: list[str], props: str = "labels|descriptions|claims") -> dict:
     sortie = {}
     for i in range(0, len(qids), PAR_LOT):
         d = requeter(action="wbgetentities", ids="|".join(qids[i:i + PAR_LOT]),
-                     props="labels|descriptions|claims", languages="fr|en")
+                     props=props, languages="fr|en")
         sortie.update({q: e for q, e in d.get("entities", {}).items() if "missing" not in e})
     return sortie
 
@@ -165,6 +174,58 @@ def _infos(e: dict) -> dict:
             "description": (desc.get("fr") or {}).get("value")}
 
 
+def _declarations(q: str, e: dict, props: tuple[str, ...]) -> list[dict]:
+    sortie = []
+    for prop in props:
+        for c in meilleures(e, prop):
+            cible = _valeur(c["mainsnak"])
+            if not (isinstance(cible, str) and cible.startswith("Q")):
+                continue
+            refs = [_valeur(s) for r in c.get("references", []) for s in r.get("snaks", {}).get("P854", [])]
+            sortie.append({
+                "e": q, "prop": prop, "cible": cible, "part": _qualif(c, "P1107"),
+                "date": _date_wd(_qualif(c, "P585")), "debut": _date_wd(_qualif(c, "P580")),
+                "fin": _date_wd(_qualif(c, "P582")), "ref": refs[0] if refs else None})
+    return sortie
+
+
+def remonter(requeter, graines: list[str], profondeur: int, deja: dict | None = None,
+             props_graines: tuple[str, ...] = ("P749", "P127")) -> tuple[list[dict], dict]:
+    """Déclarations de détention des graines et de leurs détenteurs, niveau par
+    niveau ; infos (nom, SIREN, pays…) de chaque élément rencontré. `deja` :
+    éléments déjà lus (wbgetentities), pour ne pas les relire."""
+    declarations, elements, a_voir = [], dict(deja or {}), list(graines)
+    vus: set[str] = set()
+    for niveau in range(profondeur):
+        a_voir = sorted(q for q in set(a_voir) if q not in vus)
+        if not a_voir:
+            break
+        print(f"Wikidata : niveau {niveau + 1}, {len(a_voir)} éléments…", file=sys.stderr, flush=True)
+        elements.update(lire_elements(requeter, [q for q in a_voir if q not in elements]))
+        suivants = []
+        for q in a_voir:
+            vus.add(q)
+            e = elements.get(q)
+            if e is None:
+                continue
+            # l'« exploitant » (P137) ne vaut que pour une enseigne, pas pour ses détenteurs
+            decl = _declarations(q, e, props_graines if niveau == 0 else ("P749", "P127"))
+            declarations += decl
+            suivants += [d["cible"] for d in decl]
+        a_voir = suivants
+    # éléments cités mais pas encore lus (au-delà de la profondeur) : nom seulement
+    manquants = sorted({d["cible"] for d in declarations} - set(elements))
+    elements.update(lire_elements(requeter, manquants))
+    utiles = set(graines) | {d["cible"] for d in declarations}
+    infos = {q: _infos(e) for q, e in elements.items() if q in utiles}
+    pays = sorted({p for i in infos.values() for p in i["pays_qid"] if p})
+    noms_pays = {q: ((e.get("labels", {}).get("fr") or {}).get("value"))
+                 for q, e in lire_elements(requeter, pays).items()}
+    for i in infos.values():
+        i["pays"] = "|".join(n for p in i.pop("pays_qid") if (n := noms_pays.get(p))) or None
+    return declarations, infos
+
+
 def extraire(config: dict, sirens_a_verifier: list[str], requeter) -> dict:
     """Interroge Wikidata ; renvoie l'extraction brute (JSON sérialisable)."""
     print("Wikidata : maisons d'édition françaises…", file=sys.stderr, flush=True)
@@ -172,37 +233,7 @@ def extraire(config: dict, sirens_a_verifier: list[str], requeter) -> dict:
                       for q in chercher_tous(requeter, f"haswbstatement:P31={c} haswbstatement:P17=Q142")}
                      # éditeurs français qui ont un préfixe ISBN, quelle que soit leur classe
                      | set(chercher_tous(requeter, "haswbstatement:P3035 haswbstatement:P17=Q142")))
-    declarations, elements, a_voir = [], {}, list(graines)
-    for niveau in range(config.get("profondeur_max", 6)):
-        a_voir = sorted(q for q in set(a_voir) if q not in elements)
-        if not a_voir:
-            break
-        print(f"Wikidata : niveau {niveau + 1}, {len(a_voir)} éléments…", file=sys.stderr, flush=True)
-        lus = lire_elements(requeter, a_voir)
-        elements.update(lus)
-        suivants = []
-        for q, e in lus.items():
-            for prop in ("P749", "P127"):
-                for c in meilleures(e, prop):
-                    cible = _valeur(c["mainsnak"])
-                    if not (isinstance(cible, str) and cible.startswith("Q")):
-                        continue
-                    refs = [_valeur(s) for r in c.get("references", []) for s in r.get("snaks", {}).get("P854", [])]
-                    declarations.append({
-                        "e": q, "prop": prop, "cible": cible, "part": _qualif(c, "P1107"),
-                        "date": _date_wd(_qualif(c, "P585")), "debut": _date_wd(_qualif(c, "P580")),
-                        "fin": _date_wd(_qualif(c, "P582")), "ref": refs[0] if refs else None})
-                    suivants.append(cible)
-        a_voir = suivants
-    # éléments cités mais pas encore lus (au-delà de la profondeur) : nom seulement
-    manquants = sorted({d["cible"] for d in declarations} - set(elements))
-    elements.update(lire_elements(requeter, manquants))
-    infos = {q: _infos(e) for q, e in elements.items()}
-    pays = sorted({p for i in infos.values() for p in i["pays_qid"] if p})
-    noms_pays = {q: ((e.get("labels", {}).get("fr") or {}).get("value"))
-                 for q, e in lire_elements(requeter, pays).items()}
-    for i in infos.values():
-        i["pays"] = "|".join(n for p in i.pop("pays_qid") if (n := noms_pays.get(p))) or None
+    declarations, infos = remonter(requeter, graines, config.get("profondeur_max", 6))
     sirens = {}
     for i in range(0, len(sirens_a_verifier), 20):
         lot = sirens_a_verifier[i:i + 20]
@@ -227,6 +258,136 @@ def telecharger_source(config: dict, dossier_raw: Path, sirens_a_verifier: list[
     chemin = dossier / date.today().isoformat() / "extraction.json"
     extraction = extraire(config, sirens_a_verifier, requeter or Requeteur(
         config.get("intervalle_s", 2), cache=chemin.parent / "reponses"))
+    chemin.parent.mkdir(parents=True, exist_ok=True)
+    chemin.write_text(json.dumps(extraction, ensure_ascii=False), encoding="utf-8")
+    return chemin
+
+
+# --- enseignes ----------------------------------------------------------------------
+# Une enseigne (nom d'usage de centaines de magasins indépendants) n'est pas le
+# nom de sa tête de réseau ; Sirene ne dit rien des propriétaires, Wikidata
+# souvent : « Intermarché » → propriétaire « Groupement Mousquetaires ».
+
+# noms d'usage qui ne sont pas des enseignes (formes juridiques) ; les noms de
+# moins de 4 caractères (sigles : « CDM », « ADP », « APC ») sont écartés aussi :
+# à l'essai, ils désignaient dans Wikidata des laboratoires ou des sociétés
+# sans rapport avec les magasins
+_PAS_ENSEIGNE = {"sarl", "sas", "sasu", "sa", "eurl", "sc", "sci", "scp", "scm", "snc", "selarl",
+                 "ste", "ets", "etablissements", "association", "ass", "gmbh", "bv", "ltd",
+                 "earl", "gaec", "gie", "cabinet", "pharmacie"}
+
+
+def enseignes_sirene(entites, seuil: int) -> dict[str, str]:
+    """Noms d'usage portés par au moins `seuil` sociétés (autres que leur nom
+    légal) : forme de comparaison → forme écrite la plus fréquente."""
+    comptes: dict[str, int] = {}
+    ecrites: dict[str, dict[str, int]] = {}
+    for e in entites:
+        propre = cle_enseigne(e.nom)
+        vues = set()
+        for a in e.alias:
+            k = cle_enseigne(a)
+            if len(k) < 4 or k == propre or k in vues or k in _PAS_ENSEIGNE:
+                continue
+            vues.add(k)
+            comptes[k] = comptes.get(k, 0) + 1
+            ecrites.setdefault(k, {})[a] = ecrites.get(k, {}).get(a, 0) + 1
+    return {k: max(ecrites[k].items(), key=lambda x: (x[1], x[0]))[0]
+            for k, n in sorted(comptes.items()) if n >= seuil}
+
+
+def _noms(e: dict) -> set[str]:
+    return ({cle_enseigne(v["value"]) for v in e.get("labels", {}).values()}
+            | {cle_enseigne(a["value"]) for l in e.get("aliases", {}).values() for a in l})
+
+
+def eligible(e: dict, chaines: set[str], societes: set[str]) -> bool:
+    """Élément qui peut être une enseigne présente en France et qui dit
+    quelque chose de sa détention : une chaîne de magasins (de tout pays :
+    Lidl, Spar), ou une société ou marque française (P17) ; pas un
+    laboratoire, un musée, un navire ou une personne qui porterait le même
+    nom (essai du 23/12/2026 : « CDM », « Centre Leclerc », « Utile »)."""
+    p31 = {_valeur(c["mainsnak"]) for c in meilleures(e, "P31")}
+    if "Q5" in p31:
+        return False
+    francais = "Q142" in {_valeur(c["mainsnak"]) for c in meilleures(e, "P17")}
+    if not (p31 & chaines or (francais and p31 & societes)):
+        return False
+    return any(meilleures(e, p) for p in ("P749", "P127", "P137", "P1616"))
+
+
+def choisir(candidats: dict[str, dict]) -> tuple[list[str], str | None]:
+    """Un nom, plusieurs éléments éligibles. Celui qui est déclaré détenteur ou
+    exploitant d'un autre est écarté : on le retrouve en remontant (la marque
+    « Yves Rocher » a pour exploitant la société Yves Rocher). Restent-ils
+    plusieurs : le seul français s'il n'y en a qu'un, sinon aucun.
+    Renvoie (retenus, raison du doute)."""
+    cibles = {_valeur(c["mainsnak"]) for e in candidats.values()
+              for p in ("P749", "P127", "P137") for c in meilleures(e, p)}
+    restants = {q: e for q, e in candidats.items() if q not in cibles} or candidats
+    if len(restants) <= 1:
+        return sorted(restants), None
+    francais = [q for q, e in restants.items()
+                if "Q142" in {_valeur(c["mainsnak"]) for c in meilleures(e, "P17")}]
+    if len(francais) == 1:
+        return francais, None
+    return [], f"{len(restants)} éléments portent ce nom ({', '.join(sorted(restants))})"
+
+
+def extraire_enseignes(config: dict, noms: dict[str, str], requeter) -> dict:
+    """Pour chaque enseigne (forme de comparaison → forme écrite), les éléments
+    Wikidata de même nom exactement, puis leurs détenteurs."""
+    print(f"Wikidata : {len(noms)} enseignes…", file=sys.stderr, flush=True)
+    candidats: dict[str, set[str]] = {}
+    for cle, ecrite in sorted(noms.items()):
+        d = requeter(action="wbsearchentities", search=ecrite, language="fr", uselang="fr",
+                     limit=10, type="item")
+        for x in d.get("search", []):
+            candidats.setdefault(x["id"], set()).add(cle)
+    props = "labels|aliases|descriptions|claims"
+    lus = lire_elements(requeter, sorted(candidats), props=props)
+    chaines, societes = set(config.get("chaines") or []), set(config.get("societes") or [])
+    par_nom: dict[str, dict[str, dict]] = {}
+    for q, e in lus.items():
+        for cle in candidats[q] & _noms(e):  # vérifié sur les libellés et alias, pas sur la recherche
+            if eligible(e, chaines, societes):
+                par_nom.setdefault(cle, {})[q] = e
+    enseignes, doutes = {}, {}
+    for cle, cands in sorted(par_nom.items()):
+        retenus, doute = choisir(cands)
+        if retenus:
+            enseignes[cle] = retenus
+        else:
+            doutes[cle] = doute
+    graines = sorted({q for qs in enseignes.values() for q in qs})
+    declarations, infos = remonter(requeter, graines, config.get("profondeur_max", 6),
+                                   deja={q: lus[q] for q in graines},
+                                   props_graines=("P749", "P127", "P137"))
+    return {"extrait_le": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+            "noms_cherches": sorted(noms), "enseignes": enseignes, "doutes": doutes,
+            "graines": graines, "declarations": declarations, "infos": infos}
+
+
+def telecharger_enseignes(config: dict, dossier_raw: Path, noms: dict[str, str],
+                          requeter=None) -> Path | None:
+    """Dernière extraction des enseignes si elle a moins de `reutiliser_jours`
+    et couvre tous les noms demandés, sinon une nouvelle. Aucun nom (import
+    sans Sirene) : la dernière extraction, quelle que soit sa date, ou rien."""
+    c = config.get("enseignes") or {}
+    dossier = dossier_raw / SOURCE_ID
+    recentes = sorted(dossier.glob("*/enseignes.json"))
+    if not noms:
+        return recentes[-1] if recentes else None
+    if recentes:
+        jour = recentes[-1].parent.name
+        cherches = set(json.loads(recentes[-1].read_text(encoding="utf-8")).get("noms_cherches") or [])
+        if (date.fromisoformat(jour) >= date.today() - timedelta(days=config.get("reutiliser_jours", 7))
+                and set(noms) <= cherches):
+            return recentes[-1]
+    chemin = dossier / date.today().isoformat() / "enseignes.json"
+    extraction = extraire_enseignes({**c, "profondeur_max": config.get("profondeur_max", 6)}, noms,
+                                    requeter or Requeteur(config.get("intervalle_s", 2),
+                                                          cache=chemin.parent / "reponses"))
     chemin.parent.mkdir(parents=True, exist_ok=True)
     chemin.write_text(json.dumps(extraction, ensure_ascii=False), encoding="utf-8")
     return chemin
@@ -266,8 +427,18 @@ def _jour(valeur: str | None) -> str | None:
     return valeur[:10] if valeur and len(valeur) >= 10 and not valeur.startswith("-") else None
 
 
-def normaliser_source(chemin: Path, config: dict) -> dict:
+def normaliser_source(chemin: Path, config: dict, chemin_enseignes: Path | None = None) -> dict:
+    """`chemin_enseignes` : extraction des enseignes (telecharger_enseignes),
+    ajoutée à celle des maisons d'édition."""
     x = json.loads(chemin.read_text(encoding="utf-8"))
+    editeurs = set(x["graines"])
+    ens = json.loads(chemin_enseignes.read_text(encoding="utf-8")) if chemin_enseignes else {}
+    if ens:
+        deja = {json.dumps(d, sort_keys=True) for d in x["declarations"]}
+        x = {**x, "graines": sorted(editeurs | set(ens["graines"])),
+             "declarations": x["declarations"] + [d for d in ens["declarations"]
+                                                  if json.dumps(d, sort_keys=True) not in deja],
+             "infos": {**ens["infos"], **x["infos"]}}
     infos, extrait = x["infos"], x["extrait_le"][:10]
     aujourdhui = date.fromisoformat(extrait)
     source = Source(
@@ -293,9 +464,17 @@ def normaliser_source(chemin: Path, config: dict) -> dict:
             identifiants={"qid": q, **({"siren": siren} if siren else {})},
             attributs={SOURCE_ID: {k: v for k, v in {
                 "qid": q, "pays": i.get("pays") or None, "description": i.get("description"),
-                "maison_edition": q in x["graines"] or None,
+                "maison_edition": q in editeurs or None,
                 "prefixes_isbn": i.get("prefixes_isbn") or None}.items() if v}},
             sources=[SOURCE_ID])
+
+    # enseignes : forme de comparaison du nom d'usage des magasins, cherchée
+    # telle quelle par la recherche (recherche.py, reseau) ; jamais approchée
+    for cle, qids in sorted((ens.get("enseignes") or {}).items()):
+        for q in qids:
+            attr = entites[qid_vers_id[q]].attributs[SOURCE_ID]
+            if cle not in attr.setdefault("enseigne_de", []):
+                attr["enseigne_de"].append(cle)
 
     liens, avertissements, vus = [], [], set()
     for d in x["declarations"]:
@@ -316,7 +495,7 @@ def normaliser_source(chemin: Path, config: dict) -> dict:
             nature, qualif, brute = "capital", "égal à", _pct(part)
         else:
             nature = "controle"
-            qualif = "société mère" if d["prop"] == "P749" else "propriétaire"
+            qualif = {"P749": "société mère", "P137": "exploitant"}.get(d["prop"], "propriétaire")
             brute = qualif
         if quand:
             brute += f", au {'/'.join(reversed(quand.split('-')))}"
@@ -327,6 +506,10 @@ def normaliser_source(chemin: Path, config: dict) -> dict:
             part_min=part, part_max=part, qualificatif=qualif,
             valeur_brute=brute + " (Wikidata)", date=quand or extrait, source=SOURCE_ID,
             ids_source=[d["e"], d["cible"]] + ([d["ref"]] if d.get("ref") else [])))
+    avertissements += [f"enseigne « {cle} » : aucun élément retenu, {raison}"
+                       for cle, raison in sorted((ens.get("doutes") or {}).items())]
     return {"source": source, "entites": list(entites.values()), "liens": liens,
             "qid_vers_id": qid_vers_id, "sirens": x.get("sirens") or {},
+            "enseignes": {cle: [qid_vers_id[q] for q in qs]
+                          for cle, qs in (ens.get("enseignes") or {}).items()},
             "avertissements": avertissements}

@@ -178,6 +178,33 @@ wikidata:
   # au plus un appel toutes les 2 secondes.
   intervalle_s: 2
   reutiliser_jours: 7
+  # Enseignes (23/12/2026, docs/mesure-wikidata-enseignes.md) : les noms
+  # d'usage portés par au moins `seuil` sociétés Sirene (201 noms au seuil de
+  # 10 le 23/12/2026, sigles de moins de 4 caractères exclus) sont cherchés
+  # dans Wikidata par leur nom exact (libellé ou alias, sans accents, casse,
+  # espaces ni ponctuation). Élément retenu s'il est d'une classe `chaines`
+  # (de tout pays : Lidl, Spar, Burger King…) ou d'une classe `societes` et
+  # français (P17), et s'il a un SIREN ou une « organisation mère » (P749),
+  # un « propriétaire » (P127) ou un « exploitant » (P137).
+  enseignes:
+    seuil: 10
+    chaines:
+      - Q507619     # chaîne de magasins
+      - Q18043413   # chaîne de supermarchés
+      - Q76213979   # chaîne de magasins de proximité
+      - Q27970162   # chaîne de magasins de bricolage
+      - Q76213285   # chaîne de magasins de vêtements
+      - Q76216568   # chaîne de magasins de chaussures
+      - Q108255949  # chaîne de magasins à bas prix (variety store chain)
+      - Q76214980   # chaîne de magasins d'électronique
+      - Q18509232   # chaîne de restauration rapide
+    societes:
+      - Q43229      # organisation (classe de la plupart des sociétés françaises)
+      - Q4830453    # entreprise
+      - Q6881511    # entreprise
+      - Q783794     # compagnie
+      - Q431289     # marque
+      - Q167270     # marque commerciale
 
 # Open Food Facts : marques et sociétés qui les publient, produits vendus en
 # France. Mesure préalable : docs/mesure-open-food-facts.md. L'export change

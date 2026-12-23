@@ -102,3 +102,128 @@ def test_rapprochement_wikidata_vers_entite_inconnue(w):
 def test_proposer_noms_identiques(w):
     texte = fusion.proposer_wikidata(mdiplo_minimal(), w, {})
     assert "Q5: personne:jeanne-exemple  # nom identique" in texte
+
+
+# --- enseignes ----------------------------------------------------------------------
+
+def _el(qid, label, alias=(), p31=(), p17=(), **props):
+    """Élément Wikidata minimal (wbgetentities)."""
+    def decl(p, vals):
+        return [{"rank": "normal", "mainsnak": {"datavalue": {"value": {"id": v} if v.startswith("Q") else v}}}
+                for v in vals]
+    claims = {"P31": decl("P31", p31), "P17": decl("P17", p17),
+              **{p: decl(p, v) for p, v in props.items()}}
+    return {"id": qid, "labels": {"fr": {"value": label}},
+            "aliases": {"fr": [{"value": a} for a in alias]}, "claims": claims}
+
+
+def test_cle_enseigne_exacte_sans_ponctuation():
+    from eticalsearch.normalisation import cle_enseigne
+    assert cle_enseigne("E.Leclerc") == cle_enseigne("E LECLERC") == cle_enseigne("e-leclerc") == "eleclerc"
+    assert cle_enseigne("Intermarché") == "intermarche"
+    assert cle_enseigne("Nature & Découvertes") != cle_enseigne("Nature et Découvertes")
+
+
+def test_enseignes_sirene_seuil_et_forme_ecrite():
+    magasins = [Entite(f"organisation:siren-{i:09d}", f"SAS DISTRIB {i}", "organisation",
+                       alias=["INTERMARCHE" if i else "Intermarché", "SARL"]) for i in range(4)]
+    tete = Entite("organisation:siren-999999999", "INTERMARCHE", "organisation", alias=["INTERMARCHE"])
+    noms = wikidata.enseignes_sirene(magasins + [tete], seuil=3)
+    assert noms == {"intermarche": "INTERMARCHE"}  # forme juridique écartée, nom propre non compté
+    assert wikidata.enseignes_sirene(magasins, seuil=5) == {}
+
+
+def test_eligible_et_choix():
+    ch, so = {"Q507619", "Q18043413"}, {"Q43229"}
+    fr = _el("Q1", "Intermarché", p31=["Q18043413"], p17=["Q142"], P127=["Q2"])
+    etranger_chaine = _el("Q3", "Lidl", p31=["Q507619"], p17=["Q183"], P749=["Q4"])
+    societe_fr = _el("Q9", "Biocoop", p31=["Q43229"], p17=["Q142"], P1616=["382891752"])
+    compagnie = _el("Q5", "Norwegian", alias=["NOZ"], p31=["Q43229"], p17=["Q20"], P749=["Q6"])
+    labo = _el("Q6", "CDM", p31=["Q30262206"], p17=["Q142"], P749=["Q7"])
+    muet = _el("Q7", "Maison de la Presse", p31=["Q43229"], p17=["Q142"])
+    personne = _el("Q8", "Krys", p31=["Q5"], p17=["Q142"], P1616=["123456789"])
+    assert wikidata.eligible(fr, ch, so) and wikidata.eligible(etranger_chaine, ch, so)
+    assert wikidata.eligible(societe_fr, ch, so)
+    assert not wikidata.eligible(compagnie, ch, so)   # société, mais pas française
+    assert not wikidata.eligible(labo, ch, so)        # français, mais ni chaîne ni société
+    assert not wikidata.eligible(muet, ch, so)        # rien sur sa détention
+    assert not wikidata.eligible(personne, ch, so)
+    # la marque exploitée par la société de même nom : la marque est gardée
+    marque = _el("Q10", "Yves Rocher", p31=["Q431289"], p17=["Q142"], P137=["Q11"])
+    societe = _el("Q11", "Yves Rocher", p17=["Q142"], P749=["Q12"], P1616=["808529184"])
+    assert wikidata.choisir({"Q10": marque, "Q11": societe}) == (["Q10"], None)
+    # deux éléments sans lien : le seul français
+    assert wikidata.choisir({"Q1": _el("Q1", "Netto", p17=["Q142"], P749=["Q9"]),
+                             "Q2": _el("Q2", "Netto", p17=["Q35"], P127=["Q9"])}) == (["Q1"], None)
+    # deux français sans lien : aucun
+    retenus, doute = wikidata.choisir({"Q1": _el("Q1", "Champion", p17=["Q142"], P749=["Q8"]),
+                                       "Q2": _el("Q2", "Champion", p17=["Q142"], P127=["Q9"])})
+    assert retenus == [] and "2 éléments" in doute
+
+
+class FauxWikidata:
+    """Répond à wbsearchentities et wbgetentities à partir d'éléments donnés."""
+
+    def __init__(self, elements):
+        self.elements, self.appels = elements, []
+
+    def __call__(self, **p):
+        self.appels.append(p["action"])
+        if p["action"] == "wbsearchentities":
+            mot = p["search"].casefold()
+            return {"search": [{"id": q} for q, e in self.elements.items()
+                               if mot[:4] in e["labels"]["fr"]["value"].casefold()]}
+        if p["action"] == "wbgetentities":
+            return {"entities": {q: self.elements.get(q, {"missing": ""}) for q in p["ids"].split("|")}}
+        raise AssertionError(p)
+
+
+def test_extraire_puis_normaliser_enseignes(tmp_path):
+    elements = {
+        "Q101": _el("Q101", "Intermarché", p31=["Q18043413"], p17=["Q142"], P127=["Q102"]),
+        "Q102": _el("Q102", "Groupement Mousquetaires", p17=["Q142"], P1616=["789169323"]),
+        "Q103": _el("Q103", "Interflora", p17=["Q142"], P127=["Q102"]),  # trouvé par la recherche, autre nom
+        "Q142": _el("Q142", "France"),
+        "Q120": _el("Q120", "Fnac", p31=["Q507619"], p17=["Q142"], P749=["Q121"], P137=["Q122"]),
+        "Q121": _el("Q121", "Fnac Darty", p17=["Q142"], P1616=["055800296"]),
+        "Q122": _el("Q122", "Fnac Darty Participations et Services", p17=["Q142"], P749=["Q123"]),
+        "Q123": _el("Q123", "Tête lointaine"),
+    }
+    faux = FauxWikidata(elements)
+    x = wikidata.extraire_enseignes({"chaines": ["Q507619", "Q18043413"], "profondeur_max": 6},
+                                    {"intermarche": "INTERMARCHE", "fnac": "FNAC"}, faux)
+    assert x["enseignes"] == {"intermarche": ["Q101"], "fnac": ["Q120"]}
+    # l'exploitant (P137) n'est suivi que pour l'enseigne, pas pour ses détenteurs
+    props = {(d["e"], d["prop"], d["cible"]) for d in x["declarations"]}
+    assert ("Q120", "P137", "Q122") in props and ("Q122", "P749", "Q123") in props
+    ens = tmp_path / "enseignes.json"
+    ens.write_text(json.dumps(x), encoding="utf-8")
+    edit = tmp_path / "extraction.json"
+    edit.write_text(json.dumps(EXTRACTION), encoding="utf-8")
+    w = wikidata.normaliser_source(edit, CONFIG, ens)
+    ids = {e.id: e for e in w["entites"]}
+    inter = ids["organisation:wikidata-Q101"]
+    assert inter.attributs["wikidata"]["enseigne_de"] == ["intermarche"]
+    assert "maison_edition" not in inter.attributs["wikidata"]
+    assert inter.nom == "Intermarché"
+    assert "organisation:siren-602060147" in ids  # l'extraction des éditeurs est toujours là
+    liens = {(l.de, l.vers): l for l in w["liens"]}
+    assert liens[("organisation:siren-789169323", "organisation:wikidata-Q101")].qualificatif == "propriétaire"
+    assert liens[("organisation:wikidata-Q122", "organisation:wikidata-Q120")].valeur_brute == "exploitant (Wikidata)"
+    assert w["enseignes"] == {"intermarche": ["organisation:wikidata-Q101"], "fnac": ["organisation:wikidata-Q120"]}
+
+
+def test_telecharger_enseignes_reutilise_si_noms_couverts(tmp_path):
+    from datetime import date
+    dossier = tmp_path / "wikidata" / date.today().isoformat()
+    dossier.mkdir(parents=True)
+    (dossier / "enseignes.json").write_text(json.dumps({"noms_cherches": ["fnac", "intermarche"]}))
+    config = {"enseignes": {"chaines": []}, "reutiliser_jours": 7}
+    jamais = lambda **p: (_ for _ in ()).throw(AssertionError("pas d'appel attendu"))
+    assert wikidata.telecharger_enseignes(config, tmp_path, {"fnac": "FNAC"}, jamais) == dossier / "enseignes.json"
+    # import sans Sirene : la dernière extraction, sans rien demander
+    assert wikidata.telecharger_enseignes(config, tmp_path, {}, jamais) == dossier / "enseignes.json"
+    # un nom nouveau : nouvelle extraction
+    faux = FauxWikidata({})
+    wikidata.telecharger_enseignes(config, tmp_path, {"biocoop": "BIOCOOP"}, faux)
+    assert "wbsearchentities" in faux.appels

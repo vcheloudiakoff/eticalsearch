@@ -469,6 +469,17 @@ avant d'ajouter des règles à la remontée de la chaîne.
   requêtes) ; la règle n'entre dans la remontée qu'après validation.
 - Commissaires aux comptes retirés du décompte « société parmi les
   dirigeants » ; lecture des comptes portée à 400 pages.
+- **Mère dans la remontée** (23/12/2026, après la mesure du 22/12 : 10 mères
+  justes sur 30, aucune fausse) : chaque consultation lit les derniers comptes
+  sociaux (`comptes_lus_max: 1` dans inpi.yaml, une requête de plus). La mère
+  nommée devient un fait daté (« selon ses comptes de l'exercice clos le… »),
+  une piste de remontée, et un lien : « contrôle » pour la consolidation,
+  « au moins 95 % » pour l'intégration fiscale, « N % » pour « capital détenu
+  à N % ». Sans SIREN écrit, il est repris de la seule société de la base qui
+  porte exactement ce nom, forme juridique ôtée, et c'est dit dans la remarque.
+  Plusieurs homonymes (« Les Mousquetaires ») : aucun lien. Forme étrangère
+  (BV, GmbH, Ltd…) : fin de chaîne dite. Sur les mères de la mesure, retrouvés
+  par le nom : Danone, Teract, Financière Palidis, Carrefour, Vivendi, CMA CGM.
 
 ### Étape 3 : moteurs web (vérifié le 18/12/2026)
 

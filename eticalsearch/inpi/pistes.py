@@ -4,6 +4,8 @@ Après la consultation d'une société, on cherche qui pourrait la détenir :
 - les sociétés qui la dirigent (hors commissaires aux comptes) ;
 - les sociétés citées par une mention du greffe sur un apport, une fusion,
   une cession ;
+- la société mère nommée dans ses derniers comptes (SIREN écrit à côté du
+  nom, ou retrouvé par le nom exact dans la base, s'il n'y en a qu'une) ;
 - les holdings de notre base dont le nom reprend un mot distinctif du sien
   (« Groupe Eyrolles » → « Famille Eyrolles Holding »).
 
@@ -40,6 +42,35 @@ def mots_distinctifs(nom: str) -> list[str]:
 DIRIGEANTE = "société dirigeante"
 CITEE = "citée dans une mention d'apport, de cession ou de fusion"
 MEME_NOM = "holding de même nom"
+MERE = "société mère nommée dans ses comptes"
+
+
+def meres_lues(resume: dict) -> list[dict]:
+    """Mères trouvées dans les derniers comptes lus (les plus récents d'abord),
+    sans doublon : [{genre, nom, siren, siren_nom, part_min, ensemble, page,
+    date_cloture}]."""
+    vues, sortie = set(), []
+    for c in sorted(resume.get("comptes_lus") or [], key=lambda c: c.get("date_cloture") or "", reverse=True):
+        for m in c.get("meres") or []:
+            cle = (m["genre"], m.get("siren") or m.get("siren_nom") or m["nom"])
+            if cle not in vues:
+                vues.add(cle)
+                sortie.append({**m, "date_cloture": c.get("date_cloture")})
+    return sortie
+
+
+def siren_par_nom(es, index: str, nom: str, soi: str) -> str | None:
+    """SIREN de la seule organisation de la base qui porte exactement ce nom
+    (forme juridique ôtée) ; aucun si plusieurs la portent."""
+    from .comptes import sans_forme
+    cible = sans_forme(nom)
+    if len(cible) < 3:
+        return None
+    r = es.search(index=index, size=2, source_includes=["identifiants.siren"], query={"bool": {
+        "filter": [{"term": {"genre": "organisation"}}, {"exists": {"field": "identifiants.siren"}}],
+        "should": [{"term": {"nom.exact": cible}}, {"term": {"nom.exact": nom}}], "minimum_should_match": 1}})
+    sirens = {h["_source"]["identifiants"]["siren"] for h in r["hits"]["hits"]}
+    return sirens.pop() if len(sirens) == 1 and soi not in sirens else None
 
 
 def pistes_registre(resume: dict, reglages: dict) -> list[dict]:
@@ -48,6 +79,9 @@ def pistes_registre(resume: dict, reglages: dict) -> list[dict]:
     soi = resume["siren"]
     roles = reglages.get("roles") or {}
     trouves: dict[str, dict] = {}
+    for m in meres_lues(resume):
+        if s := m.get("siren") or m.get("siren_nom"):
+            trouves.setdefault(s, {"siren": s, "nom": None, "motif": MERE})
     for d in resume.get("dirigeants") or []:
         if d.get("type") == "societe" and d.get("siren") and not (roles.get(d.get("role")) or {}).get("controle"):
             trouves.setdefault(d["siren"], {"siren": d["siren"], "nom": d.get("nom"), "motif": DIRIGEANTE})

@@ -307,8 +307,69 @@ def vers_modele(resume: dict, reglages: dict) -> dict:
                           source=SOURCE_ID, url=url))
 
     m = apports_vers_modele(resume, societe, nom_societe, url)
-    return {"entites": entites + m["entites"], "liens": liens + m["liens"],
-            "faits": faits + m["faits"]}
+    mm = meres_vers_modele(resume, societe, nom_societe, url)
+    return {"entites": entites + m["entites"] + mm["entites"], "liens": liens + m["liens"] + mm["liens"],
+            "faits": faits + m["faits"] + mm["faits"]}
+
+
+# --- société mère nommée dans les comptes déposés ----------------------------------
+
+def meres_vers_modele(resume: dict, societe: str, nom_societe: str, url: str) -> dict:
+    """Société mère nommée dans les derniers comptes lus (règle
+    eticalsearch/inpi/comptes.py). Fait toujours ; lien seulement si l'on sait
+    de quelle société il s'agit (SIREN écrit, ou nom exact unique dans la base)."""
+    from . import comptes, pistes
+    siren = resume["siren"]
+    entites, liens, faits = [], [], []
+    for m in pistes.meres_lues(resume):
+        nom = m["nom"].upper()
+        cible = m.get("siren") or m.get("siren_nom")
+        quand = _jj_mm_aaaa(m["date_cloture"]) if m.get("date_cloture") else None
+        ou = f"comptes de l'exercice clos le {quand}" if quand else "derniers comptes"
+        qui = f"{nom} (SIREN {cible})" if cible else nom
+        if m["genre"] == "integration_fiscale":
+            dit = (f"fait partie du groupe d'intégration fiscale dont la tête est {qui}, "
+                   "régime qui suppose une détention d'au moins 95 %")
+        elif m["genre"] == "capital":
+            dit = f"a son capital détenu à {m['part_min']:g} % par {qui}".replace(".", ",")
+        else:
+            dit = f"est incluse dans les comptes consolidés de {qui}"
+            if m.get("ensemble"):
+                dit += f" (ensemble le plus {m['ensemble']})"
+        texte = f"Selon ses {ou}, lus automatiquement (page {m['page']}), {nom_societe} {dit}."
+        if m.get("siren_nom") and not m.get("siren"):
+            texte += " Le SIREN n'est pas écrit dans les comptes : il est retrouvé par le nom exact dans la base."
+        elif not cible and comptes.etrangere(m["nom"]):
+            texte += (" D'après sa forme juridique, cette société est de droit étranger : "
+                      "le registre français ne permet pas de remonter au-dessus.")
+        elif not cible:
+            texte += " Aucune société de la base ne porte exactement ce nom : la chaîne s'arrête ici."
+        cle = cible or re.sub(r"\W+", "-", m["nom"])
+        cible_id = id_societe(cible) if cible else None
+        faits.append(Fait(id=f"{SOURCE_ID}:{siren}:mere:{m['genre']}:{cle}", entite=societe, theme="capital",
+                          nature="rne_comptes_mere", date=m.get("date_cloture") or resume.get("consulte_le", "")[:10],
+                          texte=texte, source=SOURCE_ID, url=url,
+                          references=[{"libelle": nom, "entites": [cible_id]}] if cible_id else []))
+        if not cible_id or cible == siren:
+            continue
+        entites.append(Entite(id=cible_id, nom=nom, genre="organisation",
+                              identifiants={"siren": cible}, sources=[SOURCE_ID]))
+        remarque = ("SIREN retrouvé par le nom exact dans la base, non écrit dans les comptes."
+                    if not m.get("siren") else None)
+        base = dict(id=f"{SOURCE_ID}:{siren}:mere:{m['genre']}:{cible}", de=cible_id, vers=societe,
+                    date=m.get("date_cloture") or "", source=SOURCE_ID, remarque=remarque)
+        if m["genre"] == "integration_fiscale":
+            liens.append(Lien(**base, nature="capital", part_min=95.0, part_max=100.0, qualificatif="au moins",
+                              valeur_brute=f"tête du groupe d'intégration fiscale ({ou}, lus automatiquement)"))
+        elif m["genre"] == "capital":
+            liens.append(Lien(**base, nature="capital", part_min=m["part_min"], part_max=m["part_min"],
+                              qualificatif="égal à",
+                              valeur_brute=f"capital détenu à {m['part_min']:g} % ({ou}, lus automatiquement)"))
+        else:
+            liens.append(Lien(**base, nature="controle", part_min=None, part_max=None,
+                              qualificatif="consolide ses comptes",
+                              valeur_brute=f"incluse dans ses comptes consolidés ({ou}, lus automatiquement)"))
+    return {"entites": entites, "liens": liens, "faits": faits}
 
 
 # --- apports lus dans les actes ---------------------------------------------------

@@ -349,8 +349,8 @@ class Registre:
         self.attente.effacer(siren)
 
     def _par_societe(self) -> int:
-        # fiche, documents, puis quelques actes
-        return 2 + self.reglages.get("actes_lus_max", 0)
+        # fiche, documents, quelques actes, les derniers comptes
+        return 2 + self.reglages.get("actes_lus_max", 0) + self.reglages.get("comptes_lus_max", 0)
 
     def _compteur(self) -> dict | None:
         lim = getattr(self.client, "limiteur", None)
@@ -798,7 +798,8 @@ class Registre:
         self._etape(siren, "lecture de la fiche du registre", etat="en_cours")
         resume = None
         try:
-            resume = self._consulter(siren, comptes_lus_max=self.comptes_mesure if trace["mesure"] else 0,
+            resume = self._consulter(siren, comptes_lus_max=self.comptes_mesure if trace["mesure"]
+                                     else self.reglages.get("comptes_lus_max", 0),
                                      relire_actes=self.actes_mesure or not trace["mesure"])
             if resume:
                 self._noter(racine, siren, {"etat": "fait", "etape": None,
@@ -879,8 +880,21 @@ class Registre:
             resume["comptes_lus"], incomplet = self._lire_comptes(siren, resume["bilans"], comptes_lus_max,
                                                                   resume.get("denomination"))
             resume["lecture_incomplete"] = incomplet
+            self._identifier_meres(siren, resume["comptes_lus"])
         self._ecrire({"siren": siren, "etat": "fait", "consulte_le": horodatage, "resume": resume})
         return resume
+
+    def _identifier_meres(self, siren: str, lus: list[dict]) -> None:
+        """Mère nommée sans SIREN : celui de la seule société de la base qui
+        porte exactement ce nom (aucun s'il y en a plusieurs)."""
+        for c in lus:
+            for m in c.get("meres") or []:
+                if m.get("siren") or "siren_nom" in m:
+                    continue
+                try:
+                    m["siren_nom"] = pistes.siren_par_nom(self.es, f"{self.prefixe}entites", m["nom"], siren)
+                except Exception as e:  # sans index, la mère reste sans SIREN
+                    journal.warning("mère par le nom : %s", type(e).__name__)
 
     def _lire_comptes(self, siren: str, bilans: list[dict], nombre: int,
                       nom: str | None = None) -> tuple[list[dict], bool]:

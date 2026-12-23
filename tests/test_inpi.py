@@ -263,6 +263,10 @@ class FauxClient:
         self.appels.append(("documents", siren))
         return DOCUMENTS
 
+    def pdf_bilan(self, identifiant):
+        self.appels.append(("bilan", identifiant))
+        return pdf_minimal(["Comptes annuels. Bilan actif et passif."])
+
     def pdf_acte(self, identifiant):
         self.appels.append(("acte", identifiant))
         return pdf_minimal([
@@ -325,7 +329,7 @@ def test_file_consulte_garde_et_ne_redemande_pas(es):
     assert reg.traiter_un() == "123456789"
     assert reg.etat("123456789")["etat"] == "fait"
     assert reg.demander("123456789")["etat"] == "fait"  # mémoire partagée
-    assert [a[0] for a in client.appels] == ["fiche", "documents", "acte"]
+    assert [a[0] for a in client.appels] == ["fiche", "documents", "acte", "bilan"]
     (resume,) = reg.tout()
     assert resume["dirigeants"][0]["nom"] == "Dupont"
     h[0] += timedelta(days=91)  # trop ancien : redemandé
@@ -580,7 +584,7 @@ def test_deroule_visible_pas_a_pas(es):
                            unique_dirigeant=True),
         "111222333": fiche("111222333"),
     })
-    reg = Registre(es, "test-inpi-", client, {**REGLAGES, "actes_lus_max": 0})
+    reg = Registre(es, "test-inpi-", client, {**REGLAGES, "actes_lus_max": 0, "comptes_lus_max": 0})
     reg._demarrer = lambda: None
     reg.demander("123456789")
     (racine,) = reg.etat("123456789")["suivi"]
@@ -599,7 +603,7 @@ def test_deroule_visible_pas_a_pas(es):
 # --- accès au registre : liste d'attente, plafond, administrateur (22/12/2026) ---------
 
 def registre_test(es, client, **reglages):
-    reg = Registre(es, "test-inpi-", client, {**REGLAGES, "actes_lus_max": 0, **reglages})
+    reg = Registre(es, "test-inpi-", client, {**REGLAGES, "actes_lus_max": 0, "comptes_lus_max": 0, **reglages})
     reg._demarrer = lambda: None  # pas de fil : traitement à la main
     return reg
 
@@ -898,3 +902,49 @@ def test_prevision_d_une_mesure(es):
     reg.lancer_mesure([{"siren": "123456789"}])
     (l,) = reg.tableau()["liste"]
     assert l["mesure"] and l["remonter"] is False and l["requetes_max"] == 4  # fiche, documents, 2 comptes
+
+
+
+class ClientMere(FauxClient):
+    """Les comptes de 123456789 nomment sa mère : SIREN écrit, ou nom seul."""
+
+    def __init__(self, reponses, texte):
+        super().__init__(reponses)
+        self.texte = texte
+
+    def pdf_bilan(self, identifiant):
+        self.appels.append(("bilan", identifiant))
+        return pdf_minimal(self.texte * 3)
+
+
+def test_mere_des_comptes_devient_piste_et_lien(es):
+    client = ClientMere({"123456789": fiche(), "652014051": fiche("652014051")},
+                        ["Annexe. La societe est incluse dans les comptes consolides de la societe",
+                         "Carrefour SA, 652 014 051 RCS Evry. Comptes consolides disponibles au siege."])
+    reg = registre_test(es, client, comptes_lus_max=1)
+    reg.consulter_maintenant("123456789")
+    assert reg.traiter_un() == "123456789"
+    assert ("bilan", "b1") in client.appels
+    suivi = {p["siren"]: p for p in reg.etat("123456789")["suivi"]}
+    assert suivi["652014051"]["motif"] == pistes.MERE and suivi["652014051"]["etat"] == "en_attente"
+    m = registre.vers_modele(reg.lire("123456789")["resume"], REGLAGES)
+    (lien,) = [l for l in m["liens"] if l.de == "organisation:siren-652014051"]
+    assert lien.nature == "controle" and lien.vers == "organisation:siren-123456789"
+    (f,) = [f for f in m["faits"] if f.nature == "rne_comptes_mere"]
+    assert "incluse dans les comptes consolides de CARREFOUR SA (SIREN 652014051)" in f.texte.replace("é", "e")
+    # consultée à son tour : le lien est prouvé par les comptes de la filiale
+    assert reg.traiter_un() == "652014051"
+    suivi = {p["siren"]: p for p in reg.etat("123456789")["suivi"]}
+    assert suivi["652014051"]["lien"] is True
+
+
+def test_mere_etrangere_fin_de_chaine():
+    resume = {"siren": "123456789", "denomination": "ACTION FRANCE", "consulte_le": "2026-12-23T00:00:00Z", "comptes_lus": [
+        {"date_cloture": "2025-12-31", "meres": [{"genre": "consolidante", "nom": "action holding bv",
+                                                  "siren": None, "siren_nom": None, "part_min": None,
+                                                  "ensemble": "grand", "page": 12}]}]}
+    m = registre.vers_modele({**resume, "dirigeants": [], "observations": [], "bilans": [], "actes": []}, REGLAGES)
+    assert m["liens"] == []
+    (f,) = [f for f in m["faits"] if f.nature == "rne_comptes_mere"]
+    assert "ACTION HOLDING BV" in f.texte and "droit étranger" in f.texte and "31/12/2025" in f.texte
+    assert pistes.pistes_registre(resume, REGLAGES) == []

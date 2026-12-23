@@ -157,6 +157,23 @@ def _mots(nom: str) -> set[str]:
     return {m for m in re.findall(r"[a-z0-9]+", nom) if not re.fullmatch(FORMES, m) and len(m) > 1}
 
 
+ETRANGERES = re.compile(r"\b(?:bv|b\.v\.?|nv|ltd|limited|gmbh|ag|slu|sl|spa|srl|inc|llc|plc)$")
+_FORME_FIN = re.compile(rf"(?:\s+{FORMES}\.?)+$")
+_FORME_DEBUT = re.compile(rf"^(?:{FORMES}\.?\s+)+")
+
+
+def sans_forme(nom: str) -> str:
+    """« sas les mousquetaires » → « les mousquetaires » ; Sirene écrit les
+    dénominations sans la forme juridique."""
+    return _FORME_DEBUT.sub("", _FORME_FIN.sub("", nom.strip())).strip()
+
+
+def etrangere(nom: str) -> bool:
+    """Forme juridique étrangère en fin de nom (« action holding bv ») : le
+    registre français ne permet pas de remonter au-dessus."""
+    return bool(ETRANGERES.search(nom.strip()))
+
+
 def _soi(nom: str, nom_soi: str | None) -> bool:
     """La société se nomme elle-même : le nom trouvé contient tous les mots du
     sien (« France Télévisions SA » pour France Télévisions). « Danone » pour

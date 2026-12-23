@@ -23,6 +23,10 @@ redemander_apres_jours: 90
 # capital, statuts ; les plus utiles puis les plus récents). Une requête
 # chacun : à 10 requêtes par minute, 5 actes = 30 secondes de plus.
 actes_lus_max: 5
+# Derniers comptes lus par société (sociaux, ou simplifiés), une requête : la
+# société mère y est souvent nommée (règle eticalsearch/inpi/comptes.py,
+# décidé le 23/12/2026). 0 pour ne pas les lire.
+comptes_lus_max: 1
 # Après une erreur, attendre avant de réessayer la même société.
 reessayer_apres_heures: 6
 

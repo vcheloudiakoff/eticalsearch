@@ -8,10 +8,15 @@
 <script src="app.js" defer></script>
 </head>
 <body data-page="sources">
-<header class="entete">
-  <a class="marque" href="./">Eticalsearch</a>
-</header>
-<main>
+<header class="entete"><div class="entete-int">
+  <a class="logo" href="./">Eticalsearch</a>
+  <nav class="nav" aria-label="Pages">
+    <a href="./#dossiers" class="optionnel">Dossiers</a>
+    <a href="./#methode" class="optionnel">Méthode</a>
+    <a href="sources.html" aria-current="page">Sources</a>
+  </nav>
+</div></header>
+<main class="page-texte">
   <h1>Sources et licences</h1>
   <p>Chaque information affichée renvoie à l'une de ces sources et porte sa date.
   Aucune source n'en écrase une autre : quand elles divergent, la fiche le montre.</p>
@@ -40,5 +45,9 @@
   <p>Code sous licence AGPL-3.0. Base de données publiée sous licence ODbL 1.0,
   avec l'attribution de chaque source.</p>
 </main>
+<footer class="pied"><div class="pied-int">
+  <p>Des faits sourcés et datés, pas de note. Aucune IA dans la recherche, aucun pistage, aucune publicité.</p>
+  <p><a href="sources.html">Sources et licences</a> · <a href="https://github.com/vcheloudiakoff/eticalsearch">Code source</a> (AGPL-3.0) · données ODbL</p>
+</div></footer>
 </body>
 </html>

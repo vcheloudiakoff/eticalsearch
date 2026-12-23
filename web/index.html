@@ -3,31 +3,99 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Eticalsearch — à qui appartient… ?</title>
+<title>Eticalsearch — qui possède quoi, et ce qu'on leur reproche</title>
 <link rel="stylesheet" href="style.css">
 <script src="app.js" defer></script>
 </head>
 <body data-page="recherche">
-<header class="entete">
-  <a class="marque" href="./">Eticalsearch</a>
-</header>
+<header class="entete"><div class="entete-int">
+  <a class="logo" href="./">Eticalsearch</a>
+  <nav class="nav" aria-label="Pages">
+    <a href="./#dossiers" class="optionnel">Dossiers</a>
+    <a href="./#methode" class="optionnel">Méthode</a>
+    <a href="sources.html">Sources</a>
+  </nav>
+</div></header>
 <main>
-  <h1>À qui appartient… ?</h1>
-  <form id="formulaire" role="search" action="./" method="get">
-    <label for="q" class="discret">Un média, une entreprise, une marque, un produit, ou l'ISBN d'un livre</label>
-    <div class="champ">
-      <input id="q" name="q" type="search" autocomplete="off" autocapitalize="off"
-             spellcheck="false" placeholder="ex. Le Monde, Bolloré, ou l'ISBN d'un livre" autofocus>
-      <button type="submit">Chercher</button>
-    </div>
-  </form>
-  <p id="etat" class="etat" aria-live="polite"></p>
-  <ol id="resultats" class="resultats"></ol>
-  <section id="repli"></section>
+  <section class="accueil-tete">
+    <p class="surtitre">Recherche éthique · sans IA · sans pistage</p>
+    <h1>Qui possède quoi, <em>et ce qu'on leur reproche.</em></h1>
+    <p class="chapo">Une marque, un média, une entreprise ou l'ISBN d'un livre : on remonte la chaîne
+    de détention et on rassemble ce qui est dénoncé, avec la preuve, la réponse de l'entreprise et la date.</p>
+    <form id="formulaire" role="search" action="./" method="get">
+      <label for="q" class="discret">Un média, une entreprise, une marque, un produit, ou l'ISBN d'un livre</label>
+      <div class="champ">
+        <input id="q" name="q" type="search" autocomplete="off" autocapitalize="off"
+               spellcheck="false" placeholder="Carrefour, Le Monde, BFM TV…" autofocus>
+        <button type="submit">Chercher</button>
+      </div>
+    </form>
+    <p class="essais vitrine-essais">Essayez :
+      <a href="?q=Carrefour">Carrefour</a>
+      <a href="?q=Le%20Monde">Le Monde</a>
+      <a href="?q=BFM%20TV">BFM TV</a>
+      <a href="?q=Danone">Danone</a>
+      <a href="?q=TotalEnergies">TotalEnergies</a>
+    </p>
+  </section>
+
+  <div class="zone-resultats">
+    <p id="etat" class="etat etat-recherche" aria-live="polite"></p>
+    <ol id="resultats" class="resultats"></ol>
+    <section id="repli"></section>
+  </div>
+
+  <div class="vitrine">
+    <section id="dossiers" aria-labelledby="t-dossiers">
+      <h2 id="t-dossiers">Dossiers documentés</h2>
+      <p class="intro">Ce qui est reproché à une entreprise, point par point : qui est visé exactement,
+      avec quelle preuve, et ce que l'entreprise répond. Relus à la main, sans verdict.</p>
+      <div id="liste-dossiers" class="grille"><p class="etat">Chargement…</p></div>
+    </section>
+
+    <section id="methode" aria-labelledby="t-methode">
+      <h2 id="t-methode">Comment lire une fiche</h2>
+      <ol class="etapes-lecture">
+        <li><h3>Qui possède</h3>
+          <p>La chaîne de détention, maillon par maillon, jusqu'aux têtes de chaîne, avec la part
+          calculée et la date de chaque source.</p></li>
+        <li><h3>Ce qui est reproché</h3>
+          <p>Chaque accusation séparément, et qui est visé : l'entreprise elle-même, un partenaire,
+          ou l'actionnaire d'un partenaire.</p></li>
+        <li><h3>Avec quelle preuve</h3>
+          <p>Le type de source qui fonde chaque point, la réponse de l'entreprise quand elle existe,
+          et ce que les sources n'établissent pas.</p></li>
+      </ol>
+
+      <h3>Quatre types de preuve</h3>
+      <ul class="echelle">
+        <li><span class="badge badge-p-reconnu">Reconnu par l'entreprise</span>
+          <p>L'entreprise l'a dit ou publié elle-même.</p></li>
+        <li><span class="badge badge-p-officiel">Établi par une institution publique</span>
+          <p>Une décision, une base ou un rapport d'une institution publique.</p></li>
+        <li><span class="badge badge-p-presse">Rapporté par la presse</span>
+          <p>Un média l'a rapporté ; le conditionnel reste de mise s'il n'est que rapporté.</p></li>
+        <li><span class="badge badge-p-denonce">Dénoncé par des organisations</span>
+          <p>Une association, une ONG ou un syndicat l'affirme. Affiché au conditionnel.</p></li>
+      </ul>
+      <p class="note">« Contesté » s'ajoute dès que l'entreprise conteste un point. Aucun point n'est noté ni classé.</p>
+    </section>
+
+    <section aria-labelledby="t-engagements">
+      <h2 id="t-engagements">Nos règles</h2>
+      <div class="engagements">
+        <div><strong>Pas de note</strong><p>Des faits datés et sourcés. Vous jugez.</p></div>
+        <div><strong>Pas d'IA pour répondre</strong><p>Recherche et fiches reposent sur des règles lisibles.</p></div>
+        <div><strong>Pas de pistage</strong><p>Aucune publicité, aucune ressource tierce chargée.</p></div>
+        <div><strong>Données ouvertes</strong><p>Code AGPL-3.0, base publiée sous ODbL.</p></div>
+      </div>
+      <p class="note">« Aucun fait recensé » ne veut jamais dire « rien à signaler ».</p>
+    </section>
+  </div>
 </main>
-<footer class="pied">
-  <p>Des faits sourcés et datés, pas de note. Aucun pistage, aucune publicité.</p>
-  <p><a href="sources.html">Sources et licences</a> · <a href="https://github.com/vcheloudiakoff/eticalsearch">Code source</a> (AGPL-3.0)</p>
-</footer>
+<footer class="pied"><div class="pied-int">
+  <p>Des faits sourcés et datés, pas de note. Aucune IA dans la recherche, aucun pistage, aucune publicité.</p>
+  <p><a href="sources.html">Sources et licences</a> · <a href="https://github.com/vcheloudiakoff/eticalsearch">Code source</a> (AGPL-3.0) · données ODbL</p>
+</div></footer>
 </body>
 </html>

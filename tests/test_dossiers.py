@@ -68,3 +68,11 @@ def test_dossier_herite_du_detenteur(brut):
     assert d.pour(CARREFOUR, [CARREFOUR])[0]["via"] is None
     assert d.pour("marque:exemple") == []
 
+
+
+def test_resumes_pour_l_accueil(brut):
+    r = Dossiers([brut]).resumes()[0]
+    assert r["sujet"]["id"] == CARREFOUR and r["points"] == len(brut["points"])
+    assert sum(r["preuves"].values()) == r["points"]
+    contestes = sum(any(x["position"] == "conteste" for x in p.get("reponses") or []) for p in brut["points"])
+    assert r["contestes"] == contestes

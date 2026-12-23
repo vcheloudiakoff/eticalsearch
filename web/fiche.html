@@ -8,19 +8,23 @@
 <script src="app.js" defer></script>
 </head>
 <body data-page="fiche">
-<header class="entete">
-  <a class="marque" href="./">Eticalsearch</a>
+<header class="entete"><div class="entete-int">
+  <a class="logo" href="./">Eticalsearch</a>
   <form class="mini" role="search" action="./" method="get">
     <label for="q" class="discret">Nouvelle recherche</label>
-    <input id="q" name="q" type="search" autocomplete="off" placeholder="Nouvelle recherche">
+    <input id="q" name="q" type="search" autocomplete="off" placeholder="Chercher une marque, un média…">
   </form>
-</header>
+  <nav class="nav" aria-label="Pages">
+    <a href="./#methode" class="optionnel">Méthode</a>
+    <a href="sources.html" class="optionnel">Sources</a>
+  </nav>
+</div></header>
 <main id="fiche" aria-live="polite">
-  <p class="etat">Chargement…</p>
+  <p class="etat page-texte">Chargement…</p>
 </main>
-<footer class="pied">
-  <p>Des faits sourcés et datés, pas de note. Aucun pistage, aucune publicité.</p>
-  <p><a href="sources.html">Sources et licences</a> · <a href="https://github.com/vcheloudiakoff/eticalsearch">Code source</a> (AGPL-3.0)</p>
-</footer>
+<footer class="pied"><div class="pied-int">
+  <p>Des faits sourcés et datés, pas de note. Aucune IA dans la recherche, aucun pistage, aucune publicité.</p>
+  <p><a href="sources.html">Sources et licences</a> · <a href="https://github.com/vcheloudiakoff/eticalsearch">Code source</a> (AGPL-3.0) · données ODbL</p>
+</div></footer>
 </body>
 </html>

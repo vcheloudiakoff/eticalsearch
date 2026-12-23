@@ -109,7 +109,7 @@ def test_sources(client):
 
 def test_interface_et_politique_de_contenu(client):
     r = client.get("/")
-    assert r.status_code == 200 and "À qui appartient" in r.text
+    assert r.status_code == 200 and "Qui possède quoi" in r.text
     csp = r.headers["content-security-policy"]
     assert "default-src 'self'" in csp
     # Aucune ressource externe. Seules exceptions : des liens cliquables (pas
@@ -150,5 +150,7 @@ def test_dossier_sujet_absent_de_l_index(client, monkeypatch):
     assert f["dossiers"][0]["id"] == "carrefour-israel" and f["dossiers"][0]["via"] is None
     bfm = client.get("/api/entite/media:bfm-tv").json()
     assert bfm["dossiers"] == []
+    # l'accueil liste les dossiers en bref
+    assert [d["sujet"]["id"] for d in client.get("/api/dossiers").json()] == [r["id"]]
     # recherche aussi chez la société détentrice, jamais sur une personne
     assert [r["nom"] for r in bfm["repli_detenteurs"]] == ["CMA CGM"]

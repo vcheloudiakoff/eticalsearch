@@ -155,6 +155,23 @@ class Dossiers:
                 for x in [eid, *(a for a in au_dessus if a != eid)]
                 for d in self.par_sujet.get(x, [])]
 
+    def resumes(self) -> list[dict]:
+        """Tous les dossiers, en bref (page d'accueil) : sujet, nombre de
+        points par type de preuve, points contestés. Les plus récents d'abord."""
+        sortie = []
+        for liste in self.par_sujet.values():
+            for d in liste:
+                points = self._sortie(d, None)["points"]
+                preuves = {k: sum(p["preuve"] == k for p in points) for k in PREUVES}
+                sortie.append({
+                    "id": d["id"], "titre": d["titre"], "relu_le": d["relu_le"],
+                    "sujet": {k: d["sujet"][k] for k in ("id", "nom", "genre")},
+                    "points": len(points), "preuves": {k: n for k, n in preuves.items() if n},
+                    "contestes": sum(p["conteste"] for p in points),
+                    "vises": sorted({p["vise"] for p in points}),
+                })
+        return sorted(sortie, key=lambda x: x["relu_le"], reverse=True)
+
     def _sortie(self, d: dict, via: dict | None) -> dict:
         def src(ids):
             return [{"id": i, **d["sources"][i]} for i in ids]

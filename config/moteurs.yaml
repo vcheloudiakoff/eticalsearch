@@ -31,7 +31,10 @@ moteurs:
 # 18/12/2026 sur Eyrolles : Brave le plus pertinent ; Qwant correct ;
 # DuckDuckGo sans résultat avec la requête complète ; Mojeek a refusé
 # (« automated queries ») le réseau de l'essayeur.
-ordre: [brave, qwant, duckduckgo, mojeek]
+# Mojeek retiré de l'ordre le 23/12/2026 : il répond « 403 » au réseau de
+# Vincent, comme à l'essai du 18/12 (« automated queries ») ; un visiteur
+# peut tomber sur le même refus. Défini plus haut, il revient en l'ajoutant ici.
+ordre: [brave, qwant, duckduckgo]
 
 # Mots génériques en tête de nom : on cherche aussi le nom sans eux
 # (« GROUPE EYROLLES » → aussi « Eyrolles »), les articles parlant rarement

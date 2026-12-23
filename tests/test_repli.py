@@ -23,7 +23,7 @@ def test_intentions_dans_l_ordre_du_brief(reglages):
 
 
 def test_quatre_moteurs_interchangeables(reglages):
-    assert [m.id for m in reglages.moteurs] == ["brave", "qwant", "duckduckgo", "mojeek"]
+    assert [m.id for m in reglages.moteurs] == ["brave", "qwant", "duckduckgo"]
 
 
 @pytest.mark.parametrize("nom, attendu", [
@@ -81,7 +81,7 @@ def test_repli_complet(reglages):
     premiere = r["intentions"][0]
     assert premiere["titre"] == "Qui possède GROUPE EYROLLES ?"
     assert [q["type"] for q in premiere["requetes"]] == ["generale", "sources_choisies", "simplifiee"]
-    assert [l["moteur"] for l in premiere["requetes"][0]["liens"]] == ["brave", "qwant", "mojeek"]
+    assert [l["moteur"] for l in premiere["requetes"][0]["liens"]] == ["brave", "qwant"]
     simple = premiere["requetes"][2]
     assert [l["moteur"] for l in simple["liens"]] == ["duckduckgo"]
     # DuckDuckGo : ni OR ni parenthèses (essai du 18/12/2026)
@@ -158,4 +158,4 @@ def test_brave_sans_reponse_d_ia(reglages):
 
 def test_qwant_en_premier_pour_les_reproches(reglages):
     r = modeles.repli(reglages, "Lactalis", seulement={"controverses"})
-    assert [l["moteur"] for l in r["intentions"][0]["requetes"][0]["liens"]] == ["qwant", "brave", "mojeek"]
+    assert [l["moteur"] for l in r["intentions"][0]["requetes"][0]["liens"]] == ["qwant", "brave"]

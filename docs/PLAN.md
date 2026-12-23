@@ -517,7 +517,10 @@ avant d'ajouter des règles à la remontée de la chaîne.
   de l'inclusion et FINESS, ≈ 3 700 SIREN, six sur dix des associations).
   Écartés faute de liste ouverte avec SIRET : opérateurs habilités de
   l'INAO (AOP, IGP, Label Rouge), labels privés (Demeter, commerce
-  équitable, FSC, PEFC…), agrément ESUS, Tourisme & Handicap.
+  équitable, FSC, PEFC…), agrément ESUS (liste du Trésor illisible :
+  HTTP 403), Tourisme & Handicap. Proposés : signataires de la Charte
+  achats responsables (licence à clarifier), entreprises adaptées par l'API
+  Recherche d'entreprises.
 
 ### Enseignes, marques et pages scannées (23/12/2026)
 

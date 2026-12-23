@@ -21,7 +21,9 @@ classés par l'API Recherche d'entreprises (une requête toutes les 0,5 s).
 | Relations fournisseurs et achats responsables (Médiateur des entreprises) | Licence Ouverte 2.0 | 17 ko | 154 | 150 | toutes (dont ≈ 20 administrations) | **oui** |
 | data·inclusion : SIAE, GEIQ (emplois de l'inclusion), ESAT (FINESS) | Licence Ouverte 2.0 | 21 Mo (xlsx) | 6 500 structures retenues | 3 744 | 100/100 (62 associations, 9 publics) | **oui** |
 | INAO : opérateurs habilités AOP/AOC, IGP, Label Rouge, STG | — | — | — | — | — | **non** (pas publié) |
-| Agrément ESUS | — | — | — | — | — | **non** (voir §5) |
+| Agrément ESUS (DG Trésor) | non vérifiée (HTTP 403) | — | ≈ 2 900 agréments | — | — | **non** (voir §5) |
+| Signataires de la Charte achats responsables | contradictoire (voir §5) | 99 ko | 3 388 | ≈ 3 340 | — | **non**, proposé |
+| Entreprises adaptées (liste nationale) | — | — | — | — | — | **non** (voir §5) |
 | Tourisme & Handicap (DGE) | sans licence / jeu « To-Delete » | — | 3 664 | — | — | **non** |
 | Labels privés (Demeter, commerce équitable, FSC, PEFC…) | voir §5 | — | — | — | — | **non** |
 
@@ -143,7 +145,55 @@ classés par l'API Recherche d'entreprises (une requête toutes les 0,5 s).
 
 ## 5. Labels privés et agréments sans liste ouverte
 
-(à compléter)
+Vérifié le 23/12/2026 sur le site de chaque label (annuaire, mentions
+légales, conditions d'utilisation) et sur data.gouv.fr. Aucun ne publie de
+liste de titulaires sous licence ouverte ; la plupart réservent
+expressément la reproduction ou l'extraction. **Aucun n'est importé.**
+
+| Label | Liste ou annuaire | Conditions | SIRET | Raison |
+|---|---|---|---|---|
+| Commerce Équitable France | pas d'annuaire des titulaires (collectif) | « Tous les droits de reproduction sont réservés » | non | pas de liste, droits réservés |
+| Biopartenaire | espace adhérent seulement | reproduction interdite sauf autorisation écrite | non | pas de liste ouverte |
+| Agri-Éthique | liste de produits, pas d'entreprises | reproduction non autorisée à des fins commerciales | non | idem |
+| Demeter | demeter.fr, carte des adhérents (≈ 330) | utilisation « à des fins autres que personnelles et non commerciales » interdite | non | non commerciale |
+| Nature & Progrès | natureetprogres.org, annuaire (export PDF, YesWiki) | aucune licence affichée (droits réservés par défaut) | non | pas de licence ; à demander à l'association |
+| Bio Cohérence | biocoherence.fr/annuaire | « droit d'usage privé », rediffusion interdite | non | droits réservés |
+| Max Havelaar / Fairtrade | pas de liste française | copie pour usage personnel non commercial | non | non commerciale (annuaire FLOCERT non consulté) |
+| Fair for Life | fairforlife.org, partenaires labellisés ; annuaire Ecocert | reproduction et exploitation interdites | non | droits réservés |
+| Ecocert | certificat.ecocert.com (recherche unitaire) | reproduction interdite (CGU) | — | droits réservés |
+| Bleu-Blanc-Cœur | pas d'annuaire d'entreprises | reproduction interdite sans accord écrit | non | idem |
+| Lucie, label Numérique responsable | agence-lucie.com/fr/labellise | copie interdite sans autorisation écrite | non | idem |
+| Engagé RSE (AFNOR) | vérification certificat par certificat | « toute extraction ou réutilisation des données » interdite | — | idem |
+| Imprim'Vert | imprimvert.fr, annuaire (1 500 à 2 200 imprimeurs) | autorisation préalable pour toute reproduction | non | idem |
+| PEFC | pefc.org/find-certified | API « sous licence, soumis à un abonnement annuel » | non | payant, non ouvert (conditions de data.pefc.org illisibles : domaine injoignable) |
+| FSC | search.fsc.org | « Bulk downloads […] are not allowed under the terms of use » | non | extraction interdite |
+| B Corp | — | — | — | déjà écarté (docs/mesure-engagements.md) |
+
+Agréments et listes publiques examinés en plus :
+
+- **Agrément ESUS** : la DG Trésor publie une « liste nationale des agréments
+  ESUS » (fichier Excel, economie.gouv.fr/dgtresor), environ 2 900 agréments
+  fin 2024 d'après une source tierce ; rien sur data.gouv.fr. La page et le
+  fichier ont renvoyé **HTTP 403** aux requêtes automatiques le 23/12/2026 :
+  licence et présence du SIRET **non vérifiées**. À ouvrir à la main ou à
+  demander (esus-contact@dgtresor.gouv.fr) ; si la liste est sous Licence
+  Ouverte avec SIREN, elle s'ajoute en quelques lignes à
+  imports/engagements.py.
+- **Entreprises adaptées** : pas de liste nationale publiée par le ministère
+  du Travail ; 3 seulement dans data·inclusion. Le jeu « Données des
+  entreprises utilisées dans l'Annuaire des Entreprises » (data.gouv.fr,
+  Licence Ouverte 2.0) porte `est_siae` et `type_siae` (EA, EATT, ESAT,
+  ACI…, source : le marché de l'inclusion), mais pèse 820 Mo (CSV
+  compressé) : au-delà de la limite. L'API Recherche d'entreprises compte
+  5 875 SIREN `est_siae` ; parcourir l'API par ce filtre (≈ 240 requêtes)
+  serait possible : **proposé, non fait**.
+- **Signataires de la Charte relations fournisseurs et achats responsables**
+  (Médiation des entreprises) : 3 388 lignes (SIREN, ORGANISATION), 3 336
+  SIREN de 9 chiffres, sans date de signature. Licence « lov2 » sur
+  data.gouv.fr mais **aucune licence** dans les métadonnées de
+  data.economie.gouv.fr (source du fichier) : contradiction à lever avant
+  import. Une signature est un engagement déclaré par l'entreprise : nature
+  à créer avec la preuve `reconnu`. **Proposé, non importé.**
 
 ## Ce qui n'a pas pu être vérifié
 

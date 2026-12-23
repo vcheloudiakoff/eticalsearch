@@ -1,0 +1,13 @@
+code	product_name	brands	brand_owner	owner	countries_tags	unique_scans_n	manufacturing_places	emb_codes
+3412290070101	Beurre doux	Paysan Breton, Laïta SAS	Laïta	org-laita-s-a-s	en:france	50	Créhen, France	FR 22.049.001 CE
+3412290070200	Emmental râpé	Paysan Breton		org-laita-s-a-s	en:belgium,en:france	80		
+3412290070309	Crème	paysan breton			en:france	5		
+3412290070408	Lait	Paysan Breton		org-laita-s-a-s	en:germany	900		
+1234567890123	Code faux	Paysan Breton		org-laita-s-a-s	en:france	999		
+3000000000014	Biscuit	Duo	Biscuiterie A		en:france	1		
+3000000000021	Biscuit 2	Duo		org-biscuiterie-b	en:france	2		
+3000000000038	Pâte	Homonyme		org-dupont	en:france	3		
+3000000000069	Pâte 2	Homonyme		org-dupont	en:france	4		
+3000000000045	Seule	Petite marque			en:france	1		
+3000000000052	Inconnue	xx:Marque Absente	Société Absente SAS		en:france	1		
+ligne	mal	formée

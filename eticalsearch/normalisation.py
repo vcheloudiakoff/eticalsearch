@@ -54,3 +54,21 @@ def decouper_hors_parentheses(texte: str, separateur: str = "/") -> list[str]:
             courant.append(c)
     morceaux.append("".join(courant))
     return [nettoyer(m) for m in morceaux if nettoyer(m)]
+
+
+# Formes juridiques retirées en tête ou en fin de nom pour comparer deux noms
+# de société (« Laïta SAS », « org-laita-s-a-s » et « LAITA » → « laita »).
+# Rien d'autre n'est retiré : pas de mot « groupe », « France »…
+_FORMES = r"(s-a-s-u|s-a-s|s-a-r-l|s-n-c|s-a|sasu|sas|sarl|snc|eurl|sca|scs|sa|se|gie|scop)"
+_FORME_DEBUT = re.compile(rf"^({_FORMES}-)+")
+_FORME_FIN = re.compile(rf"(-{_FORMES})+$")
+
+
+def cle_societe(nom: str) -> str:
+    """Forme de comparaison d'un nom de société : identifiant (slug) sans la
+    forme juridique en tête ou en fin (un nom fait d'une seule forme reste tel quel)."""
+    try:
+        s = slug(nom)
+    except ValueError:
+        return ""
+    return _FORME_FIN.sub("", _FORME_DEBUT.sub("", s))

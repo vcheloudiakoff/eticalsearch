@@ -144,3 +144,20 @@ def test_etablissements_enseignes_et_secteur(tmp_path):
     assert "200000002" not in par and "200000004" not in par  # sans salarié ; aucun établissement suivi
     # enseigne identique au nom écartée, enseigne nouvelle ajoutée après le nom d'usage
     assert par["200000003"].alias == ["ED TEST", "LIBRAIRIE TEST"]
+
+
+def test_recherche_par_nom_pour_open_food_facts():
+    # « sci-eyrolles » cherché dans l'immobilier (68) : trouvé hors secteurs
+    # importés ; « editions-fermees » : cessée ; « editions-protegees » : non
+    # diffusible ; rien hors des activités demandées
+    r = sirene.normaliser_source(
+        Path(__file__).parent / "fixtures" / "sirene.csv", CONFIG, "2026-12-18T00:00:00+00:00",
+        noms={"sci-eyrolles", "eyrolles", "editions-fermees", "editions-protegees", "radio-asso"},
+        activites_noms=("68", "58"))
+    assert {k: [e.identifiants["siren"] for e in v] for k, v in r["par_nom"].items()} == {
+        "sci-eyrolles": ["111111111"]}
+    assert [e.identifiants["siren"] for e in r["entites"]] == ["775662604", "555555555"]
+
+
+def test_sans_noms_rien_n_est_cherche():
+    assert importer()["par_nom"] == {}

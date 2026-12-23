@@ -69,6 +69,25 @@ d'origine reste dans `qualificatif` et `valeur_brute`.
     chiffrée si le total manque) ; détail dans `eticalsearch/inpi/actes.py`.
   Les rôles n'ont un libellé que si son sens a été vérifié sur un document
   officiel (`config/inpi.yaml`) ; sinon le code est affiché.
+- **Open Food Facts** (export CSV figé par date et empreinte, ODbL 1.0) :
+  produits vendus en France, lus en flux (`eticalsearch/imports/openfoodfacts.py`,
+  mesure préalable dans `docs/mesure-open-food-facts.md`).
+  - entités `marque:<slug>` (au moins `produits_min_par_marque` produits, ou
+    reliées) ;
+  - sociétés citées (`brand_owner`, propriétaire déclaré, rare ; `owner`,
+    compte producteur qui publie la fiche) comparées par nom exact sans forme
+    juridique (`cle_societe`) aux unités Sirene actives des activités
+    `activites_proprietaires` (lues pendant le passage Sirene, ajoutées à la
+    base si absentes) ;
+  - **lien** `marque` société → marque, part non chiffrée, seulement si tous
+    les produits qui citent une société citent la même et si une seule unité
+    Sirene porte ce nom ; sinon **fait** `societes_open_food_facts` (thème
+    capital) avec les sociétés citées et leur nombre de produits ;
+  - produits `produit:ean-<code>` (code GS1 valide, `identifiants.ean`) d'une
+    marque reliée et citant eux-mêmes la société, au plus 200 par marque et
+    100 000 en tout ; lien `marque` marque → produit et fait
+    `fiche_open_food_facts` (thème origine : lieu de fabrication, code
+    emballeur tels qu'écrits, lien vers la fiche). Aucune image importée.
 - **Arcom** : reporté (pas de licence ouverte, voir `docs/PLAN.md` §6).
 
 Aucune source n'écrase une autre : une entité garde la liste de ses sources,

@@ -11,7 +11,7 @@ const NATURES = {
 };
 const SOURCES_COURTES = {
   mdiplo: "mdiplo", carte2025: "carte 2025", sirene: "Sirene", bodacc: "BODACC",
-  inpi: "registre (INPI)", wikidata: "Wikidata",
+  inpi: "registre (INPI)", wikidata: "Wikidata", openfoodfacts: "Open Food Facts",
 };
 const MOIS_COURTS = ["janv.", "févr.", "mars", "avr.", "mai", "juin", "juil.", "août",
   "sept.", "oct.", "nov.", "déc."];
@@ -717,9 +717,10 @@ function legendePreuves(types) {
     acte: "lu automatiquement dans un document déposé au greffe ; à vérifier sur data.inpi.fr.",
     enquete: "d'après la base « Médias français : qui possède quoi ? » du Monde diplomatique et d'Acrimed.",
     wikidata: "encyclopédie collaborative, modifiable par tous ; sa source est citée sur la page de l'élément.",
+    openfoodfacts: "base collaborative des produits ; la société citée est celle qui publie les fiches de la marque, parfois son distributeur en France.",
   };
   return h("div", { class: "legende-preuves note" }, [...types].filter((t) => textes[t]).map((t) =>
-    h("p", {}, badgePreuve({ type: t, libelle: { registre: "Déclaré au registre", acte: "Lu dans des actes", enquete: "Enquête journalistique", wikidata: "Wikidata" }[t] }), " ", textes[t])));
+    h("p", {}, badgePreuve({ type: t, libelle: { registre: "Déclaré au registre", acte: "Lu dans des actes", enquete: "Enquête journalistique", wikidata: "Wikidata", openfoodfacts: "Open Food Facts" }[t] }), " ", textes[t])));
 }
 
 function theme(titre, compte, contenu, ouvert) {

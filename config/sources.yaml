@@ -178,3 +178,49 @@ wikidata:
   # au plus un appel toutes les 2 secondes.
   intervalle_s: 2
   reutiliser_jours: 7
+
+# Open Food Facts : marques et sociétés qui les publient, produits vendus en
+# France. Mesure préalable : docs/mesure-open-food-facts.md. L'export change
+# chaque nuit : « imports telecharger-off » télécharge celui du jour
+# (1,6 Go) dans data/raw/openfoodfacts/<date>/ et affiche la date et
+# l'empreinte à recopier ici. Tant que date_donnees est vide, l'import
+# d'Open Food Facts est sauté (message dans la sortie).
+openfoodfacts:
+  nom: "Open Food Facts"
+  producteur: "Contributeurs d'Open Food Facts (association Open Food Facts)"
+  url: https://world.openfoodfacts.org/data
+  licence: ODbL-1.0
+  licence_url: https://opendatacommons.org/licenses/odbl/1-0/
+  # conditions d'utilisation (world.openfoodfacts.org/terms-of-use) : citer
+  # Open Food Facts avec un lien vers openfoodfacts.org ou vers la fiche du
+  # produit, indiquer la licence, partager à l'identique. Contenus : DbCL 1.0 ;
+  # images : CC BY-SA 3.0 (non importées).
+  attribution: "Open Food Facts (https://world.openfoodfacts.org), contributeurs d'Open Food Facts, base ODbL 1.0, contenus DbCL 1.0"
+  url_telechargement: https://static.openfoodfacts.org/data/en.openfoodfacts.org.products.csv.gz
+  date_donnees:      # ex. "2026-12-23", donné par « imports telecharger-off »
+  sha256:            # idem
+  note: >-
+    Base collaborative : marques, fabricants et codes emballeurs sont saisis
+    par des contributeurs ou par les producteurs eux-mêmes. Le compte
+    producteur qui publie une fiche peut être le distributeur en France
+    plutôt que la société titulaire de la marque.
+  pays: "en:france"
+  # marque sans société reliée : entité créée seulement à partir de ce
+  # nombre de produits vendus en France
+  produits_min_par_marque: 5
+  # produits (code-barres) : ceux d'une marque reliée qui citent eux-mêmes
+  # la société, les plus scannés d'abord
+  produits_par_marque: 200
+  produits_max: 100000
+  # activités (préfixes NAF rév. 2) des sociétés Sirene auxquelles une
+  # société citée peut être rattachée par son nom exact
+  activites_proprietaires:
+    - "01"      # agriculture
+    - "03"      # pêche, aquaculture
+    - "10"      # industries alimentaires
+    - "11"      # fabrication de boissons
+    - "46.1"    # intermédiaires du commerce de gros
+    - "46.3"    # commerce de gros alimentaire
+    - "47.1"    # commerce de détail non spécialisé (enseignes, marques de distributeur)
+    - "64.20Z"  # sociétés holding
+    - "70.10Z"  # sièges sociaux

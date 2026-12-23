@@ -194,7 +194,7 @@ button:disabled { opacity: .45; cursor: default; }
 }
 .badge-registre { background: var(--accord-fond); color: var(--accord-bord); }
 .badge-acte { background: var(--attention-fond); color: var(--attention-bord); }
-.badge-wikidata, .badge-enquete, .badge-autre { background: var(--surface-2); color: var(--doux); }
+.badge-wikidata, .badge-openfoodfacts, .badge-enquete, .badge-autre { background: var(--surface-2); color: var(--doux); }
 
 /* types de preuve */
 .badge-p-reconnu { background: var(--p-reconnu-fond); color: var(--p-reconnu); }

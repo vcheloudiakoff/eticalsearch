@@ -33,7 +33,7 @@ class RapprochementManquant(Exception):
 
 def fusionner(mdiplo: dict, carte: dict | None, rapprochements: dict,
               sirene: dict | None = None, bodacc: dict | None = None,
-              wikidata: dict | None = None) -> dict:
+              wikidata: dict | None = None, openfoodfacts: dict | None = None) -> dict:
     entites = {e.id: e for e in mdiplo["entites"]}
     liens = list(mdiplo["liens"])
     faits: list[Fait] = list(mdiplo["faits"])
@@ -128,6 +128,10 @@ def fusionner(mdiplo: dict, carte: dict | None, rapprochements: dict,
         sources.append(wikidata["source"])
         journal += ajouter_wikidata(entites, liens, faits, wikidata,
                                     (rapprochements or {}).get("wikidata") or {})
+
+    if openfoodfacts is not None:
+        sources.append(openfoodfacts["source"])
+        journal += ajouter_openfoodfacts(entites, liens, faits, openfoodfacts)
 
     if bodacc is not None:
         sources.append(bodacc["source"])
@@ -239,6 +243,28 @@ def ajouter_wikidata(entites: dict, liens: list, faits: list, wd: dict, rapproch
     journal.append(f"Wikidata : {ajoutes} liens ajoutés, {sum(len(v) for v in a_cote.values())} "
                    f"donnés à côté (sociétés déjà décrites par une autre source : {len(a_cote)})")
     return journal
+
+
+def ajouter_openfoodfacts(entites: dict, liens: list, faits: list, off: dict) -> list[str]:
+    """Marques, produits, liens et faits d'Open Food Facts (voir
+    imports/openfoodfacts.py). Les sociétés désignées viennent de Sirene :
+    ajoutées si la base ne les a pas déjà (même identifiant SIREN)."""
+    ajoutees = 0
+    for soc in off["societes"]:
+        if soc.id not in entites:
+            entites[soc.id] = soc
+            ajoutees += 1
+    for e in off["entites"]:
+        if e.id in entites:
+            raise RapprochementManquant(f"Open Food Facts : identifiant en double {e.id}")
+        entites[e.id] = e
+    for l in off["liens"]:
+        if l.de not in entites or l.vers not in entites:
+            raise RapprochementManquant(f"Open Food Facts : lien {l.id} vers une entité inconnue")
+        liens.append(l)
+    faits += off["faits"]
+    return [f"Open Food Facts : {ajoutees} sociétés Sirene ajoutées (citées pour une marque, "
+            f"hors secteurs importés)"]
 
 
 def completer(e: Entite, sir: Entite) -> None:

@@ -128,6 +128,7 @@ PREUVES = {
     "acte": "Lu dans des actes",
     "enquete": "Enquête journalistique",
     "wikidata": "Wikidata",
+    "openfoodfacts": "Open Food Facts",
 }
 
 
@@ -138,8 +139,8 @@ def preuve(l: Lien) -> dict:
         genre = "acte" if ":apport:" in l.id else "registre"
     elif l.source == "mdiplo":
         genre = "enquete"
-    elif l.source == "wikidata":
-        genre = "wikidata"
+    elif l.source in ("wikidata", "openfoodfacts"):
+        genre = l.source
     else:
         genre = "autre"
     return {"type": genre, "libelle": PREUVES.get(genre, l.source)}

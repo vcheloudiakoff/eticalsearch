@@ -30,7 +30,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from ..modele import Entite, Source
-from ..normalisation import nettoyer, normaliser
+from ..normalisation import cle_societe, nettoyer, normaliser
 from .telechargement import sha256, telecharger
 
 SOURCE_ID = "sirene"
@@ -193,7 +193,14 @@ def entite_depuis_ligne(l: dict, secteurs: dict[str, str], groupes: dict[str, st
 
 
 def normaliser_source(chemin: Path, config: dict, date_consultation: str | None = None,
-                      etablissements: Path | None = None) -> dict:
+                      etablissements: Path | None = None,
+                      noms: set[str] | None = None, activites_noms: tuple[str, ...] = ()) -> dict:
+    """Unités retenues par secteur ; et, si `noms` est donné, dans `par_nom`,
+    les unités de toute activité commençant par un préfixe de `activites_noms`
+    (mêmes filtres : actives, diffusibles, personnes morales) dont le nom
+    (`cle_societe`) est dans `noms`. Sert à Open Food Facts : rattacher une
+    société citée par son nom, seulement si ce nom est porté par une seule
+    unité."""
     date_consultation = date_consultation or datetime.now(timezone.utc).isoformat(timespec="seconds")
     secteurs = {str(k): v for k, v in config["secteurs"].items()}
     secteurs |= {str(k): v for k, v in (config.get("holdings") or {}).items()}
@@ -211,10 +218,18 @@ def normaliser_source(chemin: Path, config: dict, date_consultation: str | None 
     alias_max = int((config.get("etablissements") or {}).get("alias_max", 8))
     par_etablissement = 0
     entites, avertissements = [], []
+    par_nom: dict[str, list[Entite]] = {}
+    activites_noms = tuple(str(a) for a in activites_noms)
     lues = 0
     for l in lignes_csv(chemin):
         lues += 1
         code = l["activitePrincipaleUniteLegale"]
+        if noms and code.startswith(activites_noms):
+            cle = cle_societe(l.get("denominationUniteLegale") or "")
+            if (cle in noms and l["etatAdministratifUniteLegale"] == etat
+                    and l["statutDiffusionUniteLegale"] == "O"
+                    and l["categorieJuridiqueUniteLegale"] not in exclues):
+                par_nom.setdefault(cle, []).append(entite_depuis_ligne(l, secteurs, groupes))
         if code not in secteurs:
             g = _groupe(code, groupes)
             if g is None:
@@ -245,5 +260,6 @@ def normaliser_source(chemin: Path, config: dict, date_consultation: str | None 
         "entites": entites,
         "lues": lues,
         "par_etablissement": par_etablissement,
+        "par_nom": par_nom,
         "avertissements": avertissements,
     }

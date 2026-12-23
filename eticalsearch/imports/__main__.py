@@ -3,6 +3,8 @@
     python -m eticalsearch.imports tout       télécharge, fusionne, indexe
     python -m eticalsearch.imports verifier   idem sans écrire l'index (rapport seul)
     python -m eticalsearch.imports proposer   libellés à ajouter à config/rapprochements.yaml
+    python -m eticalsearch.imports telecharger-off   export du jour d'Open Food Facts (1,6 Go),
+                                                     puis recopier date et empreinte dans config
 
 Les fichiers téléchargés sont gardés dans data/raw (une version = un dossier) ;
 le résultat fusionné est écrit dans data/normalise/fusion.json pour relecture.
@@ -19,7 +21,7 @@ from pathlib import Path
 
 import yaml
 
-from . import bodacc, carte2025, fusion, mdiplo, sirene, wikidata
+from . import bodacc, carte2025, fusion, mdiplo, openfoodfacts, sirene, wikidata
 
 RACINE = Path(os.environ.get("ETICALSEARCH_RACINE", Path(__file__).resolve().parents[2]))
 CONFIG = RACINE / "config"
@@ -39,7 +41,20 @@ def charger_wikidata() -> dict:
     return wikidata.normaliser_source(chemin, sources["wikidata"])
 
 
-def charger(avec_sirene: bool = True, avec_etablissements: bool = True) -> tuple[dict, dict, dict | None, dict | None]:
+def charger_openfoodfacts() -> dict | None:
+    """Export Open Food Facts figé par config/sources.yaml ; None (avec un
+    message) tant que la date et l'empreinte n'y sont pas recopiées."""
+    config = _yaml("sources.yaml")["openfoodfacts"]
+    if not config.get("date_donnees"):
+        print("Open Food Facts non importé : date_donnees vide dans config/sources.yaml "
+              "(lancer « imports telecharger-off »).", file=sys.stderr, flush=True)
+        return None
+    print("Lecture d'Open Food Facts (plusieurs minutes)…", file=sys.stderr, flush=True)
+    return openfoodfacts.normaliser_source(openfoodfacts.telecharger_source(config, DATA / "raw"), config)
+
+
+def charger(avec_sirene: bool = True, off: dict | None = None, avec_etablissements: bool = True
+            ) -> tuple[dict, dict, dict | None, dict | None]:
     sources = _yaml("sources.yaml")
     raw = DATA / "raw"
     m = mdiplo.normaliser_source(mdiplo.telecharger_source(sources["mdiplo"], raw), sources["mdiplo"])
@@ -53,7 +68,11 @@ def charger(avec_sirene: bool = True, avec_etablissements: bool = True) -> tuple
             print("Établissements Sirene : téléchargement (3 Go la première fois) et lecture…",
                   file=sys.stderr, flush=True)
         etab = sirene.telecharger_etablissements(sources["sirene"], raw) if avec_etablissements else None
-        s = sirene.normaliser_source(unites, sources["sirene"], etablissements=etab)
+        # sociétés citées par Open Food Facts, cherchées par leur nom exact
+        noms = openfoodfacts.cles_societes(off) if off else None
+        s = sirene.normaliser_source(
+            unites, sources["sirene"], etablissements=etab, noms=noms,
+            activites_noms=tuple((sources.get("openfoodfacts") or {}).get("activites_proprietaires") or ()))
     b = None
     if s is not None:
         # annonces téléchargées pour les secteurs suivis seulement, pas pour
@@ -68,7 +87,8 @@ def charger(avec_sirene: bool = True, avec_etablissements: bool = True) -> tuple
     return m, c, s, b
 
 
-def rapport(m: dict, c: dict, f: dict, sir: dict | None = None, bod: dict | None = None) -> str:
+def rapport(m: dict, c: dict, f: dict, sir: dict | None = None, bod: dict | None = None,
+            off: dict | None = None, off_relie: dict | None = None) -> str:
     lignes = ["# Rapport d'import", ""]
     for s in f["sources"]:
         lignes.append(f"- {s.id} : {s.nom} — données du {s.date_donnees}, version {s.version[:12]}, "
@@ -106,11 +126,27 @@ def rapport(m: dict, c: dict, f: dict, sir: dict | None = None, bod: dict | None
                       f"{len({x.entite for x in bod['faits']})} sociétés")
         for nature, n in sorted(Counter(x.nature for x in bod["faits"]).items()):
             lignes.append(f"  - {nature} : {n}")
+    if off is not None and off_relie is not None:
+        k = off_relie["compte"]
+        n = lambda x: f"{x:,}".replace(",", " ")
+        lignes += ["", "## Open Food Facts", ""]
+        lignes.append(f"- lignes lues : {n(off['lues'])} ; produits vendus en France : {n(off['retenues'])}, "
+                      f"dont avec marque : {n(off['avec_marque'])}, citant une société : {n(off['avec_societe'])}")
+        lignes.append(f"- marques distinctes : {n(len(off['marques']))} ; entités marque créées : {n(k['marques'])}")
+        lignes.append(f"- marques reliées à une société Sirene (lien « marque ») : {n(k['marques_reliees'])}")
+        lignes.append(f"- non reliées : plusieurs sociétés citées {n(k['plusieurs_societes'])}, "
+                      f"nom absent de Sirene {n(k['societe_absente'])}, "
+                      f"nom porté par plusieurs sociétés {n(k['societe_homonymes'])}")
+        lignes.append(f"- noms de société écrits comme marque, écartés : {n(k['marque_nom_de_societe'])}")
+        lignes.append(f"- produits (code-barres) : {n(k['produits'])}"
+                      + (f", {n(k['produits_au_dela_du_plafond'])} au-delà du plafond"
+                         if k["produits_au_dela_du_plafond"] else ""))
     lignes += ["", "## Avertissements", ""]
     avert_sirene = sir["avertissements"] if sir else []
     if len(avert_sirene) > 20:
         avert_sirene = avert_sirene[:20] + [f"… et {len(sir['avertissements']) - 20} autres (Sirene)"]
-    for a in m["avertissements"] + c["avertissements"] + avert_sirene + f["journal"]:
+    avert_off = off["avertissements"] if off else []
+    for a in m["avertissements"] + c["avertissements"] + avert_sirene + avert_off + f["journal"]:
         lignes.append(f"- {a}")
     return "\n".join(lignes) + "\n"
 
@@ -132,13 +168,21 @@ def sauver(f: dict, texte_rapport: str) -> Path:
 def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(prog="imports", description=__doc__,
                                 formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument("commande", choices=["tout", "verifier", "proposer"])
+    p.add_argument("commande", choices=["tout", "verifier", "proposer", "telecharger-off"])
     p.add_argument("--sans-sirene", action="store_true", help="ne pas lire Sirene (plus rapide)")
     p.add_argument("--sans-etablissements", action="store_true",
                    help="ne pas lire les établissements Sirene (3 Go à télécharger la première fois)")
+    p.add_argument("--sans-off", action="store_true", help="ne pas lire Open Food Facts")
     args = p.parse_args(argv)
 
-    m, c, s, b = charger(avec_sirene=not args.sans_sirene and args.commande != "proposer",
+    if args.commande == "telecharger-off":
+        chemin, jour, empreinte = openfoodfacts.telecharger_export_du_jour(
+            _yaml("sources.yaml")["openfoodfacts"], DATA / "raw")
+        print(f"{chemin}\nÀ recopier dans config/sources.yaml (openfoodfacts) :\n"
+              f"  date_donnees: \"{jour}\"\n  sha256: {empreinte}")
+        return 0
+    off = None if args.sans_off or args.commande == "proposer" else charger_openfoodfacts()
+    m, c, s, b = charger(avec_sirene=not args.sans_sirene and args.commande != "proposer", off=off,
                          avec_etablissements=not args.sans_etablissements)
     w = charger_wikidata()
     regles = _yaml("rapprochements.yaml")
@@ -146,12 +190,16 @@ def main(argv: list[str] | None = None) -> int:
         sys.stdout.write(fusion.proposer(m, c, regles))
         sys.stdout.write(fusion.proposer_wikidata(m, w, regles))
         return 0
+    off_relie = None
+    if off is not None:
+        off_relie = openfoodfacts.relier(off, s["par_nom"] if s else None,
+                                         _yaml("sources.yaml")["openfoodfacts"])
     try:
-        f = fusion.fusionner(m, c, regles, s, b, w)
+        f = fusion.fusionner(m, c, regles, s, b, w, off_relie)
     except fusion.RapprochementManquant as e:
         print(e, file=sys.stderr)
         return 2
-    texte = rapport(m, c, f, s, b)
+    texte = rapport(m, c, f, s, b, off, off_relie)
     dossier = sauver(f, texte)
     print(texte)
     print(f"Résultat écrit dans {dossier}")

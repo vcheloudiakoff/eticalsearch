@@ -128,7 +128,7 @@ Limites à garder en tête :
 `manufacturing_places`, `emb_codes`, `countries_tags`, `unique_scans_n`),
 il est le plus petit et se lit en flux avec la bibliothèque standard. Les
 exports sont refaits chaque nuit : l'import fige une date et une empreinte
-(`imports telecharger-off`, puis recopie dans config/sources.yaml).
+(depuis le 23/12/2026 : l'import prend l'export le plus récent, gardé 7 jours ; date et empreinte dans le rapport).
 
 ## Volume proposé
 

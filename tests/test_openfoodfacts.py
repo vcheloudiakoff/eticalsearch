@@ -174,3 +174,19 @@ def test_societe_ecrite_dans_le_champ_des_marques_n_est_pas_une_marque(relie):
     # « Paysan Breton, Laïta SAS » : Laïta est la société citée, pas une marque
     assert "marque:laita-sas" not in par_id(relie)
     assert relie["compte"]["marque_nom_de_societe"] == 1
+
+
+def test_export_recent_reutilise_puis_retelecharge(tmp_path, monkeypatch):
+    from datetime import date
+    config = {"url_telechargement": "https://exemple.invalid/off.csv.gz", "date_donnees": None,
+              "sha256": None, "reutiliser_jours": 7}
+    deja = off.destination(config, tmp_path, "2026-12-20")
+    deja.parent.mkdir(parents=True)
+    deja.write_bytes(b"export")
+    chemin, c = off.export_recent(config, tmp_path, date(2026, 12, 23))
+    assert chemin == deja and c["date_donnees"] == "2026-12-20" and len(c["sha256"]) == 64
+    appels = []
+    monkeypatch.setattr(off, "telecharger", lambda url, dest, *a: (
+        appels.append(dest), dest.parent.mkdir(parents=True, exist_ok=True), dest.write_bytes(b"neuf"))[0] or dest)
+    chemin, c = off.export_recent(config, tmp_path, date(2026, 12, 28))  # 8 jours : trop vieux
+    assert appels and c["date_donnees"] == "2026-12-28" and chemin.read_bytes() == b"neuf"

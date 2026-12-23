@@ -3,8 +3,6 @@
     python -m eticalsearch.imports tout       télécharge, fusionne, indexe
     python -m eticalsearch.imports verifier   idem sans écrire l'index (rapport seul)
     python -m eticalsearch.imports proposer   libellés à ajouter à config/rapprochements.yaml
-    python -m eticalsearch.imports telecharger-off   export du jour d'Open Food Facts (1,6 Go),
-                                                     puis recopier date et empreinte dans config
 
 Les fichiers téléchargés sont gardés dans data/raw (une version = un dossier) ;
 le résultat fusionné est écrit dans data/normalise/fusion.json pour relecture.
@@ -50,15 +48,12 @@ def charger_wikidata(entites_sirene: list | None = None) -> dict:
 
 
 def charger_openfoodfacts() -> dict | None:
-    """Export Open Food Facts figé par config/sources.yaml ; None (avec un
-    message) tant que la date et l'empreinte n'y sont pas recopiées."""
-    config = _yaml("sources.yaml")["openfoodfacts"]
-    if not config.get("date_donnees"):
-        print("Open Food Facts non importé : date_donnees vide dans config/sources.yaml "
-              "(lancer « imports telecharger-off »).", file=sys.stderr, flush=True)
-        return None
-    print("Lecture d'Open Food Facts (plusieurs minutes)…", file=sys.stderr, flush=True)
-    return openfoodfacts.normaliser_source(openfoodfacts.telecharger_source(config, DATA / "raw"), config)
+    """Dernier export d'Open Food Facts (téléchargé s'il a plus de
+    `reutiliser_jours` jours : 1,6 Go) ; date et empreinte dans le rapport."""
+    print("Open Food Facts : export récent (1,6 Go à télécharger s'il manque) et lecture…",
+          file=sys.stderr, flush=True)
+    chemin, config = openfoodfacts.export_recent(_yaml("sources.yaml")["openfoodfacts"], DATA / "raw")
+    return openfoodfacts.normaliser_source(chemin, config)
 
 
 def charger(avec_sirene: bool = True, off: dict | None = None, avec_etablissements: bool = True
@@ -176,19 +171,14 @@ def sauver(f: dict, texte_rapport: str) -> Path:
 def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(prog="imports", description=__doc__,
                                 formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument("commande", choices=["tout", "verifier", "proposer", "telecharger-off"])
+    p.add_argument("commande", choices=["tout", "verifier", "proposer"])
     p.add_argument("--sans-sirene", action="store_true", help="ne pas lire Sirene (plus rapide)")
     p.add_argument("--sans-etablissements", action="store_true",
                    help="ne pas lire les établissements Sirene (3 Go à télécharger la première fois)")
-    p.add_argument("--sans-off", action="store_true", help="ne pas lire Open Food Facts")
+    p.add_argument("--sans-off", action="store_true",
+                   help="ne pas lire Open Food Facts (1,6 Go à télécharger s'il manque)")
     args = p.parse_args(argv)
 
-    if args.commande == "telecharger-off":
-        chemin, jour, empreinte = openfoodfacts.telecharger_export_du_jour(
-            _yaml("sources.yaml")["openfoodfacts"], DATA / "raw")
-        print(f"{chemin}\nÀ recopier dans config/sources.yaml (openfoodfacts) :\n"
-              f"  date_donnees: \"{jour}\"\n  sha256: {empreinte}")
-        return 0
     off = None if args.sans_off or args.commande == "proposer" else charger_openfoodfacts()
     m, c, s, b = charger(avec_sirene=not args.sans_sirene and args.commande != "proposer", off=off,
                          avec_etablissements=not args.sans_etablissements)

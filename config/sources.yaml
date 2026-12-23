@@ -208,10 +208,7 @@ wikidata:
 
 # Open Food Facts : marques et sociétés qui les publient, produits vendus en
 # France. Mesure préalable : docs/mesure-open-food-facts.md. L'export change
-# chaque nuit : « imports telecharger-off » télécharge celui du jour
-# (1,6 Go) dans data/raw/openfoodfacts/<date>/ et affiche la date et
-# l'empreinte à recopier ici. Tant que date_donnees est vide, l'import
-# d'Open Food Facts est sauté (message dans la sortie).
+# chaque nuit : l'import prend le plus récent (voir date_donnees).
 openfoodfacts:
   nom: "Open Food Facts"
   producteur: "Contributeurs d'Open Food Facts (association Open Food Facts)"
@@ -224,8 +221,12 @@ openfoodfacts:
   # images : CC BY-SA 3.0 (non importées).
   attribution: "Open Food Facts (https://world.openfoodfacts.org), contributeurs d'Open Food Facts, base ODbL 1.0, contenus DbCL 1.0"
   url_telechargement: https://static.openfoodfacts.org/data/en.openfoodfacts.org.products.csv.gz
-  date_donnees:      # ex. "2026-12-23", donné par « imports telecharger-off »
-  sha256:            # idem
+  # Vides : l'export le plus récent est pris (téléchargé s'il a plus de
+  # `reutiliser_jours` jours) ; sa date et son empreinte vont dans le rapport
+  # d'import. Les renseigner fige un export précis, contrôlé par l'empreinte.
+  date_donnees:
+  sha256:
+  reutiliser_jours: 7
   note: >-
     Base collaborative : marques, fabricants et codes emballeurs sont saisis
     par des contributeurs ou par les producteurs eux-mêmes. Le compte

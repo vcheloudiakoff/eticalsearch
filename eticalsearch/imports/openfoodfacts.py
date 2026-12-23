@@ -72,9 +72,32 @@ def telecharger_source(config: dict, dossier_raw: Path) -> Path:
     """Fichier figé par config/sources.yaml (date et empreinte)."""
     if not config.get("date_donnees"):
         raise RuntimeError("Open Food Facts : date_donnees non renseignée dans config/sources.yaml "
-                           "(lancer « imports telecharger-off » puis recopier date et empreinte)")
+                           "(laisser vide pour prendre l'export le plus récent)")
     return telecharger(config["url_telechargement"], destination(config, dossier_raw),
                        config.get("sha256"))
+
+
+def export_recent(config: dict, dossier_raw: Path, aujourd_hui: date | None = None) -> tuple[Path, dict]:
+    """L'export à importer et la configuration datée qui va avec.
+
+    L'export change chaque nuit : on ne fige pas son empreinte d'avance (décidé
+    le 23/12/2026). Si `date_donnees` est renseignée, ce fichier-là, contrôlé
+    par son empreinte ; sinon le dernier export déjà téléchargé s'il a moins de
+    `reutiliser_jours` jours, sinon celui du jour. La date et l'empreinte
+    calculée sont écrites dans la source, donc dans le rapport d'import."""
+    if config.get("date_donnees"):
+        return telecharger_source(config, dossier_raw), config
+    aujourd_hui = aujourd_hui or date.today()
+    garder = int(config.get("reutiliser_jours", 7))
+    deja = sorted((p.parent.name for p in (dossier_raw / SOURCE_ID).glob(f"*/{FICHIER}")), reverse=True)
+    recents = [j for j in deja if (aujourd_hui - date.fromisoformat(j)).days < garder]
+    if recents:
+        jour = recents[0]
+        chemin = destination(config, dossier_raw, jour)
+    else:
+        jour = aujourd_hui.isoformat()
+        chemin = telecharger(config["url_telechargement"], destination(config, dossier_raw, jour))
+    return chemin, {**config, "date_donnees": jour, "sha256": sha256(chemin)}
 
 
 def telecharger_export_du_jour(config: dict, dossier_raw: Path) -> tuple[Path, str, str]:
@@ -206,8 +229,6 @@ def normaliser_source(chemin: Path, config: dict, date_consultation: str | None 
             print(f"  Open Food Facts : {lues:,} lignes lues".replace(",", " "), file=sys.stderr, flush=True)
     version = config.get("sha256") or sha256(chemin)
     avertissements = []
-    if not config.get("sha256"):
-        avertissements.append(f"Open Food Facts : empreinte non figée dans config/sources.yaml ({version})")
     if mal_formees:
         avertissements.append(f"Open Food Facts : {mal_formees} lignes mal formées ignorées")
     return {

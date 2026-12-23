@@ -19,7 +19,7 @@ from pathlib import Path
 
 import yaml
 
-from . import bodacc, carte2025, fusion, mdiplo, openfoodfacts, sirene, wikidata
+from . import bodacc, carte2025, egapro, fusion, hatvp, mdiplo, openfoodfacts, sirene, wikidata
 
 RACINE = Path(os.environ.get("ETICALSEARCH_RACINE", Path(__file__).resolve().parents[2]))
 CONFIG = RACINE / "config"
@@ -54,6 +54,39 @@ def charger_openfoodfacts() -> dict | None:
           file=sys.stderr, flush=True)
     chemin, config = openfoodfacts.export_recent(_yaml("sources.yaml")["openfoodfacts"], DATA / "raw")
     return openfoodfacts.normaliser_source(chemin, config)
+
+
+def charger_egapro() -> dict:
+    """Index de l'égalité professionnelle et représentation aux postes de
+    direction (ministère du Travail) : 25 Mo, repris s'il a moins de
+    `reutiliser_jours` jours."""
+    sources = _yaml("sources.yaml")
+    chemins = {sid: egapro.telecharger_source({**sources[sid], "id": sid}, DATA / "raw")
+               for sid in (egapro.SOURCE_INDEX, egapro.SOURCE_REPRESENTATION)}
+    return egapro.normaliser_source(chemins, sources)
+
+
+def charger_hatvp() -> dict:
+    """Répertoire des représentants d'intérêts (HATVP) : 14 Mo, repris s'il a
+    moins de `reutiliser_jours` jours."""
+    config = _yaml("sources.yaml")[hatvp.SOURCE_ID]
+    chemin, jour = hatvp.telecharger_source(config, DATA / "raw")
+    return hatvp.normaliser_source(chemin, jour, config)
+
+
+def rapport_par_siren(lots: list[dict]) -> list[str]:
+    """Section du rapport pour les sources publiées par SIREN (Egapro, HATVP)."""
+    if not lots:
+        return []
+    lignes = ["", "## Social et influence (sources par SIREN)", ""]
+    for lot in lots:
+        for sid, k in lot["comptes"].items():
+            lignes.append(f"- {sid} : " + ", ".join(f"{c} {v}" for c, v in k.items()))
+        for nature, n in sorted((lot.get("rattaches") or {}).items()):
+            lignes.append(f"  - {nature} : {n} faits rattachés à une société de la base")
+        if not lot.get("rattaches"):
+            lignes.append("  - aucun fait rattaché (société absente de la base)")
+    return lignes
 
 
 def charger(avec_sirene: bool = True, off: dict | None = None, avec_etablissements: bool = True
@@ -91,7 +124,8 @@ def charger(avec_sirene: bool = True, off: dict | None = None, avec_etablissemen
 
 
 def rapport(m: dict, c: dict, f: dict, sir: dict | None = None, bod: dict | None = None,
-            off: dict | None = None, off_relie: dict | None = None) -> str:
+            off: dict | None = None, off_relie: dict | None = None,
+            par_siren: list[dict] | None = None) -> str:
     lignes = ["# Rapport d'import", ""]
     for s in f["sources"]:
         lignes.append(f"- {s.id} : {s.nom} — données du {s.date_donnees}, version {s.version[:12]}, "
@@ -144,6 +178,7 @@ def rapport(m: dict, c: dict, f: dict, sir: dict | None = None, bod: dict | None
         lignes.append(f"- produits (code-barres) : {n(k['produits'])}"
                       + (f", {n(k['produits_au_dela_du_plafond'])} au-delà du plafond"
                          if k["produits_au_dela_du_plafond"] else ""))
+    lignes += rapport_par_siren(par_siren or [])
     lignes += ["", "## Avertissements", ""]
     avert_sirene = sir["avertissements"] if sir else []
     if len(avert_sirene) > 20:
@@ -177,6 +212,10 @@ def main(argv: list[str] | None = None) -> int:
                    help="ne pas lire les établissements Sirene (3 Go à télécharger la première fois)")
     p.add_argument("--sans-off", action="store_true",
                    help="ne pas lire Open Food Facts (1,6 Go à télécharger s'il manque)")
+    p.add_argument("--sans-egapro", action="store_true",
+                   help="ne pas lire l'index de l'égalité professionnelle (25 Mo)")
+    p.add_argument("--sans-hatvp", action="store_true",
+                   help="ne pas lire le répertoire des représentants d'intérêts de la HATVP (14 Mo)")
     args = p.parse_args(argv)
 
     off = None if args.sans_off or args.commande == "proposer" else charger_openfoodfacts()
@@ -192,12 +231,20 @@ def main(argv: list[str] | None = None) -> int:
     if off is not None:
         off_relie = openfoodfacts.relier(off, s["par_nom"] if s else None,
                                          _yaml("sources.yaml")["openfoodfacts"])
+    par_siren = []
+    if not args.sans_egapro:
+        print("Egapro : index de l'égalité professionnelle (25 Mo s'il manque)…", file=sys.stderr, flush=True)
+        par_siren.append(charger_egapro())
+    if not args.sans_hatvp:
+        print("HATVP : répertoire des représentants d'intérêts (14 Mo s'il manque)…",
+              file=sys.stderr, flush=True)
+        par_siren.append(charger_hatvp())
     try:
-        f = fusion.fusionner(m, c, regles, s, b, w, off_relie)
+        f = fusion.fusionner(m, c, regles, s, b, w, off_relie, par_siren)
     except fusion.RapprochementManquant as e:
         print(e, file=sys.stderr)
         return 2
-    texte = rapport(m, c, f, s, b, off, off_relie)
+    texte = rapport(m, c, f, s, b, off, off_relie, par_siren)
     dossier = sauver(f, texte)
     print(texte)
     print(f"Résultat écrit dans {dossier}")

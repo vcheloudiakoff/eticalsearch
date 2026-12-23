@@ -19,6 +19,7 @@ pas appliquée. L'identifiant ne dépend pas de la présence de Sirene.
 from __future__ import annotations
 
 import re
+from collections import Counter
 
 from ..modele import Entite, Fait
 from ..normalisation import identifiant, normaliser
@@ -33,7 +34,11 @@ class RapprochementManquant(Exception):
 
 def fusionner(mdiplo: dict, carte: dict | None, rapprochements: dict,
               sirene: dict | None = None, bodacc: dict | None = None,
-              wikidata: dict | None = None, openfoodfacts: dict | None = None) -> dict:
+              wikidata: dict | None = None, openfoodfacts: dict | None = None,
+              par_siren: list[dict] | None = None) -> dict:
+    """`par_siren` : lots de faits désignant des sociétés par leur SIREN
+    (Egapro, HATVP…), chacun {"sources": [...], "faits": [...]} ; voir
+    `ajouter_faits_par_siren`."""
     entites = {e.id: e for e in mdiplo["entites"]}
     liens = list(mdiplo["liens"])
     faits: list[Fait] = list(mdiplo["faits"])
@@ -139,6 +144,10 @@ def fusionner(mdiplo: dict, carte: dict | None, rapprochements: dict,
             if x.entite not in entites:
                 raise RapprochementManquant(f"BODACC : fait {x.id} pour une entité inconnue")
             faits.append(x)
+
+    for lot in par_siren or []:
+        sources += lot["sources"]
+        journal += ajouter_faits_par_siren(entites, faits, lot)
 
     return {
         "sources": sources,
@@ -269,6 +278,26 @@ def ajouter_openfoodfacts(entites: dict, liens: list, faits: list, off: dict) ->
     faits += off["faits"]
     return [f"Open Food Facts : {ajoutees} sociétés Sirene ajoutées (citées pour une marque, "
             f"hors secteurs importés)"]
+
+
+def ajouter_faits_par_siren(entites: dict, faits: list, lot: dict) -> list[str]:
+    """Faits d'une source publiée par SIREN (identifiant d'entité
+    `organisation:siren-…`) : seuls ceux d'une société déjà dans la base sont
+    gardés, aucune société n'est créée. Une référence vers une société
+    absente garde son libellé, sans lien. Les comptes vont dans `lot["rattaches"]`."""
+    gardes = Counter()
+    ecartes = Counter()
+    for x in lot["faits"]:
+        if x.entite not in entites:
+            ecartes[x.source] += 1
+            continue
+        for r in x.references:
+            r["entites"] = [e for e in r.get("entites") or [] if e in entites]
+        faits.append(x)
+        gardes[x.nature] += 1
+    lot["rattaches"] = dict(gardes)
+    return [f"{s} : {n} faits sur des sociétés absentes de la base, non repris"
+            for s, n in sorted(ecartes.items())]
 
 
 def completer(e: Entite, sir: Entite) -> None:

@@ -252,3 +252,59 @@ openfoodfacts:
     - "47.1"    # commerce de détail non spécialisé (enseignes, marques de distributeur)
     - "64.20Z"  # sociétés holding
     - "70.10Z"  # sièges sociaux
+
+# --- Social et influence, par SIREN (23/12/2026, docs/mesure-social.md) ------
+# Fichiers publiés à une adresse fixe et mis à jour en continu : pas
+# d'empreinte figée d'avance. Le dernier fichier téléchargé est repris s'il a
+# moins de `reutiliser_jours` jours ; sa date et son empreinte SHA-256 vont
+# dans le rapport d'import. Seules les sociétés déjà dans la base reçoivent
+# des faits (aucune société n'est créée par ces sources).
+
+# Index de l'égalité professionnelle femmes-hommes (entreprises et UES de 50
+# salariés ou plus) : note sur 100 et notes par indicateur, par année.
+egapro_index:
+  nom: "Index de l'égalité professionnelle femmes-hommes des entreprises de 50 salariés ou plus"
+  producteur: "Ministère du Travail (Direction générale du travail, Egapro)"
+  url: https://www.data.gouv.fr/datasets/index-egalite-professionnelle-f-h-des-entreprises-de-50-salaries-ou-plus
+  licence: Licence-Ouverte-2.0
+  licence_url: https://www.etalab.gouv.fr/licence-ouverte-open-licence/
+  attribution: "Index Egalité Professionnelle F/H des entreprises de 50 salariés ou plus, ministère du Travail, Licence Ouverte 2.0"
+  url_telechargement: https://egapro.travail.gouv.fr/index-egalite-fh.xlsx
+  reutiliser_jours: 7
+  note: >-
+    Notes déclarées par les entreprises elles-mêmes, publiées par le
+    ministère. Les données ouvertes ne disent pas si les mesures de correction
+    exigées sous 75 points ont été prises.
+
+# Représentation des femmes et des hommes parmi les cadres dirigeants et les
+# membres des instances dirigeantes (entreprises de 1 000 salariés ou plus).
+egapro_representation:
+  nom: "Représentation équilibrée F/H dans les postes de direction des grandes entreprises"
+  producteur: "Ministère du Travail (Direction générale du travail, Egapro)"
+  url: https://www.data.gouv.fr/datasets/representation-equilibree-f-h-dans-les-postes-de-direction-des-grandes-entreprises
+  licence: Licence-Ouverte-2.0
+  licence_url: https://www.etalab.gouv.fr/licence-ouverte-open-licence/
+  attribution: "Représentation équilibrée F/H dans les postes de direction des grandes entreprises, ministère du Travail, Licence Ouverte 2.0"
+  url_telechargement: https://egapro.travail.gouv.fr/dgt-export-representation.xlsx
+  reutiliser_jours: 7
+  note: >-
+    Pourcentages déclarés par les entreprises elles-mêmes, publiés par le
+    ministère.
+
+# Répertoire des représentants d'intérêts (lobbying). Aucun nom de personne
+# n'est lu : ni dirigeants, ni collaborateurs, ni bénéficiaires, ni
+# observations, ni objets d'activité (texte libre).
+hatvp:
+  nom: "Répertoire des représentants d'intérêts"
+  producteur: "Haute Autorité pour la transparence de la vie publique (HATVP)"
+  url: https://www.data.gouv.fr/datasets/repertoire-des-representants-dinterets-fichiers-en-vues-separees
+  # data.gouv.fr : « fr-lo » (Licence Ouverte 1.0) ; hatvp.fr/open-data :
+  # « publiés sous la licence ouverte Etalab »
+  licence: Licence-Ouverte-1.0
+  licence_url: https://www.etalab.gouv.fr/wp-content/uploads/2014/05/Licence_Ouverte.pdf
+  attribution: "Répertoire des représentants d'intérêts, Haute Autorité pour la transparence de la vie publique (HATVP), Licence Ouverte"
+  url_telechargement: https://www.hatvp.fr/agora/opendata/csv/Vues_Separees_CSV.zip
+  reutiliser_jours: 7
+  note: >-
+    Déclarations des représentants d'intérêts eux-mêmes, publiées par la
+    HATVP. Seules l'année en cours et les cinq précédentes sont publiques.

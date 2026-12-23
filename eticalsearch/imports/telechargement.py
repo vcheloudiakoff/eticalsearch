@@ -44,3 +44,17 @@ def telecharger(url: str, destination: Path, empreinte: str | None = None, algo:
             "mettre à jour config/sources.yaml."
         )
     return destination
+
+
+def fichier_recent(url: str, dossier: Path, nom: str, reutiliser_jours: int = 7,
+                   aujourd_hui=None) -> tuple[Path, str]:
+    """Fichier publié à une adresse fixe et mis à jour en continu (Egapro,
+    HATVP) : pas d'empreinte figée d'avance. Le dernier fichier téléchargé est
+    repris s'il a moins de `reutiliser_jours` jours, sinon celui du jour est
+    téléchargé dans `dossier/<date du jour>/nom`. Renvoie (chemin, date)."""
+    from datetime import date
+    aujourd_hui = aujourd_hui or date.today()
+    deja = sorted((p.parent.name for p in dossier.glob(f"*/{nom}")), reverse=True)
+    recents = [j for j in deja if (aujourd_hui - date.fromisoformat(j)).days < reutiliser_jours]
+    jour = recents[0] if recents else aujourd_hui.isoformat()
+    return telecharger(url, dossier / jour / nom), jour

@@ -13,4 +13,19 @@
 #            ne concerne que la société elle-même (ex. un produit rappelé).
 #
 # Chaque import ajoute ici les natures qu'il crée, dans son propre bloc.
-natures: {}
+natures:
+
+  # --- Social et influence (Egapro, HATVP ; docs/mesure-social.md) ---------
+  # Faits chiffrés laissés sans rubrique exprès (« autres faits », thème
+  # social ou juridique) : ce n'est pas à nous de juger un seuil ni de dire
+  # si représenter des intérêts est bien ou mal.
+  #   egapro_index            note de l'index de l'égalité professionnelle
+  #   egapro_representation   femmes et hommes aux postes de direction
+  #   hatvp_representant      inscription au répertoire, exercices déclarés
+  #   hatvp_client            société déclarée cliente par des cabinets inscrits
+  # Seul manquement dit explicitement par une source :
+  hatvp_declaration_incomplete:
+    rubrique: reproche
+    preuve: officiel
+    heritee: false
+    libelle: "Déclaration incomplète à la HATVP"

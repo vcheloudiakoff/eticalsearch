@@ -211,6 +211,14 @@ wikidata:
       - Q783794     # compagnie
       - Q431289     # marque
       - Q167270     # marque commerciale
+  # Sociétés de droit étranger (23/12/2026) : quand la chaîne du registre
+  # s'arrête sur une mère de forme étrangère (BV, GmbH, Ltd…) nommée dans les
+  # comptes, ou sur une société dirigeante sans SIREN, l'import lit ces noms
+  # dans l'index `registre` (sociétés déjà consultées, jamais écrit par
+  # l'import), les cherche dans Wikidata par leur nom exact (forme juridique
+  # ôtée ; homonymes : aucun) et remonte leurs détenteurs (P749, P127).
+  # Deux recherches par nom (français, anglais), puis les éléments lus par lots.
+  meres_etrangeres: true
 
 # Open Food Facts : marques et sociétés qui les publient, produits vendus en
 # France. Mesure préalable : docs/mesure-open-food-facts.md. L'export change

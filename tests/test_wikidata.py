@@ -227,3 +227,75 @@ def test_telecharger_enseignes_reutilise_si_noms_couverts(tmp_path):
     faux = FauxWikidata({})
     wikidata.telecharger_enseignes(config, tmp_path, {"biocoop": "BIOCOOP"}, faux)
     assert "wbsearchentities" in faux.appels
+
+
+# --- sociétés de droit étranger nommées au registre (23/12/2026) ----------------------
+
+def _resume(meres=(), dirigeants=()):
+    return {"siren": "123456789", "dirigeants": list(dirigeants),
+            "comptes_lus": [{"date_cloture": "2025-12-31", "meres": list(meres)}]}
+
+
+def test_meres_etrangeres_lues_dans_le_registre():
+    resumes = [
+        _resume(meres=[{"genre": "consolidante", "nom": "action holding bv", "siren": None, "siren_nom": None},
+                       # française retrouvée par le nom : pas cherchée
+                       {"genre": "capital", "nom": "danone", "siren": None, "siren_nom": "552032534"},
+                       # sans forme étrangère : la chaîne s'arrête, rien à chercher
+                       {"genre": "consolidante", "nom": "inconnue", "siren": None, "siren_nom": None}],
+                dirigeants=[{"type": "societe", "nom": "Mere Holding Limited", "siren": None, "role": "73"},
+                            {"type": "societe", "nom": "AUDIT SANS SIREN", "siren": None, "role": "71"},
+                            {"type": "societe", "nom": "FRANCAISE", "siren": "111222333", "role": "73"},
+                            {"type": "personne", "nom": "Dupont", "role": "73"}]),
+        _resume(meres=[{"genre": "consolidante", "nom": "Action Holding B.V.", "siren": None}]),  # même nom
+    ]
+    roles = {"71": {"controle": True}, "73": {}}
+    assert wikidata.meres_etrangeres(resumes, roles) == {"actionholding": "action holding bv",
+                                                         "mereholding": "Mere Holding Limited"}
+
+
+def test_extraire_meres_nom_exact_sinon_rien(tmp_path):
+    elements = {
+        "Q200": _el("Q200", "Action Holding B.V.", p17=["Q55"], P127=["Q201"]),
+        "Q201": _el("Q201", "3i Group", p17=["Q145"]),
+        "Q202": _el("Q202", "Action Holdings Corp", P127=["Q201"]),         # autre nom : écarté
+        # deux éléments de même nom, sans lien entre eux : aucun
+        "Q300": _el("Q300", "Mere Holding Ltd", P749=["Q9"]),
+        "Q301": _el("Q301", "Mere Holding", alias=["Mere Holding Limited"], P127=["Q8"]),
+        "Q400": _el("Q400", "Muette GmbH"),                                  # rien sur sa détention
+        "Q500": _el("Q500", "Personne SA", p31=["Q5"], P127=["Q201"]),       # une personne
+    }
+    faux = FauxWikidata(elements)
+    x = wikidata.extraire_meres({"profondeur_max": 6}, {
+        "actionholding": "action holding bv", "mereholding": "Mere Holding Limited",
+        "muette": "muette gmbh", "personne": "personne sa"}, faux)
+    assert x["meres"] == {"actionholding": ["Q200"]}
+    assert set(x["doutes"]) == {"mereholding"} and x["sans_detenteur"] == ["muette"]
+    assert ("Q200", "P127", "Q201") in {(d["e"], d["prop"], d["cible"]) for d in x["declarations"]}
+    mer = tmp_path / "meres_etrangeres.json"
+    mer.write_text(json.dumps(x), encoding="utf-8")
+    edit = tmp_path / "extraction.json"
+    edit.write_text(json.dumps(EXTRACTION), encoding="utf-8")
+    w = wikidata.normaliser_source(edit, CONFIG, None, mer)
+    ids = {e.id: e for e in w["entites"]}
+    assert ids["organisation:wikidata-Q200"].attributs["wikidata"]["mere_etrangere_de"] == ["actionholding"]
+    (l,) = [l for l in w["liens"] if l.vers == "organisation:wikidata-Q200"]
+    assert (l.de, l.source, l.valeur_brute) == ("organisation:wikidata-Q201", "wikidata", "propriétaire (Wikidata)")
+    assert w["meres_etrangeres"] == {"actionholding": ["organisation:wikidata-Q200"]}
+    assert any(a.startswith("société étrangère « mereholding »") for a in w["avertissements"])
+    assert "organisation:siren-602060147" in ids  # l'extraction des éditeurs est toujours là
+
+
+def test_telecharger_meres_reutilise_si_noms_couverts(tmp_path):
+    from datetime import date
+    dossier = tmp_path / "wikidata" / date.today().isoformat()
+    dossier.mkdir(parents=True)
+    (dossier / "meres_etrangeres.json").write_text(json.dumps({"noms_cherches": ["actionholding"]}))
+    config = {"reutiliser_jours": 7}
+    jamais = lambda **p: (_ for _ in ()).throw(AssertionError("pas d'appel attendu"))
+    attendu = dossier / "meres_etrangeres.json"
+    assert wikidata.telecharger_meres(config, tmp_path, {"actionholding": "action holding bv"}, jamais) == attendu
+    assert wikidata.telecharger_meres(config, tmp_path, {}, jamais) == attendu  # registre vide : la dernière
+    faux = FauxWikidata({})
+    wikidata.telecharger_meres(config, tmp_path, {"autre": "autre gmbh"}, faux)
+    assert "wbsearchentities" in faux.appels

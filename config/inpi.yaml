@@ -109,3 +109,26 @@ requetes_par_jour: 400
 # Page d'administration : sociétés à reconsulter, signalées ce nombre de
 # jours avant la fin du délai `redemander_apres_jours`.
 bientot_jours: 15
+
+# File de nuit (23/12/2026, eticalsearch/inpi/nuit.py) : une société n'a de
+# détenteurs prouvés que si quelqu'un l'a demandée. Pendant la plage horaire,
+# ce qui reste du plafond du jour sert à consulter les sociétés les plus utiles
+# de la base, jamais consultées (ou il y a plus de `redemander_apres_jours`) :
+# 1. têtes de réseau d'enseignes (chaîne Wikidata des enseignes),
+# 2. sociétés reliées à des marques par Open Food Facts (le plus de marques d'abord),
+# 3. grandes entreprises, puis ETI (Sirene), par tranche d'effectif décroissante.
+# Priorité la plus basse : après l'administrateur, les visiteurs et la
+# remontée de la chaîne ; toujours au plus `requetes_par_minute` pour tout le
+# site (même limiteur). Une société n'est commencée que si le compte du jour
+# (UTC) reste sous `requetes_par_jour - reserve` ; aucune n'est commencée
+# hors de la plage (celle en cours se termine).
+nuit:
+  actif: true
+  debut: "01:00"           # heure locale de `fuseau`
+  fin: "06:00"
+  fuseau: Europe/Paris
+  # requêtes du plafond du jour laissées aux visiteurs du matin : la nuit
+  # s'arrête à 400 - 200 = 200 requêtes, soit 25 sociétés au moins (8 requêtes au plus chacune)
+  reserve: 200
+  file_max: 50             # sociétés mises en file de nuit à la fois
+  remontee: true           # pistes des sociétés de nuit : en tête de la file de nuit

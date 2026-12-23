@@ -48,7 +48,35 @@ def charger_wikidata(entites_sirene: list | None = None) -> dict:
     if config.get("enseignes"):
         noms = wikidata.enseignes_sirene(entites_sirene or [], int(config["enseignes"].get("seuil", 10)))
         ens = wikidata.telecharger_enseignes(config, DATA / "raw", noms)
-    return wikidata.normaliser_source(chemin, config, ens)
+    mer = None
+    if config.get("meres_etrangeres"):
+        mer = wikidata.telecharger_meres(config, DATA / "raw", noms_etrangers_du_registre())
+    return wikidata.normaliser_source(chemin, config, ens, mer)
+
+
+def noms_etrangers_du_registre() -> dict[str, str]:
+    """Sociétés sans SIREN où s'arrête la chaîne du registre (mères de droit
+    étranger, dirigeantes), lues dans l'index `registre` : celui-ci est rempli
+    par le site au fil des consultations ; l'import le lit sans jamais
+    l'écrire. Index absent ou injoignable : aucun nom (la dernière extraction
+    est reprise s'il y en a une)."""
+    from elasticsearch import helpers
+    from .. import index
+    try:
+        es = index.client()
+        nom = f"{index.PREFIXE}registre"
+        if not es.indices.exists(index=nom):
+            return {}
+        resumes = [h["_source"]["resume"] for h in helpers.scan(
+            es, index=nom, query={"query": {"term": {"etat": "fait"}}}) if h["_source"].get("resume")]
+    except Exception as e:
+        print(f"  registre illisible ({type(e).__name__}) : sociétés étrangères non cherchées",
+              file=sys.stderr, flush=True)
+        return {}
+    noms = wikidata.meres_etrangeres(resumes, _yaml("inpi.yaml").get("roles") or {})
+    print(f"Registre : {len(resumes)} sociétés consultées, {len(noms)} sociétés sans SIREN à chercher dans Wikidata",
+          file=sys.stderr, flush=True)
+    return noms
 
 
 # Open Food Facts et ses bases sœurs : (section de config/sources.yaml,

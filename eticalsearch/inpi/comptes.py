@@ -161,6 +161,16 @@ def sans_forme(nom: str) -> str:
     return _FORME_DEBUT.sub("", _FORME_FIN.sub("", nom.strip())).strip()
 
 
+def cle_societe(nom: str) -> str:
+    """Forme de comparaison d'un nom de société, forme juridique ôtée, sans
+    accents, casse, espaces ni ponctuation (« Action Holding B.V. » =
+    « ACTION HOLDING BV » = « actionholding »). Sert à retrouver une société
+    de droit étranger dans Wikidata (23/12/2026) : deux noms ne sont
+    rapprochés que si ces formes sont égales, jamais par approximation."""
+    from ..normalisation import cle_enseigne
+    return cle_enseigne(sans_forme(normaliser(re.sub(r"\s+", " ", nom))))
+
+
 def etrangere(nom: str) -> bool:
     """Forme juridique étrangère en fin de nom (« action holding bv ») : le
     registre français ne permet pas de remonter au-dessus."""

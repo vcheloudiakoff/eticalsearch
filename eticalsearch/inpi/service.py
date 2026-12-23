@@ -10,6 +10,14 @@ Seul l'administrateur peut faire consulter une société tout de suite
 limite par minute), retirer une société de la liste ou suspendre le
 traitement. Décidé le 22/12/2026 (docs/PLAN.md).
 
+File de nuit (23/12/2026, eticalsearch/inpi/nuit.py) : la plus basse, après
+l'administrateur, les visiteurs et la remontée de la chaîne. Remplie
+automatiquement avec les sociétés les plus utiles de la base jamais
+consultées (ou trop anciennement), traitée seulement pendant la plage horaire
+de `nuit` (config/inpi.yaml) et tant que le compte du jour reste sous
+`requetes_par_jour - reserve` : la réserve reste aux visiteurs du matin. La
+limite par minute est celle du client, commune à tout le site.
+
 Le résultat (le résumé, sans données personnelles superflues) est gardé dans
 l'index `registre`, que les imports ne touchent pas : la personne suivante le
 voit tout de suite, sans nouvel appel à l'INPI.
@@ -27,7 +35,7 @@ from datetime import datetime, timedelta, timezone
 
 from elasticsearch import Elasticsearch, NotFoundError, helpers
 
-from . import actes, comptes, mesure, ocr, pistes, registre
+from . import actes, comptes, mesure, nuit, ocr, pistes, registre
 from .client import Client, ErreurRegistre, QuotaDepasse
 
 journal = logging.getLogger("eticalsearch.inpi")
@@ -47,7 +55,7 @@ ATTENTE_MAPPING = {
     "dynamic": "strict",
     "properties": {
         "siren": {"type": "keyword"},
-        "priorite": {"type": "keyword"},      # admin | demande | piste
+        "priorite": {"type": "keyword"},      # admin | demande | piste | nuit
         "demande_le": {"type": "date"},
         "profondeur": {"type": "integer"},    # 0 : société demandée ; 1, 2 : pistes de remontée
         "origine": {"type": "keyword"},       # société demandée dont la piste est issue
@@ -78,7 +86,7 @@ HISTORIQUE_MAPPING = {
     },
 }
 
-ADMIN, DEMANDE, PISTE = "admin", "demande", "piste"
+ADMIN, DEMANDE, PISTE, NUIT = "admin", "demande", "piste", "nuit"
 
 PAUSE_QUOTA = timedelta(hours=1)
 SUIVIS_MAX = 500          # sociétés ouvertes dont on garde le déroulé
@@ -229,7 +237,10 @@ class Registre:
         self.client, self.reglages, self.horloge = client, reglages, horloge
         self._admin: deque[str] = deque()  # consultations immédiates, avant tout
         self._file: deque[str] = deque()   # demandes des visiteurs, ensuite
-        self._fond: deque[str] = deque()   # remontée de la chaîne, enfin
+        self._fond: deque[str] = deque()   # remontée de la chaîne, ensuite
+        self._nuit: deque[str] = deque()   # file de nuit, enfin (pendant la plage horaire)
+        self.nuit_suspendue = False        # par l'administrateur : la file de nuit attend
+        self._nuit_rempli_le: datetime | None = None
         self._profondeur: dict[str, int] = {}
         self._origine: dict[str, str] = {}  # piste → société ouverte qui l'a fait naître
         self._priorite: dict[str, str] = {}
@@ -296,19 +307,21 @@ class Registre:
                     self._sans_remontee.add(siren)
                 self._file_de(siren).append(siren)
             self.suspendu = bool(admin.get("suspendu"))
+            self.nuit_suspendue = bool(admin.get("nuit_suspendue"))
             self._charge = True
 
     def reprendre(self) -> None:
         """Au démarrage : reprend la liste gardée et relance son traitement."""
         self._assurer_charge()
-        if self.actif and (self._admin or self._file or self._fond):
+        if self.actif and (self._admin or self._file or self._fond or self._nuit or self._nuit_active()):
             self._demarrer()
 
     def _file_de(self, siren: str) -> deque[str]:
-        return {ADMIN: self._admin, DEMANDE: self._file, PISTE: self._fond}[self._priorite[siren]]
+        return {ADMIN: self._admin, DEMANDE: self._file, PISTE: self._fond,
+                NUIT: self._nuit}[self._priorite[siren]]
 
     def _en_liste(self, siren: str) -> bool:
-        return siren in self._admin or siren in self._file or siren in self._fond
+        return siren in self._admin or siren in self._file or siren in self._fond or siren in self._nuit
 
     def _garder(self, siren: str) -> None:
         """Écrit l'entrée de la liste (appelé sous verrou)."""
@@ -320,7 +333,7 @@ class Registre:
             "remonter": siren not in self._sans_remontee})
 
     def _enfiler(self, siren: str, priorite: str, profondeur: int, origine: str, demandes: int,
-                 motif: str | None = None, nom: str | None = None) -> None:
+                 motif: str | None = None, nom: str | None = None, devant: bool = False) -> None:
         """Appelé sous verrou, la société n'étant dans aucune file."""
         self._priorite[siren], self._profondeur[siren], self._origine[siren] = priorite, profondeur, origine
         self._demandes[siren] = demandes
@@ -329,13 +342,16 @@ class Registre:
         if nom:
             self._nom[siren] = nom
         self._demande_le[siren] = self.horloge().isoformat(timespec="seconds")
-        self._file_de(siren).append(siren)
+        if devant:
+            self._file_de(siren).appendleft(siren)
+        else:
+            self._file_de(siren).append(siren)
         self._garder(siren)
         self._verrou.notify()
 
     def _sortir(self, siren: str) -> None:
         """Retire la société de toutes les files (appelé sous verrou)."""
-        for f in (self._admin, self._file, self._fond):
+        for f in (self._admin, self._file, self._fond, self._nuit):
             if siren in f:
                 f.remove(siren)
 
@@ -404,7 +420,7 @@ class Registre:
         compteur = self._compteur()  # hors verrou : le limiteur peut faire attendre
         atteint = self._plafond_atteint(compteur)
         with self._verrou:
-            ordre = [*self._admin, *self._file, *self._fond]
+            ordre = [*self._admin, *self._file, *self._fond, *self._nuit]
             if siren == self._en_cours:
                 attente = {"etat": "en_cours", "position": 0}
             elif siren in ordre:
@@ -412,14 +428,16 @@ class Registre:
                            "priorite": self._priorite.get(siren)}
                 if self._priorite.get(siren) != ADMIN and (self.suspendu or atteint):
                     attente["bloque"] = "suspendu" if self.suspendu else "plafond"
+                elif self._priorite.get(siren) == NUIT and not self._nuit_ouverte(compteur):
+                    attente["bloque"] = "nuit"
             else:
                 attente = None
             demandes = self._demandes.get(siren, 0) if attente else 0
-            liste = {"demandes": len(self._file), "pistes": len(self._fond),
+            liste = {"demandes": len(self._file), "pistes": len(self._fond), "nuit": len(self._nuit),
                      "max": self.reglages.get("liste_max")}
             pause = self._pause_jusqua
             # pistes encore à consulter pour remonter la chaîne de cette société
-            remontee = sum(1 for x in [*self._fond, self._en_cours]
+            remontee = sum(1 for x in [*self._fond, *self._nuit, self._en_cours]
                            if x and x != siren and self._origine.get(x) == siren)
             suivi = [dict(p) for p in self._suivis.get(siren, {}).values()]
         intervalle = 60.0 / self.reglages.get("requetes_par_minute", 10)
@@ -450,8 +468,8 @@ class Registre:
         Liste pleine : `refus` = "liste_pleine", rien n'est ajouté."""
         self._assurer_charge()
         with self._verrou:
-            if siren in self._fond:  # une piste demandée par quelqu'un passe devant
-                self._fond.remove(siren)
+            if siren in self._fond or siren in self._nuit:  # demandée par quelqu'un : passe devant
+                self._sortir(siren)
                 self._priorite[siren] = DEMANDE
                 self._file.append(siren)
                 self._demandes[siren] = 1
@@ -529,10 +547,161 @@ class Registre:
         """Administrateur : bloque ou reprend le traitement de la liste. La
         société en cours se termine ; ses propres consultations passent toujours."""
         self._assurer_charge()
-        self._memoire_admin.ecrire("admin", {"suspendu": oui})
+        self._memoire_admin.ecrire("admin", {"suspendu": oui, "nuit_suspendue": self.nuit_suspendue})
         with self._verrou:
             self.suspendu = oui
             self._verrou.notify()
+
+    # --- file de nuit (23/12/2026) ---
+
+    NUIT_REMPLIR_TOUTES_LES = timedelta(minutes=30)  # file vide : nouvel essai de remplissage
+
+    def _reglages_nuit(self) -> dict:
+        return self.reglages.get("nuit") or {}
+
+    def _nuit_active(self) -> bool:
+        """File de nuit prévue par la configuration (`nuit.actif`)."""
+        return bool(self._reglages_nuit().get("actif"))
+
+    def plage_nuit(self) -> dict:
+        """Plage horaire en cours ou prochaine : {en_plage, debut, fin}."""
+        r = self._reglages_nuit()
+        return nuit.plage(self.horloge(), r.get("debut", "01:00"), r.get("fin", "06:00"),
+                          nuit.fuseau(r.get("fuseau", "Europe/Paris")))
+
+    def _limite_nuit(self) -> int | None:
+        """Compte du jour au-delà duquel la nuit ne commence plus de société :
+        le plafond du jour moins la réserve laissée aux visiteurs."""
+        plafond = self.reglages.get("requetes_par_jour")
+        if not plafond:
+            return None
+        return max(0, plafond - int(self._reglages_nuit().get("reserve", 0)))
+
+    def _budget_nuit(self, compteur: dict | None) -> bool:
+        limite = self._limite_nuit()
+        if limite is None or not compteur:
+            return True
+        return compteur["aujourd_hui"] + self._par_societe() <= limite
+
+    def _nuit_ouverte(self, compteur: dict | None) -> bool:
+        """La file de nuit peut-elle avancer maintenant ? Plage horaire, pas de
+        suspension, et une société de plus tient sous plafond − réserve."""
+        return (self._nuit_active() and not self.suspendu and not self.nuit_suspendue
+                and self.plage_nuit()["en_plage"] and self._budget_nuit(compteur))
+
+    def entretenir_nuit(self) -> int:
+        """Pendant la plage, file de nuit vide : la remplit (au plus une fois
+        toutes les 30 minutes). Appelé par le fil de traitement, hors verrou."""
+        if not (self.actif and self._nuit_active()):
+            return 0
+        with self._verrou:
+            vide = not self._nuit and not (self._en_cours and self._priorite.get(self._en_cours) == NUIT)
+            recent = (self._nuit_rempli_le is not None
+                      and self.horloge() - self._nuit_rempli_le < self.NUIT_REMPLIR_TOUTES_LES)
+        if not vide or recent or not self._nuit_ouverte(self._compteur()):
+            return 0
+        return self.remplir_nuit()["ajoutees"]
+
+    def _a_consulter(self, sirens: list[str]) -> set[str]:
+        """Parmi `sirens`, ceux jamais consultés, ou consultés il y a plus de
+        `redemander_apres_jours` (erreur : `reessayer_apres_heures`)."""
+        if not sirens:
+            return set()
+        if not self.es.indices.exists(index=self.index):
+            return set(sirens)
+        self._assurer_index()
+        r = self.es.mget(index=self.index, ids=sirens, source_includes=["etat", "consulte_le"])
+        return {s for s, d in zip(sirens, r["docs"]) if not d.get("found") or self._perime(d["_source"])}
+
+    def remplir_nuit(self) -> dict:
+        """Complète la file de nuit jusqu'à `nuit.file_max` sociétés, dans
+        l'ordre de eticalsearch/inpi/nuit.py. Ne coûte aucune requête au
+        registre (lecture de la base seulement)."""
+        self._assurer_charge()
+        maximum = int(self._reglages_nuit().get("file_max", 50))
+        with self._verrou:
+            place = maximum - len(self._nuit)
+            self._nuit_rempli_le = self.horloge()
+        ajoutees, lot = 0, []
+
+        def vider(lot: list[dict]) -> int:
+            n = 0
+            garder = self._a_consulter([c["siren"] for c in lot])
+            with self._verrou:
+                for c in lot:
+                    if n >= place - ajoutees:
+                        break
+                    s = c["siren"]
+                    if s not in garder or self._en_liste(s) or s == self._en_cours:
+                        continue
+                    self._enfiler(s, NUIT, 0, s, 0, c["motif"], c.get("nom"))
+                    self._ouvrir_suivi(s)
+                    n += 1
+            return n
+
+        if place > 0:
+            for c in nuit.candidats(self.es, self.prefixe):
+                lot.append(c)
+                if len(lot) >= 200:
+                    ajoutees += vider(lot)
+                    lot = []
+                    if ajoutees >= place:
+                        break
+            if lot and ajoutees < place:
+                ajoutees += vider(lot)
+        if ajoutees:
+            journal.info("file de nuit : %d sociétés ajoutées", ajoutees)
+        return {"ajoutees": ajoutees, "file": len(self._nuit)}
+
+    def suspendre_nuit(self, oui: bool) -> None:
+        """Administrateur : suspend ou reprend la seule file de nuit (gardé au redémarrage)."""
+        self._assurer_charge()
+        self._memoire_admin.ecrire("admin", {"suspendu": self.suspendu, "nuit_suspendue": oui})
+        with self._verrou:
+            self.nuit_suspendue = oui
+            self._verrou.notify()
+        if oui is False and self.actif and self._nuit_active():
+            self._demarrer()
+
+    def vider_nuit(self) -> int:
+        """Administrateur : retire toute la file de nuit. Elle ne se remplit de
+        nouveau qu'une demi-heure plus tard au plus tôt, pendant la plage."""
+        self._assurer_charge()
+        with self._verrou:
+            sirens = list(self._nuit)
+            for s in sirens:
+                self._sortir(s)
+                self._oublier(s)
+            self._nuit_rempli_le = self.horloge()
+        return len(sirens)
+
+    def nuit_etat(self) -> dict:
+        """Administrateur : file de nuit, plage horaire, budget."""
+        self._assurer_charge()
+        r = self._reglages_nuit()
+        compteur = self._compteur()
+        p = self.plage_nuit()
+        limite = self._limite_nuit()
+        with self._verrou:
+            premieres = [{"siren": s, "nom": self._nom.get(s), "motif": self._motif.get(s),
+                          "profondeur": self._profondeur.get(s, 0), "origine": self._origine.get(s)}
+                         for s in list(self._nuit)[:20]]
+            motifs: dict[str, int] = {}
+            for s in self._nuit:
+                m = self._motif.get(s) if self._profondeur.get(s, 0) == 0 else "piste de remontée"
+                motifs[m or "?"] = motifs.get(m or "?", 0) + 1
+            taille, rempli = len(self._nuit), self._nuit_rempli_le
+        self._nommer(premieres)
+        return {"actif": self._nuit_active(), "suspendue": self.nuit_suspendue, "file": taille,
+                "file_max": r.get("file_max", 50), "motifs": motifs, "premieres": premieres,
+                "en_plage": p["en_plage"], "debut": p["debut"].isoformat(timespec="minutes"),
+                "fin": p["fin"].isoformat(timespec="minutes"),
+                "plage": f"{r.get('debut', '01:00')}–{r.get('fin', '06:00')}",
+                "fuseau": r.get("fuseau", "Europe/Paris"), "reserve": r.get("reserve", 0),
+                "limite": limite,
+                "restant": None if limite is None or not compteur else max(0, limite - compteur["aujourd_hui"]),
+                "ouverte": self._nuit_ouverte(compteur),
+                "rempli_le": rempli.isoformat(timespec="seconds") if rempli else None}
 
     def liste(self) -> list[dict]:
         """Administrateur : la liste dans l'ordre de traitement."""
@@ -545,7 +714,7 @@ class Registre:
         self._assurer_charge()
         compteur = self._compteur()
         with self._verrou:
-            ordre = [*self._admin, *self._file, *self._fond]
+            ordre = [*self._admin, *self._file, *self._fond]  # file de nuit : à part (nuit_etat)
             lignes = [{"siren": s, "nom": self._nom.get(s), "priorite": self._priorite.get(s),
                        "demande_le": self._demande_le.get(s), "demandes": self._demandes.get(s, 0),
                        "profondeur": self._profondeur.get(s, 0), "origine": self._origine.get(s),
@@ -610,7 +779,7 @@ class Registre:
                                {"term": {"etat": "fait"}},
                                {"range": {"consulte_le": {"lte": limite.isoformat()}}}]}})
         with self._verrou:
-            en_liste = {*self._admin, *self._file, *self._fond, self._en_cours}
+            en_liste = {*self._admin, *self._file, *self._fond, *self._nuit, self._en_cours}
         sortie = []
         for h in r["hits"]["hits"]:
             d = h["_source"]
@@ -646,7 +815,13 @@ class Registre:
                 journal.warning("pistes par le nom : %s", type(e).__name__)
         uniques = list({p["siren"]: p for p in reversed(trouvees)}.values())[::-1]
         racine = self._origine.get(siren, siren)
+        # remontée d'une société de la file de nuit : ses pistes restent dans
+        # cette file (en tête, pour finir sa chaîne), jamais dans la journée
+        de_nuit = self._priorite.get(siren) == NUIT
+        if de_nuit and not (self.reglages.get("nuit") or {}).get("remontee", True):
+            return
         self._nommer(uniques)
+        nouvelles = []
         for p in uniques[: r.get("pistes_max", 5)]:
             piste = p["siren"]
             entree = {**p, "depuis": siren, "profondeur": profondeur, "etat": "en_attente",
@@ -663,8 +838,15 @@ class Registre:
             with self._verrou:
                 if self._en_liste(piste):
                     continue
-                self._enfiler(piste, PISTE, profondeur, racine, 0, p.get("motif"), p.get("nom"))
+                if de_nuit:
+                    nouvelles.append((piste, p))
+                else:
+                    self._enfiler(piste, PISTE, profondeur, racine, 0, p.get("motif"), p.get("nom"))
             self._noter(racine, piste, entree)
+        with self._verrou:
+            for piste, p in reversed(nouvelles):  # en tête de la file de nuit, dans l'ordre trouvé
+                if not self._en_liste(piste):
+                    self._enfiler(piste, NUIT, profondeur, racine, 0, p.get("motif"), p.get("nom"), devant=True)
 
     # --- déroulé visible ---
 
@@ -746,16 +928,25 @@ class Registre:
         """Appelé sous verrou, par le seul fil de traitement."""
         if self._admin:
             return True
-        if not (self._file or self._fond) or self.suspendu:
+        if self.suspendu:
             return False
-        return not self._plafond_atteint(self._compteur())
+        compteur = self._compteur()
+        if (self._file or self._fond) and not self._plafond_atteint(compteur):
+            return True
+        return bool(self._nuit) and self._nuit_ouverte(compteur)
 
     def _boucle(self) -> None:
         while True:
+            try:
+                self.entretenir_nuit()
+            except Exception:
+                journal.exception("file de nuit non remplie")
             with self._verrou:
-                # revérifié chaque minute : le plafond du jour se lève à minuit (UTC)
-                while not self._traitable():
+                # revérifié chaque minute : le plafond du jour se lève à minuit
+                # (UTC), la plage de nuit s'ouvre et se ferme à l'heure dite
+                if not self._traitable():
                     self._verrou.wait(60)
+                    continue
             try:
                 self.traiter_un()
             except Exception:
@@ -778,12 +969,12 @@ class Registre:
         with self._verrou:
             if self._admin:
                 siren = self._admin.popleft()
-            elif self.suspendu or self._plafond_atteint(compteur):
+            elif self.suspendu:
                 return None
-            elif self._file:
-                siren = self._file.popleft()
-            elif self._fond:
-                siren = self._fond.popleft()
+            elif (self._file or self._fond) and not self._plafond_atteint(compteur):
+                siren = (self._file or self._fond).popleft()
+            elif self._nuit and self._nuit_ouverte(compteur):
+                siren = self._nuit.popleft()
             else:
                 return None
             self._en_cours = siren

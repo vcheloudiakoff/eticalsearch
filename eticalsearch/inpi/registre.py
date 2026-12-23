@@ -208,10 +208,18 @@ def construire_source(reglages: dict, date_donnees: str, date_consultation: str)
                   note=s.get("note"))
 
 
-def vers_modele(resume: dict, reglages: dict) -> dict:
+def vers_modele(resume: dict, reglages: dict, etrangeres: dict[str, str] | None = None) -> dict:
     """Entités, liens et faits tirés d'un résumé. Entités : à fusionner avec
-    celles de la base (mêmes identifiants `organisation:siren-…`)."""
+    celles de la base (mêmes identifiants `organisation:siren-…`).
+
+    `etrangeres` : forme de comparaison du nom (`comptes.cle_societe`) →
+    identifiant de l'élément Wikidata importé pour ce nom
+    (`attributs.wikidata.mere_etrangere_de`, imports/wikidata.py). Une société
+    sans SIREN (dirigeante, ou mère de droit étranger nommée dans les comptes)
+    y est cherchée par son nom exact : la chaîne continue alors par Wikidata."""
+    from .comptes import cle_societe
     roles = reglages.get("roles") or {}
+    etrangeres = etrangeres or {}
     siren = resume["siren"]
     societe = id_societe(siren)
     date = resume.get("mis_a_jour") or resume["consulte_le"][:10]
@@ -238,7 +246,10 @@ def vers_modele(resume: dict, reglages: dict) -> dict:
             entites.append(Entite(id=eid, nom=nom, genre="organisation",
                                   identifiants={"siren": d["siren"]}, sources=[SOURCE_ID]))
         else:
-            eid, nom = None, d["nom"]
+            # sans SIREN : société non immatriculée en France (souvent de droit
+            # étranger) ; son élément Wikidata, s'il a été importé pour ce nom
+            eid, nom = etrangeres.get(cle_societe(d["nom"])), d["nom"]
+            d["_wikidata"] = eid is not None
         d["_id"], d["_nom"] = eid, nom
         if eid:
             refs.append({"libelle": nom, "entites": [eid]})
@@ -271,7 +282,9 @@ def vers_modele(resume: dict, reglages: dict) -> dict:
             id=f"{SOURCE_ID}:{siren}:associe-unique", de=seul["_id"], vers=societe,
             nature="capital", part_min=100.0, part_max=100.0,
             qualificatif="associé unique et seul dirigeant déclaré", valeur_brute="", date=date, source=SOURCE_ID,
-            ids_source=[siren]))
+            ids_source=[siren], remarque=(
+                "Société sans SIREN, rattachée à son élément Wikidata par son nom exact ; "
+                "ses détenteurs viennent de Wikidata." if seul.get("_wikidata") else None)))
     elif resume.get("associe_unique"):
         precision = (" Il est l'un des dirigeants déclarés, sans que le registre précise lequel."
                      if resume.get("associe_unique_dirigeant") else
@@ -307,23 +320,28 @@ def vers_modele(resume: dict, reglages: dict) -> dict:
                           source=SOURCE_ID, url=url))
 
     m = apports_vers_modele(resume, societe, nom_societe, url)
-    mm = meres_vers_modele(resume, societe, nom_societe, url)
+    mm = meres_vers_modele(resume, societe, nom_societe, url, etrangeres)
     return {"entites": entites + m["entites"] + mm["entites"], "liens": liens + m["liens"] + mm["liens"],
             "faits": faits + m["faits"] + mm["faits"]}
 
 
 # --- société mère nommée dans les comptes déposés ----------------------------------
 
-def meres_vers_modele(resume: dict, societe: str, nom_societe: str, url: str) -> dict:
+def meres_vers_modele(resume: dict, societe: str, nom_societe: str, url: str,
+                      etrangeres: dict[str, str] | None = None) -> dict:
     """Société mère nommée dans les derniers comptes lus (règle
     eticalsearch/inpi/comptes.py). Fait toujours ; lien seulement si l'on sait
-    de quelle société il s'agit (SIREN écrit, ou nom exact unique dans la base)."""
+    de quelle société il s'agit (SIREN écrit, nom exact unique dans la base,
+    ou, pour une société de droit étranger, élément Wikidata importé pour ce
+    nom exact : `etrangeres`, voir vers_modele)."""
     from . import comptes, pistes
+    etrangeres = etrangeres or {}
     siren = resume["siren"]
     entites, liens, faits = [], [], []
     for m in pistes.meres_lues(resume):
         nom = m["nom"].upper()
         cible = m.get("siren") or m.get("siren_nom")
+        wd = None if cible or not comptes.etrangere(m["nom"]) else etrangeres.get(comptes.cle_societe(m["nom"]))
         quand = _jj_mm_aaaa(m["date_cloture"]) if m.get("date_cloture") else None
         ou = f"comptes de l'exercice clos le {quand}" if quand else "derniers comptes"
         qui = f"{nom} (SIREN {cible})" if cible else nom
@@ -339,24 +357,34 @@ def meres_vers_modele(resume: dict, societe: str, nom_societe: str, url: str) ->
         texte = f"Selon ses {ou}, lus automatiquement (page {m['page']}), {nom_societe} {dit}."
         if m.get("siren_nom") and not m.get("siren"):
             texte += " Le SIREN n'est pas écrit dans les comptes : il est retrouvé par le nom exact dans la base."
+        elif wd:
+            texte += (" D'après sa forme juridique, cette société est de droit étranger : le registre "
+                      "français s'arrête là, la suite de la chaîne vient de Wikidata (élément retrouvé "
+                      "par son nom exact).")
         elif not cible and comptes.etrangere(m["nom"]):
             texte += (" D'après sa forme juridique, cette société est de droit étranger : "
                       "le registre français ne permet pas de remonter au-dessus.")
         elif not cible:
             texte += " Aucune société de la base ne porte exactement ce nom : la chaîne s'arrête ici."
         cle = cible or re.sub(r"\W+", "-", m["nom"])
-        cible_id = id_societe(cible) if cible else None
+        cible_id = id_societe(cible) if cible else wd
         faits.append(Fait(id=f"{SOURCE_ID}:{siren}:mere:{m['genre']}:{cle}", entite=societe, theme="capital",
                           nature="rne_comptes_mere", date=m.get("date_cloture") or resume.get("consulte_le", "")[:10],
                           texte=texte, source=SOURCE_ID, url=url,
                           references=[{"libelle": nom, "entites": [cible_id]}] if cible_id else []))
         if not cible_id or cible == siren:
             continue
-        entites.append(Entite(id=cible_id, nom=nom, genre="organisation",
-                              identifiants={"siren": cible}, sources=[SOURCE_ID]))
-        remarque = ("SIREN retrouvé par le nom exact dans la base, non écrit dans les comptes."
-                    if not m.get("siren") else None)
-        base = dict(id=f"{SOURCE_ID}:{siren}:mere:{m['genre']}:{cible}", de=cible_id, vers=societe,
+        if cible:  # l'élément Wikidata est déjà dans la base (import)
+            entites.append(Entite(id=cible_id, nom=nom, genre="organisation",
+                                  identifiants={"siren": cible}, sources=[SOURCE_ID]))
+        if wd:
+            remarque = ("Société de droit étranger, rattachée à son élément Wikidata par son nom exact ; "
+                        "ses détenteurs viennent de Wikidata.")
+        elif not m.get("siren"):
+            remarque = "SIREN retrouvé par le nom exact dans la base, non écrit dans les comptes."
+        else:
+            remarque = None
+        base = dict(id=f"{SOURCE_ID}:{siren}:mere:{m['genre']}:{cible or wd}", de=cible_id, vers=societe,
                     date=m.get("date_cloture") or "", source=SOURCE_ID, remarque=remarque)
         if m["genre"] == "integration_fiscale":
             liens.append(Lien(**base, nature="capital", part_min=95.0, part_max=100.0, qualificatif="au moins",

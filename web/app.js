@@ -1112,7 +1112,7 @@ function blocEnAttente(r) {
   const deja = dejaDemandee(r.siren);
   let aussi = null;
   if (!deja && r.priorite !== "admin") {
-    aussi = h("button", { type: "button", class: "secondaire" }, "Je la demande aussi");
+    aussi = h("button", { type: "button", class: "secondaire" }, r.priorite === "nuit" ? "Demander cette société" : "Je la demande aussi");
     aussi.addEventListener("click", () => demanderSociete(r, aussi));
   }
   const pj = r.plafond_jour || {};
@@ -1121,7 +1121,10 @@ function blocEnAttente(r) {
       `La liste d'attente reprendra demain (au plus ${pj.max} requêtes au registre par jour, tant que l'INPI n'a pas précisé ses limites).`) : null,
     r.bloque === "suspendu" ? h("p", { class: "encadre attente" }, h("strong", {}, "Traitement suspendu. "),
       "La liste d'attente reprendra quand l'administrateur la relancera.") : null,
+    r.priorite === "nuit" ? h("p", { class: "note" }, "Prévue dans la file de nuit (les sociétés les plus utiles de la base, ",
+      "consultées la nuit avec ce qui reste du plafond du jour). La demander la fait passer avant.") : null,
     h("p", {}, r.priorite === "admin" ? "Consultation demandée par l'administrateur."
+      : r.priorite === "nuit" ? ""
       : `Demandée ${r.demandes || 1} fois${deja ? ", dont une fois depuis cet onglet" : ""}.`, " ", aussi, " ", boutonAdmin(r)),
     compteursListe(r));
 }
@@ -1239,7 +1242,7 @@ function formulaireConnexion(conteneur) {
 let rafraichir = null;
 let aideOuverte = false;
 
-const PRIORITES = { admin: "vous (administrateur)", demande: "un visiteur", piste: "la remontée de la chaîne" };
+const PRIORITES = { admin: "vous (administrateur)", demande: "un visiteur", piste: "la remontée de la chaîne", nuit: "la file de nuit" };
 const RESULTATS = {
   fait: "consultée", inconnu: "introuvable au registre", erreur: "le registre n'a pas répondu",
   quota: "interrompue (quota de l'INPI), remise en tête",
@@ -1286,7 +1289,10 @@ async function vueAdmin(conteneur) {
         `Le registre est interrogé au plus ${rg.requetes_par_minute} fois par minute, et ${rg.requetes_par_jour} fois par jour pour la liste. `,
         "Vos consultations immédiates ne sont pas comptées dans ce plafond, mais respectent la limite par minute."),
       h("li", {}, "« Bloquer les requêtes » arrête la liste après la société en cours ; elle reprend quand vous le décidez, même après un redémarrage."),
-      h("li", {}, `Une société consultée n'est redemandée qu'après ${rg.redemander_apres_jours} jours ; rien n'est relancé automatiquement.`)));
+      h("li", {}, `Une société consultée n'est redemandée qu'après ${rg.redemander_apres_jours} jours.`),
+      h("li", {}, "La file de nuit passe en dernier : pendant la plage horaire, elle consulte les sociétés les plus utiles jamais consultées ",
+        "(têtes de réseau d'enseignes, sociétés de marques, grandes entreprises puis ETI), avec ce qui reste du plafond du jour moins une réserve ",
+        "laissée aux visiteurs du matin. Réglages : config/inpi.yaml, section nuit.")));
   if (aideOuverte) aide.open = true;
   aide.addEventListener("toggle", () => { aideOuverte = aide.open; });
 
@@ -1356,6 +1362,31 @@ async function vueAdmin(conteneur) {
         d.suspendu ? " Requêtes bloquées : rien n'avance tant que vous ne reprenez pas." : "")
       : h("p", { class: "etat" }, "Rien en attente."),
     ...cartes,
+  ];
+
+  // file de nuit
+  const nu = d.nuit;
+  const nuit = !nu ? [] : [
+    h("h2", {}, `File de nuit (${nu.file} société${nu.file > 1 ? "s" : ""})`),
+    !nu.actif ? h("p", { class: "etat" }, "File de nuit désactivée (config/inpi.yaml : nuit.actif).") : null,
+    nu.actif ? h("p", {}, nu.en_plage
+      ? `Plage en cours (${nu.plage}, ${nu.fuseau}) jusqu'à ${heureFr(nu.fin)}. `
+      : `Prochaine plage : le ${dateFr(nu.debut)} de ${heureFr(nu.debut)} à ${heureFr(nu.fin)} (${nu.fuseau}). `,
+      nu.limite != null ? `La nuit ne commence plus de société au-delà de ${nu.limite} requêtes dans le jour `
+        + `(plafond ${rg.requetes_par_jour}, réserve de ${nu.reserve} pour les visiteurs)`
+        + (nu.restant != null ? ` ; reste ${nu.restant} aujourd'hui.` : ".") : "",
+      nu.en_plage && !nu.ouverte && !nu.suspendue && !d.suspendu ? " Budget de la nuit épuisé." : "") : null,
+    nu.actif ? h("p", { class: "actions" }, nu.suspendue
+      ? [h("strong", {}, "File de nuit suspendue."), " ", bouton("Reprendre la file de nuit", () => api("/api/admin/nuit", "POST", { suspendue: false }), false)]
+      : ["File de nuit active. ", bouton("Suspendre la file de nuit", () => api("/api/admin/nuit", "POST", { suspendue: true }))],
+      " ", bouton("Remplir maintenant", () => api("/api/admin/nuit/remplir", "POST")),
+      nu.file ? [" ", bouton("Vider la file de nuit", () => api("/api/admin/nuit", "DELETE"))] : null) : null,
+    nu.file ? h("p", { class: "note" }, Object.entries(nu.motifs).map(([m, k]) => `${k} : ${m}`).join(" · "),
+      nu.rempli_le ? ` — remplie le ${quand(nu.rempli_le)}` : "") : null,
+    nu.premieres.length ? tableau(["Ordre", "Société", "Pourquoi"], nu.premieres.map((m, i) => h("tr", {},
+      h("td", {}, `n° ${i + 1}`), h("td", {}, lienSociete(m.siren, m.nom)),
+      h("td", {}, m.profondeur ? [`piste niveau ${m.profondeur} depuis `, lienSociete(m.origine, null), m.motif ? ` (${m.motif})` : ""] : m.motif || "")))) : null,
+    nu.file > nu.premieres.length ? h("p", { class: "note" }, `… et ${nu.file - nu.premieres.length} autres.`) : null,
   ];
 
   // mesure sur l'échantillon
@@ -1458,7 +1489,7 @@ async function vueAdmin(conteneur) {
     return;
   }
   conteneur.replaceChildren(...[
-    h("h1", {}, "Administration"), aide, maintenant, ...attente, consulter, ...blocMesure, ...echeances, ...historique,
+    h("h1", {}, "Administration"), aide, maintenant, ...attente, ...nuit, consulter, ...blocMesure, ...echeances, ...historique,
     h("p", {}, sortir),
   ].filter(Boolean));
   rafraichir = setTimeout(() => vueAdmin(conteneur), 10000);

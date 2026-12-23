@@ -19,6 +19,18 @@ Au moment de l'import seulement (le site n'interroge jamais Wikidata) :
    et s'il dit quelque chose de sa détention (P749, P127, P137) ou a un SIREN.
    Plusieurs éléments pour un même nom : le seul français s'il n'y en a qu'un,
    sinon aucun (doute, noté dans l'extraction).
+6. (23/12/2026) les sociétés de droit étranger où s'arrête la chaîne du
+   registre : l'import lit l'index `registre` (sociétés déjà consultées, que
+   l'import n'écrit jamais) et en tire les noms des mères de forme étrangère
+   nommées dans les comptes sans SIREN, et des sociétés dirigeantes sans
+   SIREN (`meres_etrangeres`). Chaque nom est cherché tel quel, forme
+   juridique ôtée (`comptes.cle_societe` : « Action Holding B.V. » =
+   « ACTION HOLDING BV »), parmi les libellés et alias ; jamais approché. Un
+   seul élément (non humain) doit porter ce nom, et dire qui le détient (P749,
+   P127) ; plusieurs : aucun (doute noté). Puis ses détenteurs comme en 2.
+   L'élément est marqué `mere_etrangere_de` ; le site relie la société
+   française à lui (lien prouvé par ses comptes ou son registre) sans jamais
+   interroger Wikidata.
 
 Par l'API classique (recherche, wbgetentities), requêtes espacées, refus
 respectés ; l'extraction gardée dans data/raw/wikidata est réutilisée pendant
@@ -393,6 +405,113 @@ def telecharger_enseignes(config: dict, dossier_raw: Path, noms: dict[str, str],
     return chemin
 
 
+# --- sociétés de droit étranger nommées au registre ------------------------------------
+# La chaîne du registre s'arrête sur une société sans SIREN (mère de droit
+# étranger nommée dans les comptes, dirigeante non immatriculée en France).
+# Wikidata la connaît souvent (« Action Holding B.V. » → 3i Group).
+
+def meres_etrangeres(resumes, roles: dict | None = None) -> dict[str, str]:
+    """Noms des sociétés sans SIREN où s'arrête la chaîne, d'après les résumés
+    du registre (index `registre`) : forme de comparaison → forme écrite.
+    Mères nommées dans les comptes : seulement de forme étrangère (BV, GmbH,
+    Ltd…) et sans SIREN, ni écrit ni retrouvé par le nom. Dirigeantes : sans
+    SIREN, hors commissaires aux comptes."""
+    from ..inpi import comptes, pistes
+    roles = roles or {}
+    noms: dict[str, str] = {}
+
+    def ajouter(nom: str) -> None:
+        cle = comptes.cle_societe(nom)
+        if len(cle) >= 3:
+            noms.setdefault(cle, nettoyer(nom))
+
+    for r in resumes:
+        for m in pistes.meres_lues(r):
+            if not (m.get("siren") or m.get("siren_nom")) and comptes.etrangere(m["nom"]):
+                ajouter(m["nom"])
+        for d in r.get("dirigeants") or []:
+            if (d.get("type") == "societe" and not d.get("siren") and d.get("nom")
+                    and not (roles.get(d.get("role") or "") or {}).get("controle")):
+                ajouter(d["nom"])
+    return dict(sorted(noms.items()))
+
+
+def _noms_societe(e: dict) -> set[str]:
+    from ..inpi.comptes import cle_societe
+    return ({cle_societe(v["value"]) for v in e.get("labels", {}).values()}
+            | {cle_societe(a["value"]) for l in e.get("aliases", {}).values() for a in l})
+
+
+def extraire_meres(config: dict, noms: dict[str, str], requeter) -> dict:
+    """Pour chaque nom (forme de comparaison → forme écrite), l'élément
+    Wikidata qui porte exactement ce nom, puis ses détenteurs (P749, P127)."""
+    from ..inpi.comptes import sans_forme
+    from ..normalisation import normaliser
+    print(f"Wikidata : {len(noms)} sociétés étrangères nommées au registre…", file=sys.stderr, flush=True)
+    candidats: dict[str, set[str]] = {}
+    for cle, ecrite in sorted(noms.items()):
+        # recherche par début de libellé : sans la forme, « action holding »
+        # trouve aussi « Action Holding B.V. » ; en français puis en anglais
+        texte = sans_forme(normaliser(ecrite)) or ecrite
+        for langue in ("fr", "en"):
+            d = requeter(action="wbsearchentities", search=texte, language=langue, uselang=langue,
+                         limit=10, type="item")
+            for x in d.get("search", []):
+                candidats.setdefault(x["id"], set()).add(cle)
+    lus = lire_elements(requeter, sorted(candidats), props="labels|aliases|descriptions|claims")
+    par_nom: dict[str, dict[str, dict]] = {}
+    for q, e in lus.items():
+        if "Q5" in {_valeur(c["mainsnak"]) for c in meilleures(e, "P31")}:
+            continue  # une personne qui porterait le même nom
+        for cle in candidats[q] & _noms_societe(e):  # vérifié sur les libellés et alias
+            par_nom.setdefault(cle, {})[q] = e
+    meres, doutes, sans_detenteur = {}, {}, []
+    for cle in sorted(noms):
+        cands = par_nom.get(cle) or {}
+        # celui qui est déclaré détenteur de l'autre se retrouve en remontant
+        cibles = {_valeur(c["mainsnak"]) for e in cands.values() for p in ("P749", "P127") for c in meilleures(e, p)}
+        restants = {q: e for q, e in cands.items() if q not in cibles} or cands
+        if len(restants) > 1:
+            doutes[cle] = f"{len(restants)} éléments portent ce nom ({', '.join(sorted(restants))})"
+        elif restants:
+            (q, e), = restants.items()
+            if any(meilleures(e, p) for p in ("P749", "P127")):
+                meres[cle] = [q]
+            else:
+                sans_detenteur.append(cle)
+    graines = sorted({q for qs in meres.values() for q in qs})
+    declarations, infos = remonter(requeter, graines, config.get("profondeur_max", 6),
+                                   deja={q: lus[q] for q in graines})
+    return {"extrait_le": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+            "noms_cherches": sorted(noms), "meres": meres, "doutes": doutes,
+            "sans_detenteur": sans_detenteur, "graines": graines,
+            "declarations": declarations, "infos": infos}
+
+
+def telecharger_meres(config: dict, dossier_raw: Path, noms: dict[str, str],
+                      requeter=None) -> Path | None:
+    """Dernière extraction des sociétés étrangères si elle a moins de
+    `reutiliser_jours` et couvre tous les noms, sinon une nouvelle. Aucun nom
+    (registre vide ou injoignable) : la dernière extraction, ou rien."""
+    dossier = dossier_raw / SOURCE_ID
+    recentes = sorted(dossier.glob("*/meres_etrangeres.json"))
+    if not noms:
+        return recentes[-1] if recentes else None
+    if recentes:
+        jour = recentes[-1].parent.name
+        cherches = set(json.loads(recentes[-1].read_text(encoding="utf-8")).get("noms_cherches") or [])
+        if (date.fromisoformat(jour) >= date.today() - timedelta(days=config.get("reutiliser_jours", 7))
+                and set(noms) <= cherches):
+            return recentes[-1]
+    chemin = dossier / date.today().isoformat() / "meres_etrangeres.json"
+    extraction = extraire_meres({"profondeur_max": config.get("profondeur_max", 6)}, noms,
+                                requeter or Requeteur(config.get("intervalle_s", 2),
+                                                      cache=chemin.parent / "reponses"))
+    chemin.parent.mkdir(parents=True, exist_ok=True)
+    chemin.write_text(json.dumps(extraction, ensure_ascii=False), encoding="utf-8")
+    return chemin
+
+
 # --- modèle -------------------------------------------------------------------------
 
 def nom_element(q: str, infos: dict) -> str:
@@ -427,18 +546,22 @@ def _jour(valeur: str | None) -> str | None:
     return valeur[:10] if valeur and len(valeur) >= 10 and not valeur.startswith("-") else None
 
 
-def normaliser_source(chemin: Path, config: dict, chemin_enseignes: Path | None = None) -> dict:
-    """`chemin_enseignes` : extraction des enseignes (telecharger_enseignes),
-    ajoutée à celle des maisons d'édition."""
+def normaliser_source(chemin: Path, config: dict, chemin_enseignes: Path | None = None,
+                      chemin_meres: Path | None = None) -> dict:
+    """`chemin_enseignes` : extraction des enseignes (telecharger_enseignes) ;
+    `chemin_meres` : celle des sociétés étrangères nommées au registre
+    (telecharger_meres) ; ajoutées à celle des maisons d'édition."""
     x = json.loads(chemin.read_text(encoding="utf-8"))
     editeurs = set(x["graines"])
     ens = json.loads(chemin_enseignes.read_text(encoding="utf-8")) if chemin_enseignes else {}
-    if ens:
-        deja = {json.dumps(d, sort_keys=True) for d in x["declarations"]}
-        x = {**x, "graines": sorted(editeurs | set(ens["graines"])),
-             "declarations": x["declarations"] + [d for d in ens["declarations"]
-                                                  if json.dumps(d, sort_keys=True) not in deja],
-             "infos": {**ens["infos"], **x["infos"]}}
+    mer = json.loads(chemin_meres.read_text(encoding="utf-8")) if chemin_meres else {}
+    for autre in (ens, mer):
+        if autre:
+            deja = {json.dumps(d, sort_keys=True) for d in x["declarations"]}
+            x = {**x, "graines": sorted(set(x["graines"]) | set(autre["graines"])),
+                 "declarations": x["declarations"] + [d for d in autre["declarations"]
+                                                      if json.dumps(d, sort_keys=True) not in deja],
+                 "infos": {**autre["infos"], **x["infos"]}}
     infos, extrait = x["infos"], x["extrait_le"][:10]
     aujourdhui = date.fromisoformat(extrait)
     source = Source(
@@ -476,6 +599,14 @@ def normaliser_source(chemin: Path, config: dict, chemin_enseignes: Path | None 
             if cle not in attr.setdefault("enseigne_de", []):
                 attr["enseigne_de"].append(cle)
 
+    # sociétés étrangères : forme de comparaison du nom écrit au registre,
+    # cherchée telle quelle par le site (api/app.py, registre.vers_modele)
+    for cle, qids in sorted((mer.get("meres") or {}).items()):
+        for q in qids:
+            attr = entites[qid_vers_id[q]].attributs[SOURCE_ID]
+            if cle not in attr.setdefault("mere_etrangere_de", []):
+                attr["mere_etrangere_de"].append(cle)
+
     liens, avertissements, vus = [], [], set()
     for d in x["declarations"]:
         fin = _jour(d.get("fin"))
@@ -508,8 +639,13 @@ def normaliser_source(chemin: Path, config: dict, chemin_enseignes: Path | None 
             ids_source=[d["e"], d["cible"]] + ([d["ref"]] if d.get("ref") else [])))
     avertissements += [f"enseigne « {cle} » : aucun élément retenu, {raison}"
                        for cle, raison in sorted((ens.get("doutes") or {}).items())]
+    avertissements += [f"société étrangère « {cle} » : aucun élément retenu, {raison}"
+                       for cle, raison in sorted((mer.get("doutes") or {}).items())]
     return {"source": source, "entites": list(entites.values()), "liens": liens,
             "qid_vers_id": qid_vers_id, "sirens": x.get("sirens") or {},
             "enseignes": {cle: [qid_vers_id[q] for q in qs]
                           for cle, qs in (ens.get("enseignes") or {}).items()},
+            "meres_etrangeres": {cle: [qid_vers_id[q] for q in qs]
+                                 for cle, qs in (mer.get("meres") or {}).items()},
+            "meres_cherchees": len(mer.get("noms_cherches") or []),
             "avertissements": avertissements}

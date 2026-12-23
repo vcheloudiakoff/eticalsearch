@@ -624,7 +624,7 @@ def test_liste_pleine_refus_clair(es):
     reg.demander("111111111"), reg.demander("222222222")
     e = reg.demander("333333333")
     assert e["refus"] == "liste_pleine" and e["etat"] == "a_demander"
-    assert e["liste"] == {"demandes": 2, "pistes": 0, "max": 2}
+    assert e["liste"] == {"demandes": 2, "pistes": 0, "nuit": 0, "max": 2}
     assert [x["siren"] for x in reg.liste()] == ["111111111", "222222222"]
     assert "refus" not in reg.demander("111111111")  # déjà en liste : compte une demande
 
@@ -948,3 +948,241 @@ def test_mere_etrangere_fin_de_chaine():
     (f,) = [f for f in m["faits"] if f.nature == "rne_comptes_mere"]
     assert "ACTION HOLDING BV" in f.texte and "droit étranger" in f.texte and "31/12/2025" in f.texte
     assert pistes.pistes_registre(resume, REGLAGES) == []
+
+
+# --- file de nuit (23/12/2026) ---------------------------------------------------------
+
+from eticalsearch.inpi import nuit as inpi_nuit
+from eticalsearch.modele import Entite, Lien
+
+PARIS = inpi_nuit.fuseau("Europe/Paris")
+
+
+def test_plage_de_nuit_heure_de_paris():
+    hiver = datetime(2026, 12, 23, 0, 30, tzinfo=timezone.utc)  # 1 h 30 à Paris
+    p = inpi_nuit.plage(hiver, "01:00", "06:00", PARIS)
+    assert p["en_plage"] and p["fin"].astimezone(timezone.utc).hour == 5
+    midi = inpi_nuit.plage(datetime(2026, 12, 23, 11, tzinfo=timezone.utc), "01:00", "06:00", PARIS)
+    assert not midi["en_plage"] and midi["debut"].isoformat() == "2026-12-24T01:00:00+01:00"
+    ete = inpi_nuit.plage(datetime(2026, 7, 1, 23, 30, tzinfo=timezone.utc), "01:00", "06:00", PARIS)
+    assert ete["en_plage"]  # 1 h 30 à Paris l'été, 23 h 30 UTC la veille
+    minuit = inpi_nuit.plage(datetime(2026, 12, 23, 22, 30, tzinfo=timezone.utc), "23:00", "05:00", PARIS)
+    assert minuit["en_plage"] and minuit["fin"].isoformat() == "2026-12-24T05:00:00+01:00"
+
+
+NUIT = {"actif": True, "debut": "01:00", "fin": "06:00", "fuseau": "Europe/Paris", "reserve": 200,
+        "file_max": 50, "remontee": True}
+DE_NUIT = datetime(2026, 12, 23, 1, 30, tzinfo=timezone.utc)   # 2 h 30 à Paris
+DE_JOUR = datetime(2026, 12, 23, 11, 0, tzinfo=timezone.utc)
+
+
+def org(siren, nom, **sirene):
+    return Entite(f"organisation:siren-{siren}", nom, "organisation", identifiants={"siren": siren},
+                  attributs={"sirene": {"siren": siren, **sirene}}, sources=["sirene"]).vers_dict()
+
+
+def lien(de, vers, nature="controle", source="wikidata"):
+    return Lien(id=f"{source}:{de}:{vers}", de=de, vers=vers, nature=nature, part_min=None, part_max=None,
+                qualificatif="propriétaire", valeur_brute="propriétaire (Wikidata)", date="2026-12-23",
+                source=source).vers_dict()
+
+
+@pytest.fixture
+def base_nuit(es):
+    """Petite base : une enseigne et sa chaîne Wikidata, deux sociétés de
+    marques, des grandes entreprises et une ETI, une PME (jamais prise)."""
+    from eticalsearch import index
+    enseigne = Entite("organisation:wikidata-Q101", "Intermarché", "organisation", identifiants={"qid": "Q101"},
+                      attributs={"wikidata": {"qid": "Q101", "enseigne_de": ["intermarche"]}},
+                      sources=["wikidata"]).vers_dict()
+    entites = [enseigne, org("789169323", "GROUPEMENT MOUSQUETAIRES"), org("111111118", "TETE"),
+               org("222222226", "MARQUES A ET B"), org("333333334", "MARQUE C"),
+               org("444444442", "GRANDE PETITE", categorie_entreprise="grande entreprise", effectif="50 à 99 salariés"),
+               org("555555556", "GRANDE GRANDE", categorie_entreprise="grande entreprise",
+                   effectif="10 000 salariés et plus"),
+               org("666666664", "ETI", categorie_entreprise="ETI", effectif="10 000 salariés et plus"),
+               org("777777772", "PME", categorie_entreprise="PME", effectif="10 000 salariés et plus")]
+    liens = [lien("organisation:siren-789169323", "organisation:wikidata-Q101"),
+             lien("organisation:siren-111111118", "organisation:siren-789169323"),
+             lien("organisation:siren-222222226", "marque:a", "marque", "openfoodfacts"),
+             lien("organisation:siren-222222226", "marque:b", "marque", "openfoodfacts"),
+             lien("organisation:siren-333333334", "marque:c", "marque", "openfoodfacts")]
+    index.ecrire(es, {"entites": entites, "liens": liens, "faits": [], "sources": []}, "test-inpi-")
+    yield es
+    restes = list(es.indices.get(index="test-inpi-*").keys())
+    if restes:
+        es.indices.delete(index=",".join(restes))
+
+
+def registre_nuit(es, client, h, **reglages):
+    reg = Registre(es, "test-inpi-", client, {**REGLAGES, "actes_lus_max": 0, "comptes_lus_max": 0,
+                                               "nuit": NUIT, **reglages}, horloge=lambda: h[0])
+    reg._demarrer = lambda: None
+    return reg
+
+
+def test_candidats_de_nuit_dans_l_ordre(base_nuit):
+    c = list(inpi_nuit.candidats(base_nuit, "test-inpi-"))
+    assert [(x["siren"], x["motif"]) for x in c] == [
+        ("111111118", inpi_nuit.ENSEIGNE), ("789169323", inpi_nuit.ENSEIGNE),  # la plus haute d'abord
+        ("222222226", inpi_nuit.MARQUE), ("333333334", inpi_nuit.MARQUE),      # le plus de marques d'abord
+        ("555555556", inpi_nuit.GRANDE), ("444444442", inpi_nuit.GRANDE),      # par effectif décroissant
+        ("666666664", inpi_nuit.ETI)]
+
+
+def test_file_de_nuit_remplie_sans_les_societes_recentes(base_nuit):
+    h = [DE_JOUR]
+    reg = registre_nuit(base_nuit, FauxClient({}), h)
+    reg._ecrire({"siren": "333333334", "etat": "fait", "consulte_le": (h[0] - timedelta(days=10)).isoformat()})
+    reg._ecrire({"siren": "555555556", "etat": "fait", "consulte_le": (h[0] - timedelta(days=100)).isoformat()})
+    reg.demander("444444442")  # déjà demandée par un visiteur : pas en double
+    assert reg.remplir_nuit()["ajoutees"] == 5
+    assert list(reg._nuit) == ["111111118", "789169323", "222222226", "555555556", "666666664"]
+    assert reg.liste()[0]["siren"] == "444444442" and len(reg.liste()) == 1  # la nuit est à part
+    e = reg.nuit_etat()
+    assert e["file"] == 5 and e["motifs"][inpi_nuit.ENSEIGNE] == 2 and e["limite"] == 200
+    assert not e["en_plage"] and e["debut"] == "2026-12-24T01:00+01:00"
+    apres = registre_nuit(base_nuit, FauxClient({}), h)  # redémarrage : la file de nuit est gardée
+    assert apres.nuit_etat()["file"] == 5 and apres._nuit == reg._nuit
+
+
+def test_file_de_nuit_seulement_la_nuit_et_en_dernier(base_nuit):
+    sirens = ["111111118", "789169323", "222222226", "999999999", "123456789"]
+    client = ClientCompte({s: fiche(s) for s in sirens})
+    h = [DE_JOUR]
+    reg = registre_nuit(base_nuit, client, h, nuit={**NUIT, "remontee": False})
+    reg.remplir_nuit()
+    assert reg.traiter_un() is None and client.appels == []          # le jour : rien
+    assert reg.etat("111111118")["bloque"] == "nuit"
+    h[0] = DE_NUIT
+    reg.demander("999999999")
+    assert reg.traiter_un() == "999999999"                            # le visiteur d'abord
+    assert reg.traiter_un() == "111111118"                            # puis la nuit
+    reg.demander("789169323")                                         # demandée : quitte la nuit
+    assert reg.etat("789169323")["priorite"] == "demande" and "789169323" not in reg._nuit
+    reg.suspendre_nuit(True)
+    assert reg.traiter_un() == "789169323" and reg.traiter_un() is None  # nuit suspendue, visiteur servi
+    assert registre_nuit(base_nuit, client, h).nuit_etat()["suspendue"]  # gardé au redémarrage
+    reg.suspendre_nuit(False)
+    reg.suspendre(True)
+    assert reg.traiter_un() is None                                   # tout est bloqué
+    reg.suspendre(False)
+    assert reg.traiter_un() == "222222226"
+
+
+def test_file_de_nuit_garde_la_reserve_et_le_plafond(base_nuit):
+    client = ClientCompte({s: fiche(s) for s in ("111111118", "123456789")}, aujourd_hui=198)
+    h = [DE_NUIT]
+    reg = registre_nuit(base_nuit, client, h, requetes_par_jour=400)
+    reg.remplir_nuit()
+    # 198 + 2 requêtes au plus = 200 : tient juste sous 400 - 200
+    assert reg._nuit_ouverte(reg._compteur()) and reg.nuit_etat()["restant"] == 2
+    client.limiteur.aujourd_hui = 199
+    assert reg.traiter_un() is None and client.appels == []           # la réserve est gardée
+    assert not reg.nuit_etat()["ouverte"]
+    reg.demander("123456789")
+    assert reg.traiter_un() == "123456789"                            # un visiteur, lui, passe
+    client.limiteur.aujourd_hui = 399
+    reg.consulter_maintenant("111111118")
+    assert reg.traiter_un() == "111111118"                            # l'administrateur aussi
+
+
+def test_entretien_de_nuit_remplit_pendant_la_plage(base_nuit):
+    h = [DE_JOUR]
+    reg = registre_nuit(base_nuit, FauxClient({}), h)
+    assert reg.entretenir_nuit() == 0 and not reg._nuit               # le jour : rien
+    h[0] = DE_NUIT
+    assert reg.entretenir_nuit() == 7
+    reg.vider_nuit()
+    assert reg.entretenir_nuit() == 0                                 # pas plus d'une fois par demi-heure…
+    h[0] += timedelta(minutes=31)
+    assert reg.entretenir_nuit() == 7                                 # … puis de nouveau
+    reg.vider_nuit()
+    reg.suspendre_nuit(True)
+    assert reg.entretenir_nuit() == 0
+
+
+def test_remontee_de_nuit_reste_dans_la_nuit(base_nuit):
+    client = FauxClient({"111111118": fiche("111111118", pouvoirs=[societe_dirigeante("73", "121212121")]),
+                         "121212121": fiche("121212121")})
+    h = [DE_NUIT]
+    reg = registre_nuit(base_nuit, client, h)
+    reg.remplir_nuit()
+    assert reg.traiter_un() == "111111118"
+    assert reg._nuit[0] == "121212121" and reg._priorite["121212121"] == "nuit"
+    assert not reg._fond                                              # rien pour la journée
+    assert reg.traiter_un() == "121212121"
+
+
+def test_api_file_de_nuit(api_inpi):
+    app, _ = api_inpi
+    assert app.post("/api/admin/nuit", json={"suspendue": True}).status_code == 401
+    app.post("/api/admin/connexion", json={"mot_de_passe": "mot de passe admin"})
+    d = app.get("/api/admin/registre").json()
+    assert d["nuit"]["actif"] and d["nuit"]["plage"] == "01:00–06:00"
+    assert app.post("/api/admin/nuit", json={"suspendue": True}).json()["suspendue"] is True
+    assert app.post("/api/admin/nuit/remplir").json()["ajoutees"] == 0  # la base n'a pas de grande entreprise
+    assert app.delete("/api/admin/nuit").json() == {"retirees": 0}
+
+
+# --- mères étrangères : la chaîne continue par Wikidata (23/12/2026) -------------------
+
+def resume_mere_etrangere(**plus):
+    return {"siren": "123456789", "denomination": "ACTION FRANCE", "consulte_le": "2026-12-23T00:00:00Z",
+            "dirigeants": [], "observations": [], "bilans": [], "actes": [], "comptes_lus": [
+                {"date_cloture": "2025-12-31", "meres": [{"genre": "consolidante", "nom": "action holding bv",
+                                                          "siren": None, "siren_nom": None, "part_min": None,
+                                                          "ensemble": "grand", "page": 12}]}], **plus}
+
+
+def test_mere_etrangere_continuee_par_wikidata():
+    from eticalsearch.inpi.comptes import cle_societe
+    assert cle_societe("Action Holding B.V.") == cle_societe("ACTION HOLDING BV") == "actionholding"
+    m = registre.vers_modele(resume_mere_etrangere(), REGLAGES, {"actionholding": "organisation:wikidata-Q200"})
+    (l,) = m["liens"]
+    assert (l.de, l.vers, l.nature, l.source) == ("organisation:wikidata-Q200", "organisation:siren-123456789",
+                                                  "controle", "inpi")
+    assert "Wikidata" in l.remarque and "nom exact" in l.remarque
+    (f,) = [f for f in m["faits"] if f.nature == "rne_comptes_mere"]
+    assert "vient de Wikidata" in f.texte and f.references[0]["entites"] == ["organisation:wikidata-Q200"]
+    assert not [e for e in m["entites"] if e.id == "organisation:wikidata-Q200"]  # déjà dans la base
+    # autre nom : rien n'est approché
+    m = registre.vers_modele(resume_mere_etrangere(), REGLAGES, {"actionholdings": "organisation:wikidata-Q200"})
+    assert m["liens"] == []
+
+
+def test_dirigeante_sans_siren_associee_unique_par_wikidata():
+    r = registre.resumer("123456789", fiche(pouvoirs=[
+        {"roleEntreprise": "73", "typeDePersonne": "ENTREPRISE", "entreprise": {"denomination": "Mere Holding Limited"}}],
+        unique=True, unique_dirigeant=True), DOCUMENTS, REGLAGES)
+    r["consulte_le"] = "2026-12-18T10:00:00+00:00"
+    assert registre.vers_modele(r, REGLAGES)["liens"] == []  # sans Wikidata : rien, comme avant
+    (l,) = registre.vers_modele(r, REGLAGES, {"mereholding": "organisation:wikidata-Q300"})["liens"]
+    assert (l.de, l.part_min) == ("organisation:wikidata-Q300", 100.0) and "Wikidata" in l.remarque
+
+
+def test_api_relie_la_mere_etrangere_a_son_element_wikidata(es):
+    from eticalsearch import index
+    from eticalsearch.api.app import Donnees
+    prefixe = "test-inpi-"
+    action = Entite("organisation:wikidata-Q200", "Action Holding B.V.", "organisation", identifiants={"qid": "Q200"},
+                    attributs={"wikidata": {"qid": "Q200", "mere_etrangere_de": ["actionholding"]}},
+                    sources=["wikidata"]).vers_dict()
+    trois = Entite("organisation:wikidata-Q201", "3i Group", "organisation", identifiants={"qid": "Q201"},
+                   attributs={"wikidata": {"qid": "Q201"}}, sources=["wikidata"]).vers_dict()
+    index.ecrire(es, {"entites": [org("123456789", "ACTION FRANCE"), action, trois],
+                      "liens": [lien("organisation:wikidata-Q201", "organisation:wikidata-Q200")],
+                      "faits": [], "sources": []}, prefixe)
+    try:
+        reg = registre_test(es, FauxClient({}))
+        reg._ecrire({"siren": "123456789", "etat": "fait", "consulte_le": "2026-12-23T00:00:00+00:00",
+                     "resume": resume_mere_etrangere()})
+        d = Donnees(es, prefixe, reg, REGLAGES).a_jour()
+        assert d.etrangeres == {"actionholding": "organisation:wikidata-Q200"}
+        paires = {(l["de"], l["vers"], l["source"]) for l in d._liens_import + d._ajouter_registre()}
+        assert ("organisation:wikidata-Q200", "organisation:siren-123456789", "inpi") in paires
+        assert ("organisation:wikidata-Q201", "organisation:wikidata-Q200", "wikidata") in paires
+    finally:
+        restes = list(es.indices.get(index=f"{prefixe}*").keys())
+        if restes:
+            es.indices.delete(index=",".join(restes))

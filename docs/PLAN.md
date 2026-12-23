@@ -516,6 +516,54 @@ avant d'ajouter des règles à la remontée de la chaîne.
 - **Tesseract** pour les pages scannées des actes et des comptes (40 pages au
   plus par document) : voir plus haut.
 
+### File de nuit et mères étrangères (23/12/2026)
+
+- **File de nuit du registre** (`eticalsearch/inpi/nuit.py`, section `nuit`
+  de `config/inpi.yaml`) : une société n'avait de détenteurs prouvés que si
+  quelqu'un l'avait demandée. Nouvelle file, de priorité la plus basse (après
+  l'administrateur, les visiteurs et la remontée de la chaîne), remplie
+  automatiquement (au plus `file_max: 50` sociétés à la fois, de nouveau une
+  demi-heure après qu'elle s'est vidée) avec les sociétés jamais consultées ou
+  consultées il y a plus de `redemander_apres_jours`, dans cet ordre :
+  1. têtes de réseau d'enseignes : pour chaque élément Wikidata d'enseigne
+     (ordre alphabétique), les sociétés avec SIREN de sa chaîne de détenteurs
+     Wikidata, la plus haute d'abord ;
+  2. sociétés reliées à des marques par Open Food Facts (liens « marque »),
+     le plus de marques d'abord ;
+  3. grandes entreprises, puis ETI (Sirene, `categorie_entreprise`), par
+     tranche d'effectif de la société décroissante, puis par SIREN.
+  Elle n'avance que pendant la plage `01:00`–`06:00`, heure de Paris (aucune
+  société commencée hors plage), et seulement si une société de plus (8
+  requêtes au plus) laisse le compte du jour (UTC) sous `requetes_par_jour -
+  reserve` = 400 − 200 : la réserve reste aux visiteurs du matin ; environ
+  25 sociétés par nuit. Même limiteur que le reste du site : jamais plus de
+  10 requêtes par minute. Les pistes de remontée d'une société de nuit
+  restent dans la file de nuit (en tête). Un visiteur qui demande une société
+  de la file de nuit la fait passer dans la sienne. Administration : nombre
+  en file, motifs, prochaine plage, budget restant, interrupteur « Suspendre
+  la file de nuit » (gardé au redémarrage), « Remplir maintenant » (aucune
+  requête au registre), « Vider ». Non vérifié en conditions réelles : une
+  vraie nuit sur le NAS (le fuseau vient de la base tzdata de l'image ; sans
+  elle, UTC).
+- **Mères étrangères continuées par Wikidata** (`imports/wikidata.py`,
+  `meres_etrangeres: true` dans `config/sources.yaml`) : à l'import (jamais en
+  direct), l'import lit l'index `registre` (sans l'écrire) et relève les
+  sociétés où la chaîne s'arrête : mère de forme étrangère (BV, GmbH, Ltd…)
+  nommée dans les comptes sans SIREN, société dirigeante sans SIREN (hors
+  commissaires aux comptes). Chaque nom est cherché dans Wikidata (deux
+  recherches, en français et en anglais, 2 s au moins entre deux appels),
+  comparé aux libellés et alias par sa forme exacte, forme juridique ôtée
+  (« Action Holding B.V. » = « ACTION HOLDING BV ») ; plusieurs éléments :
+  aucun (avertissement au rapport) ; un élément sans « organisation mère »
+  ni « propriétaire » : rien. Ses détenteurs sont remontés comme pour les
+  éditeurs (P749, P127). L'élément est marqué `mere_etrangere_de` (champ
+  `attributs`, déjà `flattened` : mapping inchangé). Le site relie la société
+  française à cet élément (lien de source INPI, prouvé par ses comptes ou
+  son registre, remarque « rattachée à son élément Wikidata par son nom
+  exact »), puis les liens Wikidata, affichés « (Wikidata) », continuent la
+  chaîne. Le nom n'est relu qu'au prochain import. Non vérifié : combien de
+  mères de la mesure sont ainsi retrouvées (l'import n'a pas été lancé).
+
 ### Étape 3 : moteurs web (vérifié le 18/12/2026)
 
 | Moteur | API de résultats web | Conditions |

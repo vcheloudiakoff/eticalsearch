@@ -21,6 +21,9 @@ Administration (session ouverte par mot de passe, voir eticalsearch/admin.py) :
     POST /api/admin/registre/{siren}   consultation immédiate
     DELETE /api/admin/registre/{siren} retirer de la liste
     POST /api/admin/pause              {"suspendu": true|false}
+    POST /api/admin/nuit               {"suspendue": true|false} : file de nuit seule
+    POST /api/admin/nuit/remplir       remplit la file de nuit (aucune requête au registre)
+    DELETE /api/admin/nuit             vide la file de nuit
     GET  /api/admin/mesure             échantillon, avancement, synthèse
     POST /api/admin/mesure             lance la mesure (config/mesure.yaml)
     GET  /api/admin/mesure/rapport.md  rapport en Markdown
@@ -79,6 +82,10 @@ class Connexion(BaseModel):
 
 class Pause(BaseModel):
     suspendu: bool
+
+
+class PauseNuit(BaseModel):
+    suspendue: bool
 
 
 CSP = ("default-src 'self'; img-src 'self'; style-src 'self'; script-src 'self'; "
@@ -172,6 +179,7 @@ class Donnees:
         self.graphe = Graphe([])
         self.entites = Entites(es, f"{prefixe}entites", self.sujets)
         self.sources: dict[str, dict] = {}
+        self.etrangeres: dict[str, str] = {}  # nom de société étrangère → élément Wikidata importé
 
     def _version_import(self) -> str:
         return ",".join(sorted(self.es.indices.get_alias(name=f"{self.prefixe}liens").keys()))
@@ -191,6 +199,7 @@ class Donnees:
                     self._liens_import = self._tout("liens")
                     self._sources_import = {s["id"]: s for s in self._tout("sources")}
                     self.entites = Entites(self.es, f"{self.prefixe}entites", self.sujets)
+                    self.etrangeres = self._lire_etrangeres()
                     self._import, change = version, True
             # une consultation du registre se voit tout de suite
             if change or generation != self._generation:
@@ -199,6 +208,24 @@ class Donnees:
                 self.entites.precharger({l["de"] for l in liens} | {l["vers"] for l in liens})
                 self._generation = generation
         return self
+
+    def _lire_etrangeres(self) -> dict[str, str]:
+        """Éléments Wikidata importés pour des sociétés sans SIREN nommées au
+        registre (mères de droit étranger, dirigeantes) : forme du nom →
+        identifiant. Un nom porté par deux éléments n'est pas gardé (doute)."""
+        vus: dict[str, set[str]] = {}
+        try:
+            for h in helpers.scan(self.es, index=f"{self.prefixe}entites",
+                                  _source=["id", "attributs.wikidata.mere_etrangere_de"],
+                                  query={"query": {"exists": {"field": "attributs.wikidata.mere_etrangere_de"}}}):
+                cles = (((h["_source"].get("attributs") or {}).get("wikidata") or {})
+                        .get("mere_etrangere_de") or [])
+                for cle in [cles] if isinstance(cles, str) else cles:
+                    vus.setdefault(cle, set()).add(h["_source"]["id"])
+        except Exception as e:  # sans index : la chaîne s'arrête au registre, comme avant
+            journal_inpi.warning("éléments Wikidata des sociétés étrangères non lus : %s", type(e).__name__)
+            return {}
+        return {cle: ids.pop() for cle, ids in vus.items() if len(ids) == 1}
 
     def _ajouter_registre(self) -> list[dict]:
         """Sociétés consultées au registre : entités en superposition, faits,
@@ -212,7 +239,7 @@ class Donnees:
         resumes = self.registre.tout()
         liens: list[dict] = []
         for resume in resumes:
-            m = inpi_registre.vers_modele(resume, self.reglages_inpi)
+            m = inpi_registre.vers_modele(resume, self.reglages_inpi, self.etrangeres)
             for e in m["entites"]:
                 e = e.vers_dict()
                 deja = superposition.get(e["id"])
@@ -505,6 +532,7 @@ def creer_app(es: Elasticsearch | None = None, prefixe: str | None = None,
                 "compteur": registre._compteur(),
                 "historique": registre.historique.dernieres(100),
                 "echeances": registre.echeances(),
+                "nuit": registre.nuit_etat(),
                 "reglages": {k: reglages_inpi.get(k) for k in
                              ("requetes_par_minute", "requetes_par_jour", "liste_max", "actes_lus_max",
                               "redemander_apres_jours", "bientot_jours", "remontee")}}
@@ -580,6 +608,25 @@ def creer_app(es: Elasticsearch | None = None, prefixe: str | None = None,
         admin_requis(request)
         registre.suspendre(p.suspendu)
         return {"suspendu": registre.suspendu}
+
+    @app.post("/api/admin/nuit")
+    def admin_nuit(p: PauseNuit, request: Request):
+        admin_requis(request)
+        registre.suspendre_nuit(p.suspendue)
+        return registre.nuit_etat()
+
+    @app.post("/api/admin/nuit/remplir")
+    def admin_nuit_remplir(request: Request):
+        admin_requis(request)
+        r = registre.remplir_nuit()
+        if registre.actif:
+            registre._demarrer()
+        return r
+
+    @app.delete("/api/admin/nuit")
+    def admin_nuit_vider(request: Request):
+        admin_requis(request)
+        return {"retirees": registre.vider_nuit()}
 
     @app.get("/api/repli")
     def repli(nom: str = Query(..., min_length=1, max_length=200)):

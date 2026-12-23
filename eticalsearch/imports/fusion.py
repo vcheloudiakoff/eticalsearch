@@ -283,6 +283,11 @@ def ajouter_wikidata(entites: dict, liens: list, faits: list, wd: dict, rapproch
     if wd.get("enseignes") or doutes:
         journal.append(f"Wikidata : {len(wd.get('enseignes') or {})} enseignes rattachées à un élément de même nom, "
                        f"{len(doutes)} laissées sans rattachement (plusieurs éléments possibles)")
+    if wd.get("meres_cherchees"):
+        etr = [a for a in wd.get("avertissements") or [] if a.startswith("société étrangère ")]
+        journal.append(f"Wikidata : {len(wd.get('meres_etrangeres') or {})} sociétés sans SIREN nommées au registre "
+                       f"rattachées à un élément de même nom, sur {wd['meres_cherchees']} cherchées "
+                       f"({len(etr)} laissées de côté : plusieurs éléments possibles)")
     return journal
 
 

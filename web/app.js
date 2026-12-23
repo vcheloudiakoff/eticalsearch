@@ -525,8 +525,10 @@ function blocRegistreIdentite(r, siren, avecSiren) {
 
 function blocFait(f) {
   return h("div", { class: "carte" },
+    f.preuve ? h("p", { class: "fait-tete" }, badgePreuve(f.preuve),
+      f.libelle ? h("span", { class: "fait-libelle" }, ` ${f.libelle}`) : null) : null,
     h("p", {}, f.texte),
-    f.via ? h("p", { class: "note" }, "Hérité de ", lienFiche(f.via)) : null,
+    f.via ? h("p", { class: "note" }, f.rubrique ? "Chez le détenteur " : "Hérité de ", lienFiche(f.via)) : null,
     f.source === "bodacc" && f.references.length ? h("p", { class: "note" }, "Société citée : ",
       f.references.flatMap((r) => r.entites).map((x, i) => [i ? ", " : "", lienFiche(x)])) : null,
     f.source === "inpi" && f.nature === "rne_role" && f.references.length ? h("p", { class: "note" },
@@ -627,7 +629,13 @@ function blocEssentiel(f, cherche) {
       h("p", { class: "note" }, cherche ? "La réponse s'affichera dès qu'un lien sera prouvé." : "Ce n'est pas « sans propriétaire ». Voir pourquoi →")));
   }
   const dossiers = f.dossiers || [];
-  if (dossiers.length) {
+  const rub = rubriques(f);
+  if (!dossiers.length && rub.reproche.length) {
+    cases.push(h("a", { class: "case forte", href: "#reproches" },
+      h("p", { class: "surtitre" }, "Ce qui est reproché"),
+      h("span", { class: "valeur" }, `${rub.reproche.length} fait${rub.reproche.length > 1 ? "s" : ""} sourcé${rub.reproche.length > 1 ? "s" : ""}`),
+      h("p", { class: "note" }, "Décisions, rappels, sanctions : chacun daté →")));
+  } else if (dossiers.length) {
     const points = dossiers.flatMap((d) => d.points);
     const contestes = points.filter((p) => p.conteste).length;
     cases.push(h("a", { class: "case forte", href: "#reproches" },
@@ -640,6 +648,12 @@ function blocEssentiel(f, cherche) {
       h("span", { class: "valeur calme" }, "Pas encore de dossier vérifié"),
       h("p", { class: "note" }, "Ce n'est pas « rien à signaler ». Recherches préparées →")));
   }
+  cases.push(h("a", { class: "case", href: "#engagements" },
+    h("p", { class: "surtitre" }, "Engagements et reconnaissances"),
+    rub.engagement.length
+      ? h("span", { class: "valeur" }, `${rub.engagement.length} fait${rub.engagement.length > 1 ? "s" : ""} sourcé${rub.engagement.length > 1 ? "s" : ""}`)
+      : h("span", { class: "valeur calme" }, "Aucun recensé"),
+    h("p", { class: "note" }, rub.engagement.length ? "Labels, statuts, démarches vérifiables →" : "Ce n'est pas « aucun engagement ».")));
   const articles = (f.articles || []).reduce((n, g) => n + g.articles.length, 0);
   if (articles) {
     cases.push(h("a", { class: "case", href: "#presse" },
@@ -770,30 +784,60 @@ function blocDetention(f) {
   return s;
 }
 
+/* Faits rangés par rubrique (config/faits.yaml) : les siens, puis ceux de ses
+   détenteurs ; un même texte n'est montré qu'une fois. */
+function rubriques(f) {
+  const sortie = { reproche: [], engagement: [] };
+  const vus = new Set();
+  for (const x of [...f.faits.propres, ...f.faits.herites]) {
+    if (!x.rubrique || vus.has(x.texte)) continue;
+    vus.add(x.texte);
+    sortie[x.rubrique].push(x);
+  }
+  return sortie;
+}
+
 function rendreFiche(f, conteneur) {
   const e = f.entite;
   document.title = `${e.nom} — Eticalsearch`;
   const cherche = enRecherche(f.registre);
   const nbPoints = (f.dossiers || []).reduce((n, d) => n + d.points.length, 0);
+  const rub = rubriques(f);
 
   // en tête : l'entité, l'essentiel, le sommaire
   const tete = [enTete(e), blocEssentiel(f, cherche),
     h("nav", { class: "sommaire", "aria-label": "Sur cette fiche" },
-      h("a", { href: "#reproches" }, "Reproches", nbPoints ? h("span", { class: "compte" }, ` ${nbPoints}`) : null),
+      h("a", { href: "#reproches" }, "Reproches", nbPoints + rub.reproche.length ? h("span", { class: "compte" }, ` ${nbPoints + rub.reproche.length}`) : null),
+      h("a", { href: "#engagements" }, "Engagements", rub.engagement.length ? h("span", { class: "compte" }, ` ${rub.engagement.length}`) : null),
       h("a", { href: "#propriete" }, "Propriété"),
       h("a", { href: "#autres" }, "Registre et vie juridique"),
       h("a", { href: "#sources-fiche" }, "Sources"))];
 
   // 1. ce qui est reproché à l'entité ou à ses détenteurs
   const reproches = [h("h2", {}, (f.dossiers || []).length ? `Ce qu'on reproche à ${e.nom}` : `Que reproche-t-on à ${e.nom} ?`)];
-  if (!(f.dossiers || []).length) {
+  if (!(f.dossiers || []).length && !rub.reproche.length) {
     reproches.push(h("div", { class: "rien" },
       h("p", {}, h("strong", {}, "Pas encore de dossier vérifié.")),
       h("p", { class: "note" }, "Cela ne veut pas dire qu'il n'y a rien à signaler : personne n'a encore relu les sources sur cette entité.")));
   }
   const presse = blocArticles(f);
+  if (rub.reproche.length) {
+    reproches.push(h("h3", {}, "Faits établis par des sources publiques"),
+      h("p", { class: "note" }, "Décisions, rappels et sanctions visant la société elle-même ou un de ses détenteurs, "
+        + "chacun avec sa source et sa date. Jamais une personne."),
+      ...rub.reproche.map(blocFait));
+  }
   reproches.push(...(f.dossiers || []).map(blocDossier),
     presse.length ? h("div", { id: "presse" }, presse) : null, ...blocControverses(f));
+
+  // 1 bis. ce que l'entreprise a fait d'éthique, au même niveau que les reproches
+  const engagements = [h("h2", {}, `Engagements et reconnaissances de ${e.nom}`),
+    h("p", { class: "note" }, "Labels, statuts et démarches vérifiables, établis par une institution publique "
+      + "ou publiés par l'entreprise. Ce n'est pas une note : un engagement n'efface pas un reproche, et inversement.")];
+  if (rub.engagement.length) engagements.push(...rub.engagement.map(blocFait));
+  else engagements.push(h("div", { class: "rien" },
+    h("p", {}, h("strong", {}, "Aucun engagement recensé.")),
+    h("p", { class: "note" }, "Cela ne veut pas dire qu'il n'y en a pas : nos sources ne couvrent pas tous les labels.")));
 
   // 2. qui possède
   const sections = [h("h2", {}, `Qui possède ${e.nom} ?`)];
@@ -847,7 +891,7 @@ function rendreFiche(f, conteneur) {
   }
 
   // 3. le reste, rangé par thème
-  const propres = f.faits.propres;
+  const propres = f.faits.propres.filter((x) => !x.rubrique);
   const capital = propres.filter((x) => x.theme === "capital");
   const direction = propres.filter((x) => DIRECTION.has(x.nature));
   const societe = propres.filter((x) => THEMES_SOCIETE.has(x.theme));
@@ -859,7 +903,7 @@ function rendreFiche(f, conteneur) {
   const autres = [h("h2", {}, "Ce qu'on sait d'autre")];
   // un même fait peut venir de deux détenteurs (ex. apport cité chez les deux sociétés)
   const vus = new Set(capital.map((x) => x.texte));
-  const herites = f.faits.herites.filter((x) => !vus.has(x.texte) && vus.add(x.texte));
+  const herites = f.faits.herites.filter((x) => !x.rubrique && !vus.has(x.texte) && vus.add(x.texte));
   const nbCapital = capital.length + herites.length + concordants.length;
   autres.push(theme("Propriété et capital", nbCapital ? String(nbCapital) : null, [
     ...concordants.map(blocComparaison),
@@ -898,6 +942,7 @@ function rendreFiche(f, conteneur) {
   const section = (id, contenu) => h("section", { id, class: "section-fiche" }, contenu.filter(Boolean));
   conteneur.replaceChildren(...tete,
     section("reproches", reproches.flat()),
+    section("engagements", engagements),
     section("propriete", sections.flat()),
     section("autres", autres),
     section("sources-fiche", [h("h2", {}, "Sources de cette fiche"), listeSources(f.sources)]));

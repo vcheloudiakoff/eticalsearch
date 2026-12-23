@@ -596,3 +596,7 @@ details.suivi[open] > summary { margin-bottom: .5rem; }
 }
 .aide { margin: .5rem 0 1rem; }
 .aide ul { padding-left: 1.2rem; }
+
+/* faits rangés par rubrique (config/faits.yaml) */
+.fait-tete { display: flex; align-items: center; gap: .4rem; flex-wrap: wrap; margin-bottom: .3rem; }
+.fait-libelle { font-weight: 600; font-size: .9rem; }

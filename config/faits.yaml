@@ -1,0 +1,16 @@
+# Rubrique de chaque nature de fait (décidé le 23/12/2026) : la fiche montre,
+# au même niveau, ce qui est reproché à une entreprise et ce qu'elle a fait
+# d'éthique (labels, statuts, engagements vérifiables). Aucune note, aucun
+# classement : des faits datés et sourcés, rangés selon des règles lisibles.
+#
+# rubrique : reproche | engagement (une nature absente : rubrique
+#            « autres faits », rangée par thème comme avant)
+# preuve   : reconnu (l'entreprise l'a dit ou publié elle-même)
+#            officiel (décision, base ou rapport d'une institution publique)
+#            presse | denonce (comme les dossiers, docs/dossiers.md)
+# heritee  : vrai si le fait d'un détenteur se montre aussi chez ses filiales
+#            et ses marques (« chez le détenteur X ») ; faux pour un fait qui
+#            ne concerne que la société elle-même (ex. un produit rappelé).
+#
+# Chaque import ajoute ici les natures qu'il crée, dans son propre bloc.
+natures: {}

@@ -291,6 +291,7 @@ def creer_app(es: Elasticsearch | None = None, prefixe: str | None = None,
         dossiers = Dossiers.charger(RACINE / "config")
     donnees = Donnees(es, prefixe, registre, reglages_inpi, dossiers.sujets)
     peremption = lire_peremption()
+    natures = fiche.charger_natures(RACINE / "config")
     reglages_repli = repli_modeles.charger(RACINE / "config")
     reglages_articles = articles.charger(RACINE / "config")
 
@@ -406,7 +407,7 @@ def creer_app(es: Elasticsearch | None = None, prefixe: str | None = None,
         d = donnees.a_jour()
         if eid not in d.entites:
             raise HTTPException(404, "entité inconnue")
-        ctx = fiche.Contexte(d.graphe, d.entites, d.sources, aujourdhui(), peremption)
+        ctx = fiche.Contexte(d.graphe, d.entites, d.sources, aujourdhui(), peremption, natures)
         detention = d.graphe.detention(eid)
         au_dessus = {eid} | {e for t in detention.tetes for c in t.chemins for e in c.entites} \
             | {e for c in detention.boucles for e in c.entites}

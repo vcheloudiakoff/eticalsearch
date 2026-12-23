@@ -8,6 +8,9 @@ tranchée : les désaccords entre sources sont décrits, pas résolus.
 
 from __future__ import annotations
 
+import yaml
+from pathlib import Path
+
 from datetime import date
 
 from .graphe import Chemin, Graphe, Part, part_du_lien
@@ -73,8 +76,9 @@ def _part(p: Part) -> dict:
 
 class Contexte:
     def __init__(self, graphe: Graphe, entites: dict[str, dict], sources: dict[str, dict],
-                 aujourdhui: date, reglages: dict):
+                 aujourdhui: date, reglages: dict, natures: dict | None = None):
         self.graphe = graphe
+        self.natures = natures or {}  # config/faits.yaml : rubrique et preuve par nature
         self.entites = entites
         self.sources = sources
         self.aujourdhui = aujourdhui
@@ -116,6 +120,12 @@ class Contexte:
             "anciennete": self.anciennete(f["date"], f["source"]),
             "url": f.get("url"),
         }
+        n = self.natures.get(f["nature"])
+        if n:
+            sortie["rubrique"] = n["rubrique"]
+            sortie["preuve"] = {"type": f"p-{n['preuve']}", "libelle": PREUVES_FAITS[n["preuve"]]}
+            if n.get("libelle"):
+                sortie["libelle"] = n["libelle"]
         if via:
             sortie["via"] = self.ref(via)
         return sortie
@@ -130,6 +140,27 @@ PREUVES = {
     "wikidata": "Wikidata",
     "openfoodfacts": "Open Food Facts",
 }
+
+
+# mêmes types de preuve que les dossiers (docs/dossiers.md)
+PREUVES_FAITS = {
+    "reconnu": "Reconnu par l'entreprise",
+    "officiel": "Établi par une institution publique",
+    "presse": "Rapporté par la presse",
+    "denonce": "Dénoncé par des organisations",
+}
+
+
+def charger_natures(dossier_config: Path) -> dict:
+    """config/faits.yaml, vérifié : rubrique et preuve connues."""
+    chemin = dossier_config / "faits.yaml"
+    if not chemin.exists():
+        return {}
+    natures = (yaml.safe_load(chemin.read_text("utf-8")) or {}).get("natures") or {}
+    for nom, n in natures.items():
+        if n.get("rubrique") not in ("reproche", "engagement") or n.get("preuve") not in PREUVES_FAITS:
+            raise ValueError(f"config/faits.yaml, {nom} : rubrique ou preuve inconnue")
+    return natures
 
 
 def preuve(l: Lien) -> dict:
@@ -344,9 +375,13 @@ def construire(eid: str, ctx: Contexte, faits_par_entite: dict[str, list[dict]])
                 au_dessus.append(e)
 
     propres = [ctx.fait(f) for f in faits_par_entite.get(eid, [])]
-    # des détenteurs, on ne reprend que ce qui parle de propriété et de capital
+    # des détenteurs, on reprend ce qui parle de propriété et de capital, et ce qui
+    # leur est reproché ou reconnu quand la nature le prévoit (config/faits.yaml)
     herites = [ctx.fait(f, via=e) for e in au_dessus for f in faits_par_entite.get(e, [])
-               if f["theme"] == "capital"]
+               if f["theme"] == "capital" or (
+                   (ctx.natures.get(f["nature"]) or {}).get("heritee")
+                   # jamais un reproche ni un engagement repris d'une personne
+                   and not e.startswith("personne:"))]
 
     comparaisons = [comparer(f, tetes, ctx) for f in faits_par_entite.get(eid, [])
                     if f["nature"] == "proprietaire_final"]

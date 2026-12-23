@@ -33,8 +33,8 @@ def ctx(liens):
     return fiche.Contexte(Graphe(liens), ENTITES, SOURCES, AUJOURDHUI, REGLAGES)
 
 
-def fait(eid, refs, source="carte2025", nature="proprietaire_final", fid="f1"):
-    return {"id": fid, "entite": eid, "theme": "capital", "nature": nature, "date": "2026-02-24",
+def fait(eid, refs, source="carte2025", nature="proprietaire_final", fid="f1", theme="capital"):
+    return {"id": fid, "entite": eid, "theme": theme, "nature": nature, "date": "2026-02-24",
             "texte": " / ".join(r[0] for r in refs), "source": source,
             "references": [{"libelle": l, "entites": e} for l, e in refs]}
 
@@ -224,3 +224,38 @@ def test_societe_mere():
              "société mère (Wikidata)", "2026-12-18", "wikidata")
     b = fiche.construire("media:journal", ctx([l]), {})["en_bref"]
     assert texte(b["phrases"][0]) == "[Groupe] est la société mère de [Journal]."
+
+
+NATURES = {
+    "rappel": {"rubrique": "reproche", "preuve": "officiel", "heritee": False},
+    "sanction_societe": {"rubrique": "reproche", "preuve": "officiel", "heritee": True},
+    "societe_a_mission": {"rubrique": "engagement", "preuve": "officiel", "heritee": True,
+                          "libelle": "Société à mission"},
+}
+
+
+def test_rubriques_reproches_et_engagements():
+    c = fiche.Contexte(Graphe(LIENS), ENTITES, SOURCES, AUJOURDHUI, REGLAGES, NATURES)
+    faits = {
+        "media:journal": [fait("media:journal", [], nature="rappel", fid="r1", theme="sanitaire")],
+        "organisation:groupe": [fait("organisation:groupe", [], nature="sanction_societe", fid="s1", theme="juridique"),
+                                fait("organisation:groupe", [], nature="societe_a_mission", fid="m1", theme="social"),
+                                fait("organisation:groupe", [], nature="rappel", fid="r2", theme="sanitaire")],
+        "personne:patron": [fait("personne:patron", [], nature="sanction_societe", fid="p1", theme="juridique")],
+    }
+    f = fiche.construire("media:journal", c, faits)
+    (r1,) = f["faits"]["propres"]
+    assert r1["rubrique"] == "reproche" and r1["preuve"] == {"type": "p-officiel",
+                                                             "libelle": "Établi par une institution publique"}
+    herites = {x["id"]: x for x in f["faits"]["herites"]}
+    # le rappel d'un produit du détenteur ne concerne que lui ; rien d'une personne
+    assert set(herites) == {"s1", "m1"}
+    assert herites["m1"]["rubrique"] == "engagement" and herites["m1"]["libelle"] == "Société à mission"
+    assert herites["s1"]["via"]["id"] == "organisation:groupe"
+
+
+def test_catalogue_des_natures_verifie(tmp_path):
+    (tmp_path / "faits.yaml").write_text("natures:\n  x: {rubrique: bravo, preuve: officiel}\n")
+    with pytest.raises(ValueError):
+        fiche.charger_natures(tmp_path)
+    assert fiche.charger_natures(fiche.Path(__file__).resolve().parents[1] / "config") == {}

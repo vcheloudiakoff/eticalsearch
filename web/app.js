@@ -1539,9 +1539,9 @@ async function pageBanc() {
   const resume = h("section", { class: "encadre", "aria-live": "polite" });
   const dessinerResume = (s) => {
     const r = s.recommande;
-    resume.replaceChildren(
+    resume.replaceChildren(...[
       h("h2", {}, "Où en est la grille"),
-      h("p", {}, `${s.cases} cases notées sur ${s.cases_total}.`),
+      h("p", {}, `${s.cases} ${s.cases > 1 ? "cases notées" : "case notée"} sur ${s.cases_total}.`),
       h("table", { class: "tableau" },
         h("thead", {}, h("tr", {}, h("th", {}, "Requête"), h("th", {}, "Moteur"), h("th", {}, "Trouvé"), h("th", {}, "Notées"), h("th", {}, "Taux"))),
         h("tbody", {}, s.colonnes.map((k) => h("tr", {},
@@ -1551,7 +1551,7 @@ async function pageBanc() {
         : "Recommandation : quand un couple aura été noté pour les trois quarts des entités."),
       s.sites.length ? h("p", { class: "note" }, "Sites qui ont donné la réponse : ",
         s.sites.map(([site, n]) => `${site} (${n})`).join(", ")) : null,
-      h("p", {}, h("a", { href: "/api/admin/banc/resultats.md" }, "Télécharger les résultats (Markdown)")));
+      h("p", {}, h("a", { href: "/api/admin/banc/resultats.md" }, "Télécharger les résultats (Markdown)"))].filter(Boolean));
   };
   dessinerResume(d.synthese);
 
@@ -1588,7 +1588,7 @@ async function pageBanc() {
         h("li", {}, "« Non » sinon. Chaque clic est enregistré tout de suite ; vous pouvez vous arrêter et reprendre plus tard."))),
     resume,
     h("p", {}, filtre, h("label", { for: "reste" }, " Ne montrer que ce qui reste à noter")),
-    entites.map((x) => x.bloc));
+    ...entites.map((x) => x.bloc));
 }
 
 function caseBanc(e, c, dessinerResume) {

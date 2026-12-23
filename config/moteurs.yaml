@@ -13,8 +13,8 @@ moteurs:
     # llm=0 : pas de « Réponse Flash » rédigée par une IA au-dessus des
     # résultats. Lu dans le code de qwant.com le 23/12/2026 : le paramètre
     # d'adresse `llm` passe avant la préférence enregistrée (0 = désactivée,
-    # 1 = quand c'est utile, 2 = toujours). Non vérifié en direct : Qwant
-    # oppose un captcha au navigateur sans écran.
+    # 1 = quand c'est utile, 2 = toujours). Vérifié par Vincent le
+    # 23/12/2026 : plus de réponse IA avec llm=0.
     lien: "https://www.qwant.com/?q={requete}&llm=0"
   mojeek:
     nom: Mojeek

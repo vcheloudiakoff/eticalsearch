@@ -235,7 +235,7 @@ class Donnees:
     def faits(self, ids: list[str]) -> dict[str, list[dict]]:
         if not ids:
             return {}
-        r = self.es.search(index=f"{self.prefixe}faits", size=1000,
+        r = self.es.search(index=f"{self.prefixe}faits", size=5000,
                            query={"terms": {"entite": ids}}, sort=[{"date": "desc"}, {"id": "asc"}])
         sortie: dict[str, list[dict]] = {}
         for h in r["hits"]["hits"]:
@@ -412,7 +412,8 @@ def creer_app(es: Elasticsearch | None = None, prefixe: str | None = None,
         detention = d.graphe.detention(eid)
         au_dessus = {eid} | {e for t in detention.tetes for c in t.chemins for e in c.entites} \
             | {e for c in detention.boucles for e in c.entites}
-        sortie = fiche.construire(eid, ctx, d.faits(sorted(au_dessus)))
+        dessous = fiche.marques_et_produits(d.graphe, eid)
+        sortie = fiche.construire(eid, ctx, d.faits(sorted(au_dessus | set(dessous))))
         e = d.entites[eid]
         sortie["dossiers"] = dossiers.pour(eid, sorted(au_dessus))
         sortie["repli"] = repli_modeles.repli(reglages_repli, e["nom"],

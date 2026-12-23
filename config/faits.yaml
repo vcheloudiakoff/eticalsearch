@@ -11,6 +11,8 @@
 # heritee  : vrai si le fait d'un détenteur se montre aussi chez ses filiales
 #            et ses marques (« chez le détenteur X ») ; faux pour un fait qui
 #            ne concerne que la société elle-même (ex. un produit rappelé).
+# remonte  : vrai si le fait d'une marque ou d'un produit se montre aussi
+#            chez la société qui la possède (« sur sa marque X »).
 #
 # Chaque import ajoute ici les natures qu'il crée, dans son propre bloc.
 natures:
@@ -56,6 +58,9 @@ natures:
     rubrique: reproche
     preuve: officiel
     heritee: false
+    # montré aussi chez la société qui possède la marque ou le produit
+    # (« sur sa marque X »), jamais plus haut que le propriétaire de la marque
+    remonte: true
     libelle: "Rappel de produit"
   sanction_cnil:
     rubrique: reproche

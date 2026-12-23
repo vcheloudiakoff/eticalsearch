@@ -266,3 +266,22 @@ def test_catalogue_des_natures_verifie(tmp_path):
                          "entreprise_patrimoine_vivant", "ecolabel_europeen"))
     assert all(isinstance(n.get("heritee"), bool) for n in natures.values())
     assert natures["rappel_produit"]["heritee"] is False and natures["sanction_cnil"]["heritee"] is True
+
+
+def test_rappel_d_un_produit_montre_chez_le_proprietaire_de_la_marque():
+    entites = {**ENTITES, **{i: {"id": i, "nom": i.split(":")[1].title(), "genre": i.split(":")[0], "alias": [],
+                                 "identifiants": {}, "attributs": {}, "sources": ["x"]}
+                             for i in ["marque:lait", "produit:3000000000000"]}}
+    liens = [Lien("m1", "organisation:groupe", "marque:lait", "marque", None, None, "marque", "", "2026-12-23", "x"),
+             Lien("m2", "marque:lait", "produit:3000000000000", "marque", None, None, "marque", "", "2026-12-23", "x"),
+             L(2, "organisation:groupe", "media:journal", 100)]
+    natures = {"rappel_produit": {"rubrique": "reproche", "preuve": "officiel", "heritee": False, "remonte": True}}
+    c = fiche.Contexte(Graphe(liens), entites, SOURCES, AUJOURDHUI, REGLAGES, natures)
+    assert fiche.marques_et_produits(c.graphe, "organisation:groupe") == ["marque:lait", "produit:3000000000000"]
+    faits = {"produit:3000000000000": [fait("produit:3000000000000", [], nature="rappel_produit", fid="r",
+                                            theme="sanitaire")]}
+    f = fiche.construire("organisation:groupe", c, faits)
+    (r,) = f["faits"]["des_marques"]
+    assert r["sur"]["id"] == "produit:3000000000000" and r["rubrique"] == "reproche"
+    # jamais plus haut : le journal, détenu par le groupe, ne le voit pas
+    assert fiche.construire("media:journal", c, faits)["faits"]["des_marques"] == []

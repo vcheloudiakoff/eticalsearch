@@ -539,6 +539,7 @@ function blocFait(f) {
       f.libelle ? h("span", { class: "fait-libelle" }, ` ${f.libelle}`) : null) : null,
     h("p", {}, f.texte),
     f.via ? h("p", { class: "note" }, f.rubrique ? "Chez le détenteur " : "Hérité de ", lienFiche(f.via)) : null,
+    f.sur ? h("p", { class: "note" }, f.sur.genre === "produit" ? "Sur son produit " : "Sur sa marque ", lienFiche(f.sur)) : null,
     f.source === "bodacc" && f.references.length ? h("p", { class: "note" }, "Société citée : ",
       f.references.flatMap((r) => r.entites).map((x, i) => [i ? ", " : "", lienFiche(x)])) : null,
     f.source === "inpi" && f.nature === "rne_role" && f.references.length ? h("p", { class: "note" },
@@ -802,7 +803,7 @@ function blocDetention(f) {
 function rubriques(f) {
   const sortie = { reproche: [], engagement: [] };
   const vus = new Set();
-  for (const x of [...f.faits.propres, ...f.faits.herites]) {
+  for (const x of [...f.faits.propres, ...f.faits.herites, ...(f.faits.des_marques || [])]) {
     if (!x.rubrique || vus.has(x.texte)) continue;
     vus.add(x.texte);
     sortie[x.rubrique].push(x);
@@ -838,7 +839,9 @@ function rendreFiche(f, conteneur) {
     reproches.push(h("h3", {}, "Faits établis par des sources publiques"),
       h("p", { class: "note" }, "Décisions, rappels et sanctions visant la société elle-même ou un de ses détenteurs, "
         + "chacun avec sa source et sa date. Jamais une personne."),
-      ...rub.reproche.map(blocFait));
+      ...rub.reproche.slice(0, 8).map(blocFait),
+      rub.reproche.length > 8 ? h("details", {}, h("summary", {}, `Voir les ${rub.reproche.length - 8} autres`),
+        rub.reproche.slice(8).map(blocFait)) : null);
   }
   reproches.push(...(f.dossiers || []).map(blocDossier),
     presse.length ? h("div", { id: "presse" }, presse) : null, ...blocControverses(f));

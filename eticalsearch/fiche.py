@@ -168,6 +168,23 @@ def charger_natures(dossier_config: Path) -> dict:
     return natures
 
 
+MARQUES_MAX = 2000
+
+
+def marques_et_produits(g: Graphe, eid: str) -> list[str]:
+    """Marques que `eid` possède directement (liens « marque »), puis leurs
+    produits ; au plus MARQUES_MAX. Pas au-delà : un rappel d'un produit ne
+    remonte qu'au propriétaire de sa marque, pas à toute la chaîne."""
+    sortie: list[str] = []
+    for l in g.detenus(eid):
+        if l.nature == "marque" and l.vers not in sortie:
+            sortie.append(l.vers)
+            sortie += [p.vers for p in g.detenus(l.vers) if p.nature == "marque"]
+        if len(sortie) >= MARQUES_MAX:
+            break
+    return list(dict.fromkeys(sortie))[:MARQUES_MAX]
+
+
 def preuve(l: Lien) -> dict:
     """Sur quoi repose un lien : déclaration au registre, lecture d'un acte,
     enquête journalistique. Le lecteur doit voir la différence d'un coup d'œil."""
@@ -388,6 +405,12 @@ def construire(eid: str, ctx: Contexte, faits_par_entite: dict[str, list[dict]])
                    # jamais un reproche ni un engagement repris d'une personne
                    and not e.startswith("personne:"))]
 
+    # de ses marques et de leurs produits : ce que la nature fait remonter
+    # (config/faits.yaml, `remonte`), par exemple un rappel de produit
+    dessous = marques_et_produits(g, eid)
+    des_marques = [{**ctx.fait(f), "sur": ctx.ref(e)} for e in dessous for f in faits_par_entite.get(e, [])
+                   if (ctx.natures.get(f["nature"]) or {}).get("remonte")]
+
     comparaisons = [comparer(f, tetes, ctx) for f in faits_par_entite.get(eid, [])
                     if f["nature"] == "proprietaire_final"]
 
@@ -424,7 +447,7 @@ def construire(eid: str, ctx: Contexte, faits_par_entite: dict[str, list[dict]])
         "detient": [ctx.maillon(l) for l in g.detenus(eid)],
         "comparaisons": comparaisons,
         "portefeuille": portefeuille,
-        "faits": {"propres": propres, "herites": herites,
+        "faits": {"propres": propres, "herites": herites, "des_marques": des_marques,
                   "message": None if propres or herites else AUCUN_FAIT},
         "sources": [ctx.sources[s] for s in sorted(sources_citees) if s in ctx.sources],
     }

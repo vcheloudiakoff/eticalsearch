@@ -465,9 +465,10 @@ agencebio:
   meta_url: https://www.data.gouv.fr/api/1/datasets/professionnels-engages-en-bio/resources/657789db-d349-4554-aef6-eabde4bd1c57/
   meta_cle: last_modified
   reutiliser_jours: 7
-  # Pas d'import des titulaires hors secteurs : environ 29 000 sociétés,
-  # surtout agricoles (NAF 01), estimation sur échantillon. À décider.
-  importer_titulaires: false
+  # Titulaires importés même hors des secteurs suivis (décidé par Vincent le
+  # 23/12/2026) : environ 29 000 sociétés, surtout agricoles (NAF 01) ;
+  # personnes morales seulement (entrepreneurs individuels exclus par Sirene).
+  importer_titulaires: true
   note: >-
     Opérateurs notifiés auprès de l'Agence Bio ; informations validées et mises
     à jour par les organismes certificateurs agréés par l'INAO. Une ligne par

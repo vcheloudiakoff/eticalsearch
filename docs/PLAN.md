@@ -503,10 +503,11 @@ avant d'ajouter des règles à la remontée de la chaîne.
 
 ### Reproches et engagements (23/12/2026)
 
-- Décidé par Vincent le 23/12/2026 : **ni** les employeurs de l'ESS hors
-  associations (≈ 16 700, beaucoup de banques mutualistes), **ni** les
-  sociétés agricoles certifiées bio (≈ 29 000) ne sont ajoutés à la base ;
-  leurs faits s'affichent seulement pour les sociétés déjà importées.
+- Décidé par Vincent le 23/12/2026 : les employeurs de l'ESS hors
+  associations (≈ 16 700, beaucoup de banques mutualistes) ne sont pas
+  ajoutés à la base ; les sociétés engagées en bio (Agence Bio, ≈ 29 000,
+  surtout agricoles) le sont, personnes morales seulement. Objectif : rendre
+  visibles les entreprises engagées et leurs différents labels.
 
 ### Enseignes, marques et pages scannées (23/12/2026)
 

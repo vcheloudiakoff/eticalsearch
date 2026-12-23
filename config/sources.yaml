@@ -236,6 +236,11 @@ openfoodfacts:
   # marque sans société reliée : entité créée seulement à partir de ce
   # nombre de produits vendus en France
   produits_min_par_marque: 5
+  # lien marque → société : au moins tant de produits qui citent la société,
+  # et au moins cette part des produits de la marque (sinon, un seul produit
+  # d'une enseigne rattachait une marque d'un autre groupe)
+  lien_produits_min: 2
+  lien_part_min: 0.5
   # produits (code-barres) : ceux d'une marque reliée qui citent eux-mêmes
   # la société, les plus scannés d'abord
   produits_par_marque: 200

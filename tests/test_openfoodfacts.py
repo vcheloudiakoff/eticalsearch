@@ -287,3 +287,13 @@ def test_bases_a_lire_selon_config_et_options():
         c = vraies[nom]
         assert off.source_id(c) == nom and c["colonnes"]["brands"] == "brands_en"
         assert off.fichier(c) == f"en.{nom}.org.products.csv.gz" and nom in c["attribution"].lower().replace(" ", "")
+
+
+def test_lien_exige_assez_de_produits_cites(lu):
+    """Un lien marque → société demande au moins `lien_produits_min` produits
+    qui citent la société, et la majorité des produits de la marque."""
+    strict = off.relier(lu, PAR_NOM, {**CONFIG, "lien_produits_min": 99})
+    assert not [l for l in strict["liens"] if l.nature == "marque"]
+    assert strict["compte"]["societe_trop_peu_de_produits"] >= 1
+    proportion = off.relier(lu, PAR_NOM, {**CONFIG, "lien_produits_min": 1, "lien_part_min": 1.01})
+    assert not [l for l in proportion["liens"] if l.nature == "marque"]

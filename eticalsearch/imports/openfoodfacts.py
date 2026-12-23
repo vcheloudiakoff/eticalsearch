@@ -340,7 +340,13 @@ def relier(off: dict, par_nom: dict[str, list[Entite]] | None, config: dict) -> 
         if len(socs) == 1 and par_nom is not None:
             (cle, c), = socs.items()
             homonymes = par_nom.get(cle) or []
-            if len(homonymes) == 1:
+            # assez de produits, et la majorité de ceux de la marque : un seul
+            # produit cité par Carrefour ne fait pas de Softsoap une marque Carrefour
+            assez = (c["produits"] >= int(config.get("lien_produits_min", 2))
+                     and c["produits"] >= float(config.get("lien_part_min", 0.5)) * a["produits"])
+            if len(homonymes) == 1 and not assez:
+                compte["societe_trop_peu_de_produits"] += 1
+            elif len(homonymes) == 1:
                 unique = (cle, c, homonymes[0])
             else:
                 compte["societe_" + ("absente" if not homonymes else "homonymes")] += 1

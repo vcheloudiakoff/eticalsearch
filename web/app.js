@@ -9,9 +9,14 @@ const GENRES = {
 const NATURES = {
   capital: "capital", controle: "contrôle", participation: "participation", marque: "marque",
 };
+// bases collaboratives des produits (Open Food Facts et ses bases sœurs)
+const BASES_PRODUITS = {
+  openfoodfacts: "Open Food Facts", openbeautyfacts: "Open Beauty Facts",
+  openproductsfacts: "Open Products Facts", openpetfoodfacts: "Open Pet Food Facts",
+};
 const SOURCES_COURTES = {
   mdiplo: "mdiplo", carte2025: "carte 2025", sirene: "Sirene", bodacc: "BODACC",
-  inpi: "registre (INPI)", wikidata: "Wikidata", openfoodfacts: "Open Food Facts",
+  inpi: "registre (INPI)", wikidata: "Wikidata", ...BASES_PRODUITS,
 };
 const MOIS_COURTS = ["janv.", "févr.", "mars", "avr.", "mai", "juin", "juil.", "août",
   "sept.", "oct.", "nov.", "déc."];
@@ -747,9 +752,12 @@ function legendePreuves(types) {
     enquete: "d'après la base « Médias français : qui possède quoi ? » du Monde diplomatique et d'Acrimed.",
     wikidata: "encyclopédie collaborative, modifiable par tous ; sa source est citée sur la page de l'élément.",
     openfoodfacts: "base collaborative des produits ; la société citée est celle qui publie les fiches de la marque, parfois son distributeur en France.",
+    openbeautyfacts: "base collaborative des cosmétiques, sœur d'Open Food Facts ; la société citée est celle qui publie les fiches de la marque, souvent une enseigne pour ses marques de distributeur.",
+    openproductsfacts: "base collaborative des autres produits (entretien, hygiène…), sœur d'Open Food Facts ; la société citée est celle qui publie les fiches de la marque, souvent une enseigne.",
+    openpetfoodfacts: "base collaborative de l'alimentation animale, sœur d'Open Food Facts ; la société citée est celle qui publie les fiches de la marque, souvent une enseigne.",
   };
   return h("div", { class: "legende-preuves note" }, [...types].filter((t) => textes[t]).map((t) =>
-    h("p", {}, badgePreuve({ type: t, libelle: { registre: "Déclaré au registre", acte: "Lu dans des actes", enquete: "Enquête journalistique", wikidata: "Wikidata", openfoodfacts: "Open Food Facts" }[t] }), " ", textes[t])));
+    h("p", {}, badgePreuve({ type: t, libelle: { registre: "Déclaré au registre", acte: "Lu dans des actes", enquete: "Enquête journalistique", wikidata: "Wikidata", ...BASES_PRODUITS }[t] }), " ", textes[t])));
 }
 
 function theme(titre, compte, contenu, ouvert) {

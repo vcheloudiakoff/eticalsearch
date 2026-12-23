@@ -139,7 +139,12 @@ PREUVES = {
     "enquete": "Enquête journalistique",
     "wikidata": "Wikidata",
     "openfoodfacts": "Open Food Facts",
+    "openbeautyfacts": "Open Beauty Facts",
+    "openproductsfacts": "Open Products Facts",
+    "openpetfoodfacts": "Open Pet Food Facts",
 }
+# bases collaboratives des produits : une preuve par base (attribution exacte)
+BASES_PRODUITS = ("openfoodfacts", "openbeautyfacts", "openproductsfacts", "openpetfoodfacts")
 
 
 # mêmes types de preuve que les dossiers (docs/dossiers.md)
@@ -170,7 +175,7 @@ def preuve(l: Lien) -> dict:
         genre = "acte" if ":apport:" in l.id else "registre"
     elif l.source == "mdiplo":
         genre = "enquete"
-    elif l.source in ("wikidata", "openfoodfacts"):
+    elif l.source == "wikidata" or l.source in BASES_PRODUITS:
         genre = l.source
     else:
         genre = "autre"

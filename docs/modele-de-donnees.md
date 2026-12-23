@@ -88,6 +88,15 @@ d'origine reste dans `qualificatif` et `valeur_brute`.
     100 000 en tout ; lien `marque` marque → produit et fait
     `fiche_open_food_facts` (thème origine : lieu de fabrication, code
     emballeur tels qu'écrits, lien vers la fiche). Aucune image importée.
+- **Open Beauty Facts, Open Products Facts, Open Pet Food Facts** (bases
+  sœurs, même format, ODbL 1.0) : même importeur, paramétré par la section de
+  chaque base dans config/sources.yaml (`id` = identifiant de source, `site`,
+  `colonnes` : `brands_en` au lieu de `brands`, activités NAF des sociétés
+  rattachables) ; mesure dans `docs/mesure-open-beauty-facts.md`. Faits
+  `societes_open_beauty_facts`, `fiche_open_beauty_facts`, etc. Une marque ou
+  un produit de même identifiant dans plusieurs bases est une seule entité,
+  complétée par chaque base (ses attributs, liens et faits restent ceux de sa
+  source).
 - **Arcom** : reporté (pas de licence ouverte, voir `docs/PLAN.md` §6).
 
 Aucune source n'écrase une autre : une entité garde la liste de ses sources,

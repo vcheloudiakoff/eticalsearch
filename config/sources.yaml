@@ -308,3 +308,120 @@ hatvp:
   note: >-
     Déclarations des représentants d'intérêts eux-mêmes, publiées par la
     HATVP. Seules l'année en cours et les cinq précédentes sont publiques.
+
+# Bases sœurs d'Open Food Facts : même association, même format d'export,
+# mêmes licences (base ODbL 1.0, contenus DbCL 1.0, images CC BY-SA, d'après
+# la page « data » de chaque base, vérifiée le 23/12/2026). Même importeur
+# (imports/openfoodfacts.py), une source par base. Mesure préalable :
+# docs/mesure-open-beauty-facts.md. Leurs exports n'ont pas la colonne
+# `brands` : on lit `brands_en` (souvent l'identifiant de la marque). Les
+# autres réglages sont ceux d'Open Food Facts ; `actif: false` pour s'en passer.
+openbeautyfacts:
+  actif: true
+  id: openbeautyfacts
+  nom: "Open Beauty Facts"
+  nom_court: "Open Beauty Facts"
+  suffixe_natures: open_beauty_facts
+  producteur: "Contributeurs d'Open Beauty Facts (association Open Food Facts)"
+  url: https://world.openbeautyfacts.org/data
+  site: https://world.openbeautyfacts.org
+  licence: ODbL-1.0
+  licence_url: https://opendatacommons.org/licenses/odbl/1-0/
+  attribution: "Open Beauty Facts (https://world.openbeautyfacts.org), contributeurs d'Open Beauty Facts, base ODbL 1.0, contenus DbCL 1.0"
+  url_telechargement: https://static.openbeautyfacts.org/data/en.openbeautyfacts.org.products.csv.gz
+  date_donnees:
+  sha256:
+  reutiliser_jours: 7
+  colonnes: {brands: brands_en, manufacturing_places: manufacturing_places_tags, emb_codes: emb_codes_tags}
+  note: >-
+    Base collaborative des cosmétiques et produits d'hygiène : marques et
+    fabricants sont saisis par des contributeurs ou par les producteurs
+    eux-mêmes. Le compte producteur qui publie une fiche est surtout celui
+    d'une enseigne (marques de distributeur) ou de la filiale française.
+  pays: "en:france"
+  produits_min_par_marque: 5
+  produits_par_marque: 200
+  produits_max: 20000
+  activites_proprietaires:
+    - "20.41Z"  # savons, détergents, produits d'entretien
+    - "20.42Z"  # parfums et produits pour la toilette
+    - "21.20Z"  # préparations pharmaceutiques (dermo-cosmétique)
+    - "46.1"    # intermédiaires du commerce de gros
+    - "46.45Z"  # commerce de gros de parfumerie et de produits de beauté
+    - "46.46Z"  # commerce de gros de produits pharmaceutiques
+    - "47.1"    # commerce de détail non spécialisé (enseignes, marques de distributeur)
+    - "47.75Z"  # commerce de détail de parfumerie et de produits de beauté
+    - "64.20Z"  # sociétés holding
+    - "70.10Z"  # sièges sociaux
+
+openproductsfacts:
+  actif: true
+  id: openproductsfacts
+  nom: "Open Products Facts"
+  nom_court: "Open Products Facts"
+  suffixe_natures: open_products_facts
+  producteur: "Contributeurs d'Open Products Facts (association Open Food Facts)"
+  url: https://world.openproductsfacts.org/data
+  site: https://world.openproductsfacts.org
+  licence: ODbL-1.0
+  licence_url: https://opendatacommons.org/licenses/odbl/1-0/
+  attribution: "Open Products Facts (https://world.openproductsfacts.org), contributeurs d'Open Products Facts, base ODbL 1.0, contenus DbCL 1.0"
+  url_telechargement: https://static.openproductsfacts.org/data/en.openproductsfacts.org.products.csv.gz
+  date_donnees:
+  sha256:
+  reutiliser_jours: 7
+  colonnes: {brands: brands_en, manufacturing_places: manufacturing_places_tags, emb_codes: emb_codes_tags}
+  note: >-
+    Base collaborative des autres produits (entretien, hygiène, papeterie,
+    électronique…) : marques et fabricants sont saisis par des contributeurs
+    ou par les producteurs eux-mêmes. Le compte producteur qui publie une
+    fiche est surtout celui d'une enseigne (marques de distributeur).
+  pays: "en:france"
+  produits_min_par_marque: 5
+  produits_par_marque: 200
+  produits_max: 20000
+  activites_proprietaires:
+    - "17.22Z"  # articles en papier à usage sanitaire ou domestique
+    - "20.41Z"  # savons, détergents, produits d'entretien
+    - "20.42Z"  # parfums et produits pour la toilette
+    - "46.1"    # intermédiaires du commerce de gros
+    - "46.4"    # commerce de gros de biens domestiques
+    - "47.1"    # commerce de détail non spécialisé (enseignes, marques de distributeur)
+    - "64.20Z"  # sociétés holding
+    - "70.10Z"  # sièges sociaux
+
+openpetfoodfacts:
+  actif: true
+  id: openpetfoodfacts
+  nom: "Open Pet Food Facts"
+  nom_court: "Open Pet Food Facts"
+  suffixe_natures: open_pet_food_facts
+  producteur: "Contributeurs d'Open Pet Food Facts (association Open Food Facts)"
+  url: https://world.openpetfoodfacts.org/data
+  site: https://world.openpetfoodfacts.org
+  licence: ODbL-1.0
+  licence_url: https://opendatacommons.org/licenses/odbl/1-0/
+  attribution: "Open Pet Food Facts (https://world.openpetfoodfacts.org), contributeurs d'Open Pet Food Facts, base ODbL 1.0, contenus DbCL 1.0"
+  url_telechargement: https://static.openpetfoodfacts.org/data/en.openpetfoodfacts.org.products.csv.gz
+  date_donnees:
+  sha256:
+  reutiliser_jours: 7
+  colonnes: {brands: brands_en, manufacturing_places: manufacturing_places_tags, emb_codes: emb_codes_tags}
+  note: >-
+    Base collaborative de l'alimentation animale : marques et fabricants sont
+    saisis par des contributeurs ou par les producteurs eux-mêmes. Le compte
+    producteur qui publie une fiche est surtout celui d'une enseigne (marques
+    de distributeur).
+  pays: "en:france"
+  produits_min_par_marque: 5
+  produits_par_marque: 200
+  produits_max: 20000
+  activites_proprietaires:
+    - "10.92Z"  # fabrication d'aliments pour animaux de compagnie
+    - "46.1"    # intermédiaires du commerce de gros
+    - "46.21Z"  # commerce de gros de céréales, semences, aliments pour le bétail
+    - "46.38"   # autres commerces de gros alimentaires
+    - "47.1"    # commerce de détail non spécialisé (enseignes, marques de distributeur)
+    - "47.76Z"  # commerce de détail d'animaux de compagnie et de leurs aliments
+    - "64.20Z"  # sociétés holding
+    - "70.10Z"  # sièges sociaux

@@ -34,11 +34,12 @@ class RapprochementManquant(Exception):
 
 def fusionner(mdiplo: dict, carte: dict | None, rapprochements: dict,
               sirene: dict | None = None, bodacc: dict | None = None,
-              wikidata: dict | None = None, openfoodfacts: dict | None = None,
+              wikidata: dict | None = None, openfoodfacts: dict | list[dict] | None = None,
               par_siren: list[dict] | None = None) -> dict:
-    """`par_siren` : lots de faits désignant des sociétés par leur SIREN
-    (Egapro, HATVP…), chacun {"sources": [...], "faits": [...]} ; voir
-    `ajouter_faits_par_siren`."""
+    """`openfoodfacts` : résultat de openfoodfacts.relier, ou liste de ces
+    résultats (Open Food Facts et ses bases sœurs). `par_siren` : lots de faits
+    désignant des sociétés par leur SIREN (Egapro, HATVP…), chacun
+    {"sources": [...], "faits": [...]} ; voir `ajouter_faits_par_siren`."""
     entites = {e.id: e for e in mdiplo["entites"]}
     liens = list(mdiplo["liens"])
     faits: list[Fait] = list(mdiplo["faits"])
@@ -134,9 +135,11 @@ def fusionner(mdiplo: dict, carte: dict | None, rapprochements: dict,
         journal += ajouter_wikidata(entites, liens, faits, wikidata,
                                     (rapprochements or {}).get("wikidata") or {})
 
-    if openfoodfacts is not None:
-        sources.append(openfoodfacts["source"])
-        journal += ajouter_openfoodfacts(entites, liens, faits, openfoodfacts)
+    if isinstance(openfoodfacts, dict):
+        openfoodfacts = [openfoodfacts]
+    for base in openfoodfacts or []:
+        sources.append(base["source"])
+        journal += ajouter_openfoodfacts(entites, liens, faits, base)
 
     if bodacc is not None:
         sources.append(bodacc["source"])
@@ -259,25 +262,39 @@ def ajouter_wikidata(entites: dict, liens: list, faits: list, wd: dict, rapproch
 
 
 def ajouter_openfoodfacts(entites: dict, liens: list, faits: list, off: dict) -> list[str]:
-    """Marques, produits, liens et faits d'Open Food Facts (voir
-    imports/openfoodfacts.py). Les sociétés désignées viennent de Sirene :
-    ajoutées si la base ne les a pas déjà (même identifiant SIREN)."""
-    ajoutees = 0
+    """Marques, produits, liens et faits d'Open Food Facts ou d'une base sœur
+    (voir imports/openfoodfacts.py). Les sociétés désignées viennent de
+    Sirene : ajoutées si la base ne les a pas déjà (même identifiant SIREN).
+
+    Une marque ou un produit déjà apporté par une autre base de la famille
+    (même identifiant : même nom de marque, même code-barres) est complété,
+    pas remplacé : chaque base garde ses attributs, ses liens et ses faits,
+    une société citée par l'une n'efface pas celle citée par l'autre."""
+    nom = off.get("nom") or "Open Food Facts"
+    ajoutees = completees = 0
     for soc in off["societes"]:
         if soc.id not in entites:
             entites[soc.id] = soc
             ajoutees += 1
     for e in off["entites"]:
-        if e.id in entites:
-            raise RapprochementManquant(f"Open Food Facts : identifiant en double {e.id}")
-        entites[e.id] = e
+        deja = entites.get(e.id)
+        if deja is None:
+            entites[e.id] = e
+        elif (deja.genre == e.genre and e.genre in ("marque", "produit")
+              and not set(deja.sources) & set(e.sources)):
+            completer(deja, e)
+            completees += 1
+        else:
+            raise RapprochementManquant(f"{nom} : identifiant en double {e.id}")
     for l in off["liens"]:
         if l.de not in entites or l.vers not in entites:
-            raise RapprochementManquant(f"Open Food Facts : lien {l.id} vers une entité inconnue")
+            raise RapprochementManquant(f"{nom} : lien {l.id} vers une entité inconnue")
         liens.append(l)
     faits += off["faits"]
-    return [f"Open Food Facts : {ajoutees} sociétés Sirene ajoutées (citées pour une marque, "
-            f"hors secteurs importés)"]
+    return [f"{nom} : {ajoutees} sociétés Sirene ajoutées (citées pour une marque, "
+            f"hors secteurs importés)"
+            + (f", {completees} marques ou produits déjà apportés par une autre base complétés"
+               if completees else "")]
 
 
 def ajouter_faits_par_siren(entites: dict, faits: list, lot: dict) -> list[str]:

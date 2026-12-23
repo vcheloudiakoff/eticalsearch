@@ -190,3 +190,100 @@ def test_export_recent_reutilise_puis_retelecharge(tmp_path, monkeypatch):
         appels.append(dest), dest.parent.mkdir(parents=True, exist_ok=True), dest.write_bytes(b"neuf"))[0] or dest)
     chemin, c = off.export_recent(config, tmp_path, date(2026, 12, 28))  # 8 jours : trop vieux
     assert appels and c["date_donnees"] == "2026-12-28" and chemin.read_bytes() == b"neuf"
+
+
+# --- bases sœurs (Open Beauty Facts…) : même importeur, paramétré ------------------
+
+OBF = {
+    **CONFIG, "id": "openbeautyfacts", "nom": "Open Beauty Facts test", "nom_court": "Open Beauty Facts",
+    "suffixe_natures": "open_beauty_facts", "site": "https://world.openbeautyfacts.org",
+    "url_telechargement": "https://static.openbeautyfacts.org/data/en.openbeautyfacts.org.products.csv.gz",
+    "colonnes": {"brands": "brands_en", "manufacturing_places": "manufacturing_places_tags",
+                 "emb_codes": "emb_codes_tags"},
+    "produits_min_par_marque": 1, "activites_proprietaires": ["20.42Z", "64.20Z"],
+}
+
+
+def societe_naf(siren, nom, naf):
+    e = societe(siren, nom)
+    e.attributs = {"sirene": {"activite": naf}}
+    return e
+
+
+MOUSQUETAIRES = societe_naf("789169323", "LES MOUSQUETAIRES", "64.20Z")
+PAR_NOM_OBF = {
+    # une seule des deux unités de ce nom dans les activités de la base
+    "les-mousquetaires": [MOUSQUETAIRES, societe_naf("104141163", "LES MOUSQUETAIRES", "68.20B")],
+    "laita": [societe_naf("111111111", "LAITA", "10.51A")],   # hors activités de la base
+}
+
+
+@pytest.fixture
+def obf():
+    lu = off.normaliser_source(FIX / "openbeautyfacts.csv", OBF, "2026-12-23T00:00:00+00:00")
+    return off.relier(lu, PAR_NOM_OBF, OBF)
+
+
+def test_base_soeur_source_et_colonnes(obf):
+    assert obf["source"].id == "openbeautyfacts" and obf["nom"] == "Open Beauty Facts"
+    assert off.destination(OBF, Path("raw"), "2026-12-23") == Path(
+        "raw/openbeautyfacts/2026-12-23/en.openbeautyfacts.org.products.csv.gz")
+    ids = par_id(obf)
+    # colonne brands_en : la forme écrite « Labell » passe avant l'identifiant « labell »
+    assert ids["marque:labell"].nom == "Labell" and ids["marque:labell"].sources == ["openbeautyfacts"]
+    assert ids["marque:labell"].attributs["openbeautyfacts"]["url"] == "https://world.openbeautyfacts.org/brand/labell"
+
+
+def test_base_soeur_activites_propres(obf):
+    (l,) = [l for l in obf["liens"] if l.vers == "marque:labell" and l.de.startswith("organisation:")]
+    assert l.de == MOUSQUETAIRES.id and l.source == "openbeautyfacts" and l.id.startswith("openbeautyfacts:")
+    assert "Open Beauty Facts" in l.qualificatif
+    # Laïta n'est pas dans les activités de la base : pas de lien, un fait
+    assert not [l for l in obf["liens"] if l.vers == "marque:paysan-breton"]
+    (f,) = [x for x in obf["faits"] if x.entite == "marque:paysan-breton"]
+    assert f.nature == "societes_open_beauty_facts" and f.source == "openbeautyfacts"
+    assert "Open Beauty Facts" in f.texte and "aucune société active de ce nom" in f.texte
+    assert f.url == "https://world.openbeautyfacts.org/brand/paysan-breton"
+
+
+def test_base_soeur_produits(obf):
+    produits = {e.identifiants["ean"]: e for e in obf["entites"] if e.genre == "produit"}
+    assert set(produits) == {"3560071000011", "3560071000028"}   # « Savon » ne cite aucune société
+    p = produits["3560071000011"]
+    assert p.attributs["openbeautyfacts"]["url"] == "https://world.openbeautyfacts.org/product/3560071000011"
+    (f,) = [x for x in obf["faits"] if x.entite == p.id]
+    assert f.nature == "fiche_open_beauty_facts" and "france" in f.texte and f.id == "openbeautyfacts:produit:3560071000011"
+
+
+def test_fusion_de_deux_bases_complete_la_meme_marque(relie, obf):
+    f = fusion.fusionner({"entites": [], "liens": [], "faits": [], "source": None}, None, {},
+                         openfoodfacts=[relie, obf])
+    ids = {e.id: e for e in f["entites"]}
+    m = ids["marque:paysan-breton"]
+    assert m.sources == ["openfoodfacts", "openbeautyfacts"]
+    assert set(m.attributs) == {"openfoodfacts", "openbeautyfacts"}
+    # chaque base garde ses faits et ses liens
+    assert {x.source for x in f["faits"] if x.entite == m.id} == {"openbeautyfacts"}
+    assert {l.source for l in f["liens"] if l.vers == m.id} == {"openfoodfacts"}
+    assert any(j.startswith("Open Beauty Facts : 1 sociétés") and "1 marques ou produits" in j
+               for j in f["journal"])
+
+
+def test_doublon_dans_une_meme_base_refuse(relie):
+    entites = {}
+    fusion.ajouter_openfoodfacts(entites, [], [], relie)
+    with pytest.raises(fusion.RapprochementManquant):
+        fusion.ajouter_openfoodfacts(entites, [], [], relie)
+
+
+def test_bases_a_lire_selon_config_et_options():
+    from eticalsearch.imports.__main__ import _yaml, bases_a_lire
+    sources = {"openfoodfacts": {}, "openbeautyfacts": {"actif": True}, "openpetfoodfacts": {"actif": False}}
+    assert bases_a_lire(sources, set()) == ["openfoodfacts", "openbeautyfacts"]
+    assert bases_a_lire(sources, {"off"}) == ["openbeautyfacts"]
+    # config livrée : chaque base sœur a son identifiant de source et ses colonnes
+    vraies = _yaml("sources.yaml")
+    for nom in ("openbeautyfacts", "openproductsfacts", "openpetfoodfacts"):
+        c = vraies[nom]
+        assert off.source_id(c) == nom and c["colonnes"]["brands"] == "brands_en"
+        assert off.fichier(c) == f"en.{nom}.org.products.csv.gz" and nom in c["attribution"].lower().replace(" ", "")

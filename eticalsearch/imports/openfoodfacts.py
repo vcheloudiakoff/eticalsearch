@@ -1,11 +1,19 @@
-"""Import d'Open Food Facts (base ODbL 1.0, contenus DbCL 1.0) : marques et
-sociétés qui les publient, produits vendus en France.
+"""Import d'Open Food Facts et de ses bases sœurs (Open Beauty Facts, Open
+Products Facts, Open Pet Food Facts ; toutes : base ODbL 1.0, contenus
+DbCL 1.0) : marques et sociétés qui les publient, produits vendus en France.
 
-Lit l'export CSV (`en.openfoodfacts.org.products.csv.gz`, colonnes séparées
-par des tabulations, UTF-8) en flux, ligne à ligne, sans le décompresser sur
-le disque. Seuls les produits dont `countries_tags` contient le pays retenu
-(config/sources.yaml, `pays`) sont lus. Mesure préalable :
-docs/mesure-open-food-facts.md.
+Une seule implémentation, paramétrée par la section de config/sources.yaml
+de chaque base : `id` (identifiant de source, « openfoodfacts » par défaut),
+`nom`, `nom_court` (dans les textes), `suffixe_natures` (natures des faits),
+`site` (adresse des fiches), `url_telechargement`, `colonnes` (les
+exports des bases sœurs n'ont pas la colonne `brands` : on lit `brands_en`),
+`activites_proprietaires` (activités NAF des sociétés rattachables).
+
+Lit l'export CSV (`en.openfoodfacts.org.products.csv.gz` et équivalents,
+colonnes séparées par des tabulations, UTF-8) en flux, ligne à ligne, sans le
+décompresser sur le disque. Seuls les produits dont `countries_tags` contient
+le pays retenu (`pays`) sont lus. Mesures préalables :
+docs/mesure-open-food-facts.md, docs/mesure-open-beauty-facts.md.
 
 Deux champs d'Open Food Facts désignent une société :
 - `brand_owner` : propriétaire de la marque, texte libre (rare en France) ;
@@ -24,8 +32,9 @@ Règles, sans rien deviner :
    morales, des activités `activites_proprietaires` ;
 3. **lien** « marque » société → marque seulement si tous les produits de la
    marque qui citent une société citent la même, et si son nom est porté par
-   une seule unité Sirene ; sinon un **fait** donne les sociétés citées telles
-   quelles, avec leur nombre de produits (désaccord affiché, jamais tranché) ;
+   une seule unité Sirene des activités de la base ; sinon un **fait** donne
+   les sociétés citées telles quelles, avec leur nombre de produits
+   (désaccord affiché, jamais tranché) ;
 4. **produits** : seulement ceux d'une marque reliée qui citent eux-mêmes la
    société, au plus `produits_par_marque` par marque (les plus scannés) et
    `produits_max` en tout ; entité `produit:ean-<code>` avec le code-barres
@@ -52,26 +61,62 @@ from ..modele import Entite, Fait, Lien, Source
 from ..normalisation import cle_societe, nettoyer, slug
 from .telechargement import sha256, telecharger
 
-SOURCE_ID = "openfoodfacts"
-FICHIER = "en.openfoodfacts.org.products.csv.gz"
-URL_PRODUIT = "https://world.openfoodfacts.org/product/{code}"
+SOURCE_ID = "openfoodfacts"          # base par défaut (sans `id` dans la config)
+SITE = "https://world.openfoodfacts.org"
 CHAMPS = ("brand_owner", "owner")
 LIBELLE_CHAMP = {
     "brand_owner": "propriétaire de la marque (champ brand_owner)",
     "owner": "compte producteur qui publie la fiche (champ owner)",
 }
+# colonnes lues, sous leur nom dans l'export d'Open Food Facts ; une base sœur
+# peut les lire sous un autre nom (`colonnes` dans sa config)
+COLONNES = ("brands", "manufacturing_places", "emb_codes")
+
+
+# --- paramètres d'une base --------------------------------------------------------
+
+def source_id(config: dict) -> str:
+    return config.get("id") or SOURCE_ID
+
+
+def nom_base(config: dict) -> str:
+    """Nom de la base dans les textes (« Open Beauty Facts »)."""
+    return config.get("nom_court") or "Open Food Facts"
+
+
+def url_produit(config: dict, code: str) -> str:
+    return f"{config.get('site') or SITE}/product/{code}"
+
+
+def url_marque(config: dict, s: str) -> str:
+    return f"{config.get('site') or SITE}/brand/{s}"
+
+
+def fichier(config: dict) -> str:
+    """Nom du fichier téléchargé : celui de l'adresse de l'export."""
+    return config["url_telechargement"].rstrip("/").rsplit("/", 1)[-1]
+
+
+def colonne(config: dict, nom: str) -> str:
+    return (config.get("colonnes") or {}).get(nom, nom)
+
+
+def natures(config: dict) -> tuple[str, str]:
+    """Natures des faits (sociétés citées pour une marque, fiche d'un produit)."""
+    suffixe = config.get("suffixe_natures") or "open_food_facts"
+    return f"societes_{suffixe}", f"fiche_{suffixe}"
 
 
 # --- téléchargement -------------------------------------------------------------
 
 def destination(config: dict, dossier_raw: Path, jour: str | None = None) -> Path:
-    return dossier_raw / SOURCE_ID / (jour or config["date_donnees"]) / FICHIER
+    return dossier_raw / source_id(config) / (jour or config["date_donnees"]) / fichier(config)
 
 
 def telecharger_source(config: dict, dossier_raw: Path) -> Path:
     """Fichier figé par config/sources.yaml (date et empreinte)."""
     if not config.get("date_donnees"):
-        raise RuntimeError("Open Food Facts : date_donnees non renseignée dans config/sources.yaml "
+        raise RuntimeError(f"{nom_base(config)} : date_donnees non renseignée dans config/sources.yaml "
                            "(laisser vide pour prendre l'export le plus récent)")
     return telecharger(config["url_telechargement"], destination(config, dossier_raw),
                        config.get("sha256"))
@@ -89,7 +134,8 @@ def export_recent(config: dict, dossier_raw: Path, aujourd_hui: date | None = No
         return telecharger_source(config, dossier_raw), config
     aujourd_hui = aujourd_hui or date.today()
     garder = int(config.get("reutiliser_jours", 7))
-    deja = sorted((p.parent.name for p in (dossier_raw / SOURCE_ID).glob(f"*/{FICHIER}")), reverse=True)
+    deja = sorted((p.parent.name for p in (dossier_raw / source_id(config)).glob(f"*/{fichier(config)}")),
+                  reverse=True)
     recents = [j for j in deja if (aujourd_hui - date.fromisoformat(j)).days < garder]
     if recents:
         jour = recents[0]
@@ -101,7 +147,7 @@ def export_recent(config: dict, dossier_raw: Path, aujourd_hui: date | None = No
 
 
 def telecharger_export_du_jour(config: dict, dossier_raw: Path) -> tuple[Path, str, str]:
-    """Télécharge l'export du jour (1,6 Go) ; renvoie chemin, date, empreinte à
+    """Télécharge l'export du jour (1,6 Go pour Open Food Facts) ; renvoie chemin, date, empreinte à
     recopier dans config/sources.yaml."""
     jour = date.today().isoformat()
     chemin = telecharger(config["url_telechargement"], destination(config, dossier_raw, jour))
@@ -110,7 +156,7 @@ def telecharger_export_du_jour(config: dict, dossier_raw: Path) -> tuple[Path, s
 
 def construire_source(config: dict, date_consultation: str, version: str) -> Source:
     return Source(
-        id=SOURCE_ID, nom=config["nom"], producteur=config["producteur"], url=config["url"],
+        id=source_id(config), nom=config["nom"], producteur=config["producteur"], url=config["url"],
         licence=config["licence"], licence_url=config["licence_url"],
         attribution=config["attribution"], date_donnees=config["date_donnees"],
         date_consultation=date_consultation, version=version,
@@ -186,6 +232,8 @@ def normaliser_source(chemin: Path, config: dict, date_consultation: str | None 
     meilleurs produits candidats. Ne rapproche rien de Sirene (voir `relier`)."""
     date_consultation = date_consultation or datetime.now(timezone.utc).isoformat(timespec="seconds")
     pays = config.get("pays", "en:france")
+    c_marques, c_fab, c_emb = (colonne(config, c) for c in COLONNES)
+    base = nom_base(config)
     par_marque = int(config.get("produits_par_marque", 200))
     agreg: dict[str, dict] = {}
     lues = retenues = mal_formees = avec_marque = avec_societe = 0
@@ -197,7 +245,7 @@ def normaliser_source(chemin: Path, config: dict, date_consultation: str | None 
         if pays not in (l.get("countries_tags") or "").split(","):
             continue
         retenues += 1
-        ms = marques(l.get("brands") or "")
+        ms = marques(l.get(c_marques) or "")
         if not ms:
             continue
         avec_marque += 1
@@ -216,22 +264,23 @@ def normaliser_source(chemin: Path, config: dict, date_consultation: str | None 
             if socs and ean_valide(code):
                 produit = (_scans(l.get("unique_scans_n")), code, lues, {
                     "nom": nettoyer(l.get("product_name") or "")[:200],
-                    "marques": nettoyer(l.get("brands") or "")[:200],
+                    "marques": nettoyer(l.get(c_marques) or "")[:200],
                     "societes": sorted(socs),
-                    "fabrication": nettoyer(l.get("manufacturing_places") or "")[:300],
-                    "emballeur": nettoyer(l.get("emb_codes") or "")[:300],
+                    "fabrication": nettoyer(l.get(c_fab) or "")[:300],
+                    "emballeur": nettoyer(l.get(c_emb) or "")[:300],
                 })
                 if len(a["candidats"]) < par_marque:
                     heapq.heappush(a["candidats"], produit)
                 elif produit[:2] > a["candidats"][0][:2]:
                     heapq.heapreplace(a["candidats"], produit)
         if lues % 500_000 == 0:
-            print(f"  Open Food Facts : {lues:,} lignes lues".replace(",", " "), file=sys.stderr, flush=True)
+            print(f"  {base} : {lues:,} lignes lues".replace(",", " "), file=sys.stderr, flush=True)
     version = config.get("sha256") or sha256(chemin)
     avertissements = []
     if mal_formees:
-        avertissements.append(f"Open Food Facts : {mal_formees} lignes mal formées ignorées")
+        avertissements.append(f"{base} : {mal_formees} lignes mal formées ignorées")
     return {
+        "config": config,
         "source": construire_source(config, date_consultation, version),
         "marques": agreg,
         "lues": lues, "retenues": retenues, "avec_marque": avec_marque, "avec_societe": avec_societe,
@@ -247,8 +296,12 @@ def cles_societes(off: dict) -> set[str]:
 # --- rapprochement et création des entités ------------------------------------------
 
 def _nom_marque(a: dict) -> str:
-    # forme la plus fréquente ; à égalité, la première rencontrée
-    return a["noms"].most_common(1)[0][0]
+    # forme la plus fréquente ; à égalité, la première rencontrée. Les exports
+    # des bases sœurs donnent souvent l'identifiant (« yves-rocher ») au lieu
+    # du nom écrit : une forme écrite (« Yves Rocher ») passe avant.
+    formes = [n for n, _ in a["noms"].most_common()]
+    ecrites = [n for n in formes if n != slug(n)]
+    return (ecrites or formes)[0]
 
 
 def _cites(c: dict) -> str:
@@ -258,9 +311,16 @@ def _cites(c: dict) -> str:
 def relier(off: dict, par_nom: dict[str, list[Entite]] | None, config: dict) -> dict:
     """Entités marque et produit, liens et faits, d'après les sociétés citées
     et les unités Sirene de même nom (`par_nom`, None si Sirene n'est pas lu).
+    Si la config donne `activites_proprietaires`, seules les unités de ces
+    activités comptent (Sirene est lu une fois pour toutes les bases).
 
     Renvoie aussi `societes` : les unités Sirene désignées, à ajouter à la base
     si elles n'y sont pas déjà."""
+    sid, base = source_id(config), nom_base(config)
+    actives = tuple(str(a) for a in config.get("activites_proprietaires") or ())
+    if par_nom is not None and actives:
+        par_nom = {cle: [e for e in us if str((e.attributs.get("sirene") or {}).get("activite") or "")
+                         .startswith(actives)] for cle, us in par_nom.items()}
     date_d = off["source"].date_donnees
     minimum = int(config.get("produits_min_par_marque", 5))
     plafond = int(config.get("produits_max", 100_000))
@@ -291,18 +351,17 @@ def relier(off: dict, par_nom: dict[str, list[Entite]] | None, config: dict) -> 
         alias = [n for n, _ in a["noms"].most_common(5) if n != nom]
         entites.append(Entite(
             id=mid, nom=nom, genre="marque", alias=alias,
-            attributs={SOURCE_ID: {"produits_france": a["produits"],
-                                   "url": f"https://world.openfoodfacts.org/brand/{s}"}},
-            sources=[SOURCE_ID]))
+            attributs={sid: {"produits_france": a["produits"], "url": url_marque(config, s)}},
+            sources=[sid]))
         compte["marques"] += 1
         if unique is not None:
             cle, c, soc = unique
             retenues_sirene[soc.id] = soc
             liens.append(Lien(
-                id=f"{SOURCE_ID}:{s}:{soc.identifiants['siren']}", de=soc.id, vers=mid,
+                id=f"{sid}:{s}:{soc.identifiants['siren']}", de=soc.id, vers=mid,
                 nature="marque", part_min=None, part_max=None,
-                qualificatif="société citée pour la marque (Open Food Facts)",
-                valeur_brute=_cites(c), date=date_d, source=SOURCE_ID,
+                qualificatif=f"société citée pour la marque ({base})",
+                valeur_brute=_cites(c), date=date_d, source=sid,
                 ids_source=sorted(p[1] for p in a["candidats"])[:20],
                 remarque=(f"{c['produits']} produits sur {a['produits']} vendus en France citent cette "
                           f"société, aucun n'en cite une autre. Rattachée à Sirene par le nom exact : "
@@ -313,7 +372,7 @@ def relier(off: dict, par_nom: dict[str, list[Entite]] | None, config: dict) -> 
             for scans, code, _, infos in a["candidats"]:
                 candidats_produits.append((scans, code, infos, mid, cle))
         elif socs:
-            faits.append(fait_societes(mid, nom, a, par_nom, date_d, retenues_sirene))
+            faits.append(fait_societes(mid, nom, a, par_nom, date_d, retenues_sirene, config))
     # produits : les plus scannés d'abord, un code-barres une seule fois
     candidats_produits.sort(key=lambda p: (-p[0], p[1]))
     vus: dict[str, Entite] = {}
@@ -328,27 +387,29 @@ def relier(off: dict, par_nom: dict[str, list[Entite]] | None, config: dict) -> 
             vus[pid] = Entite(
                 id=pid, nom=infos["nom"] or f"{infos['marques']} ({code})", genre="produit",
                 identifiants={"ean": code},
-                attributs={SOURCE_ID: {"url": URL_PRODUIT.format(code=code), "marques": infos["marques"],
-                                       "scans": scans}},
-                sources=[SOURCE_ID])
-            faits.append(fait_produit(pid, code, infos, date_d))
+                attributs={sid: {"url": url_produit(config, code), "marques": infos["marques"],
+                                 "scans": scans}},
+                sources=[sid])
+            faits.append(fait_produit(pid, code, infos, date_d, config))
         liens.append(Lien(
-            id=f"{SOURCE_ID}:{mid.removeprefix('marque:')}:{code}", de=mid, vers=pid, nature="marque",
-            part_min=None, part_max=None, qualificatif="produit vendu sous la marque (Open Food Facts)",
-            valeur_brute=infos["marques"], date=date_d, source=SOURCE_ID, ids_source=[code]))
+            id=f"{sid}:{mid.removeprefix('marque:')}:{code}", de=mid, vers=pid, nature="marque",
+            part_min=None, part_max=None, qualificatif=f"produit vendu sous la marque ({base})",
+            valeur_brute=infos["marques"], date=date_d, source=sid, ids_source=[code]))
     entites += vus.values()
     compte["produits"] = len(vus)
-    return {"source": off["source"], "entites": entites, "liens": liens, "faits": faits,
+    return {"source": off["source"], "nom": base, "entites": entites, "liens": liens, "faits": faits,
             "societes": list(retenues_sirene.values()), "compte": compte}
 
 
 def fait_societes(mid: str, nom: str, a: dict, par_nom: dict | None, date_d: str,
-                  retenues: dict[str, Entite]) -> Fait:
+                  retenues: dict[str, Entite], config: dict | None = None) -> Fait:
     """Sociétés citées pour une marque, telles quelles, quand aucune n'est
     rattachée sans doute (plusieurs sociétés, nom absent de Sirene ou porté
     par plusieurs unités, Sirene non lu). Une société dont le nom n'est porté
     que par une unité Sirene est désignée dans `references` (et ajoutée à
     `retenues`), sans lien de détention."""
+    config = config or {}
+    sid, s = source_id(config), mid.removeprefix("marque:")
     morceaux, references = [], []
     for cle, c in sorted(a["societes"].items(), key=lambda kv: (-kv[1]["produits"], kv[0])):
         homonymes = None if par_nom is None else (par_nom.get(cle) or [])
@@ -365,20 +426,20 @@ def fait_societes(mid: str, nom: str, a: dict, par_nom: dict | None, date_d: str
         morceaux.append(f"{_cites(c)}, {c['produits']} produits — {etat}")
         references.append({"libelle": c["textes"].most_common(1)[0][0][1], "entites": ids})
     return Fait(
-        id=f"{SOURCE_ID}:societes:{mid.removeprefix('marque:')}", entite=mid, theme="capital",
-        nature="societes_open_food_facts", date=date_d,
-        texte=(f"Sociétés citées par Open Food Facts pour les {a['produits']} produits « {nom} » "
+        id=f"{sid}:societes:{s}", entite=mid, theme="capital",
+        nature=natures(config)[0], date=date_d,
+        texte=(f"Sociétés citées par {nom_base(config)} pour les {a['produits']} produits « {nom} » "
                f"vendus en France : " + " · ".join(morceaux) + "."),
-        source=SOURCE_ID, references=references,
-        url=f"https://world.openfoodfacts.org/brand/{mid.removeprefix('marque:')}")
+        source=sid, references=references, url=url_marque(config, s))
 
 
-def fait_produit(pid: str, code: str, infos: dict, date_d: str) -> Fait:
+def fait_produit(pid: str, code: str, infos: dict, date_d: str, config: dict | None = None) -> Fait:
+    config = config or {}
     morceaux = [f"Marques : {infos['marques']}."]
     morceaux.append(f"Lieux de fabrication ou de transformation : {infos['fabrication']}."
                     if infos["fabrication"] else "Lieu de fabrication non renseigné.")
     morceaux.append(f"Code emballeur : {infos['emballeur']}." if infos["emballeur"]
                     else "Code emballeur non renseigné.")
-    return Fait(id=f"{SOURCE_ID}:produit:{code}", entite=pid, theme="origine",
-                nature="fiche_open_food_facts", date=date_d, texte=" ".join(morceaux),
-                source=SOURCE_ID, url=URL_PRODUIT.format(code=code))
+    return Fait(id=f"{source_id(config)}:produit:{code}", entite=pid, theme="origine",
+                nature=natures(config)[1], date=date_d, texte=" ".join(morceaux),
+                source=source_id(config), url=url_produit(config, code))

@@ -38,6 +38,7 @@ docker compose up -d --build                # index + API/interface → http://l
 docker compose run --rm imports tout        # télécharger, fusionner, indexer (≈ 2 min)
 docker compose run --rm imports tout --sans-sirene   # idem sans Sirene (≈ 10 s)
 docker compose run --rm imports tout --sans-etablissements  # sans le stock des établissements Sirene (3 Go)
+docker compose run --rm imports tout --sans-off --sans-obf  # sans Open Food Facts ni Open Beauty Facts (aussi --sans-opf, --sans-opff)
 docker compose run --rm imports tout --sans-off    # sans Open Food Facts (1,6 Go)
 docker compose run --rm imports verifier    # idem sans écrire l'index
 docker compose run --rm imports proposer    # libellés à ajouter aux rapprochements

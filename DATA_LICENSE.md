@@ -19,6 +19,9 @@ compatible avec les licences des autres sources.
 | [BODACC, annonces commerciales](https://www.data.gouv.fr/datasets/bodacc) | DILA | Licence Ouverte 2.0 |
 | [Wikidata](https://www.wikidata.org/) | Contributeurs de Wikidata | CC0 1.0 |
 | [Open Food Facts](https://world.openfoodfacts.org/) | Contributeurs d'Open Food Facts | ODbL 1.0 |
+| [Open Beauty Facts](https://world.openbeautyfacts.org/) | Contributeurs d'Open Beauty Facts | ODbL 1.0 (contenus DbCL 1.0) |
+| [Open Products Facts](https://world.openproductsfacts.org/) | Contributeurs d'Open Products Facts | ODbL 1.0 (contenus DbCL 1.0) |
+| [Open Pet Food Facts](https://world.openpetfoodfacts.org/) | Contributeurs d'Open Pet Food Facts | ODbL 1.0 (contenus DbCL 1.0) |
 | [RappelConso](https://rappel.conso.gouv.fr/) | DGCCRF, via data.gouv.fr | Licence Ouverte 2.0 |
 
 ## Ce que la licence ODbL ne couvre pas

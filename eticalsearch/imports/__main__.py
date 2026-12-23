@@ -47,12 +47,25 @@ def charger_wikidata(entites_sirene: list | None = None) -> dict:
     return wikidata.normaliser_source(chemin, config, ens)
 
 
-def charger_openfoodfacts() -> dict | None:
-    """Dernier export d'Open Food Facts (téléchargé s'il a plus de
-    `reutiliser_jours` jours : 1,6 Go) ; date et empreinte dans le rapport."""
-    print("Open Food Facts : export récent (1,6 Go à télécharger s'il manque) et lecture…",
+# Open Food Facts et ses bases sœurs : (section de config/sources.yaml,
+# option --sans-… pour s'en passer, nom, taille de l'export compressé mesurée
+# le 23/12/2026). Même importeur pour toutes.
+BASES_PRODUITS = (
+    ("openfoodfacts", "off", "Open Food Facts", "1,6 Go"),
+    ("openbeautyfacts", "obf", "Open Beauty Facts", "22 Mo"),
+    ("openproductsfacts", "opf", "Open Products Facts", "7 Mo"),
+    ("openpetfoodfacts", "opff", "Open Pet Food Facts", "3 Mo"),
+)
+
+
+def charger_openfoodfacts(nom: str = "openfoodfacts") -> dict | None:
+    """Dernier export de la base (téléchargé s'il a plus de
+    `reutiliser_jours` jours) ; date et empreinte dans le rapport."""
+    config = _yaml("sources.yaml")[nom]
+    taille = next((t for n, _, _, t in BASES_PRODUITS if n == nom), "?")
+    print(f"{openfoodfacts.nom_base(config)} : export récent ({taille} à télécharger s'il manque) et lecture…",
           file=sys.stderr, flush=True)
-    chemin, config = openfoodfacts.export_recent(_yaml("sources.yaml")["openfoodfacts"], DATA / "raw")
+    chemin, config = openfoodfacts.export_recent(config, DATA / "raw")
     return openfoodfacts.normaliser_source(chemin, config)
 
 
@@ -89,8 +102,17 @@ def rapport_par_siren(lots: list[dict]) -> list[str]:
     return lignes
 
 
-def charger(avec_sirene: bool = True, off: dict | None = None, avec_etablissements: bool = True
+def bases_a_lire(sources: dict, sans: set[str]) -> list[str]:
+    """Bases de produits présentes dans config/sources.yaml, `actif` (vrai par
+    défaut), et non écartées par une option --sans-…"""
+    return [nom for nom, option, _, _ in BASES_PRODUITS
+            if nom in sources and (sources[nom] or {}).get("actif", True) and option not in sans]
+
+
+def charger(avec_sirene: bool = True, off: dict | list[dict] | None = None, avec_etablissements: bool = True
             ) -> tuple[dict, dict, dict | None, dict | None]:
+    """`off` : bases de produits lues (Open Food Facts et bases sœurs)."""
+    bases = [off] if isinstance(off, dict) else list(off or [])
     sources = _yaml("sources.yaml")
     raw = DATA / "raw"
     m = mdiplo.normaliser_source(mdiplo.telecharger_source(sources["mdiplo"], raw), sources["mdiplo"])
@@ -104,11 +126,16 @@ def charger(avec_sirene: bool = True, off: dict | None = None, avec_etablissemen
             print("Établissements Sirene : téléchargement (3 Go la première fois) et lecture…",
                   file=sys.stderr, flush=True)
         etab = sirene.telecharger_etablissements(sources["sirene"], raw) if avec_etablissements else None
-        # sociétés citées par Open Food Facts, cherchées par leur nom exact
-        noms = openfoodfacts.cles_societes(off) if off else None
+        # sociétés citées par les bases de produits, cherchées par leur nom
+        # exact dans les activités de toutes les bases ; chaque base ne
+        # garde ensuite que les siennes (openfoodfacts.relier)
+        noms = set().union(*(openfoodfacts.cles_societes(o) for o in bases)) if bases else None
+        activites = []
+        for o in bases:
+            activites += [str(a) for a in o["config"].get("activites_proprietaires") or ()
+                          if str(a) not in activites]
         s = sirene.normaliser_source(
-            unites, sources["sirene"], etablissements=etab, noms=noms,
-            activites_noms=tuple((sources.get("openfoodfacts") or {}).get("activites_proprietaires") or ()))
+            unites, sources["sirene"], etablissements=etab, noms=noms, activites_noms=tuple(activites))
     b = None
     if s is not None:
         # annonces téléchargées pour les secteurs suivis seulement, pas pour
@@ -124,7 +151,7 @@ def charger(avec_sirene: bool = True, off: dict | None = None, avec_etablissemen
 
 
 def rapport(m: dict, c: dict, f: dict, sir: dict | None = None, bod: dict | None = None,
-            off: dict | None = None, off_relie: dict | None = None,
+            off: dict | list[dict] | None = None, off_relie: dict | list[dict] | None = None,
             par_siren: list[dict] | None = None) -> str:
     lignes = ["# Rapport d'import", ""]
     for s in f["sources"]:
@@ -163,10 +190,12 @@ def rapport(m: dict, c: dict, f: dict, sir: dict | None = None, bod: dict | None
                       f"{len({x.entite for x in bod['faits']})} sociétés")
         for nature, n in sorted(Counter(x.nature for x in bod["faits"]).items()):
             lignes.append(f"  - {nature} : {n}")
-    if off is not None and off_relie is not None:
+    lues = [off] if isinstance(off, dict) else list(off or [])
+    reliees = [off_relie] if isinstance(off_relie, dict) else list(off_relie or [])
+    for off, off_relie in zip(lues, reliees):
         k = off_relie["compte"]
         n = lambda x: f"{x:,}".replace(",", " ")
-        lignes += ["", "## Open Food Facts", ""]
+        lignes += ["", f"## {off_relie.get('nom') or 'Open Food Facts'}", ""]
         lignes.append(f"- lignes lues : {n(off['lues'])} ; produits vendus en France : {n(off['retenues'])}, "
                       f"dont avec marque : {n(off['avec_marque'])}, citant une société : {n(off['avec_societe'])}")
         lignes.append(f"- marques distinctes : {n(len(off['marques']))} ; entités marque créées : {n(k['marques'])}")
@@ -183,7 +212,7 @@ def rapport(m: dict, c: dict, f: dict, sir: dict | None = None, bod: dict | None
     avert_sirene = sir["avertissements"] if sir else []
     if len(avert_sirene) > 20:
         avert_sirene = avert_sirene[:20] + [f"… et {len(sir['avertissements']) - 20} autres (Sirene)"]
-    avert_off = off["avertissements"] if off else []
+    avert_off = [a for o in lues for a in o["avertissements"]]
     for a in m["avertissements"] + c["avertissements"] + avert_sirene + avert_off + f["journal"]:
         lignes.append(f"- {a}")
     return "\n".join(lignes) + "\n"
@@ -210,15 +239,20 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--sans-sirene", action="store_true", help="ne pas lire Sirene (plus rapide)")
     p.add_argument("--sans-etablissements", action="store_true",
                    help="ne pas lire les établissements Sirene (3 Go à télécharger la première fois)")
-    p.add_argument("--sans-off", action="store_true",
-                   help="ne pas lire Open Food Facts (1,6 Go à télécharger s'il manque)")
+    for _, option, nom, taille in BASES_PRODUITS:
+        p.add_argument(f"--sans-{option}", action="store_true",
+                       help=f"ne pas lire {nom} ({taille} à télécharger s'il manque ; "
+                            f"seulement si la base est active dans config/sources.yaml)")
     p.add_argument("--sans-egapro", action="store_true",
                    help="ne pas lire l'index de l'égalité professionnelle (25 Mo)")
     p.add_argument("--sans-hatvp", action="store_true",
                    help="ne pas lire le répertoire des représentants d'intérêts de la HATVP (14 Mo)")
     args = p.parse_args(argv)
 
-    off = None if args.sans_off or args.commande == "proposer" else charger_openfoodfacts()
+    sources = _yaml("sources.yaml")
+    sans = {o for _, o, _, _ in BASES_PRODUITS if getattr(args, f"sans_{o}")}
+    noms_off = [] if args.commande == "proposer" else bases_a_lire(sources, sans)
+    off = [charger_openfoodfacts(nom) for nom in noms_off]
     m, c, s, b = charger(avec_sirene=not args.sans_sirene and args.commande != "proposer", off=off,
                          avec_etablissements=not args.sans_etablissements)
     w = charger_wikidata(s["entites"] if s else None)
@@ -227,10 +261,7 @@ def main(argv: list[str] | None = None) -> int:
         sys.stdout.write(fusion.proposer(m, c, regles))
         sys.stdout.write(fusion.proposer_wikidata(m, w, regles))
         return 0
-    off_relie = None
-    if off is not None:
-        off_relie = openfoodfacts.relier(off, s["par_nom"] if s else None,
-                                         _yaml("sources.yaml")["openfoodfacts"])
+    off_relie = [openfoodfacts.relier(o, s["par_nom"] if s else None, o["config"]) for o in off]
     par_siren = []
     if not args.sans_egapro:
         print("Egapro : index de l'égalité professionnelle (25 Mo s'il manque)…", file=sys.stderr, flush=True)

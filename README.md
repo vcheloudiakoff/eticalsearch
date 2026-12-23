@@ -33,6 +33,7 @@ Puis ouvrir <http://localhost:8000>. Documentation de l'API :
 | [BODACC](https://www.data.gouv.fr/datasets/bodacc) (DILA), annonces des sociétés connues | Licence Ouverte 2.0 | 1 bis |
 | Wikidata (P127, P749) | CC0 | 2 |
 | Open Food Facts | ODbL 1.0 | 2 |
+| Open Beauty Facts, Open Products Facts, Open Pet Food Facts (bases sœurs) | ODbL 1.0 | 2 |
 | RappelConso | Licence Ouverte 2.0 | 2 |
 
 ## Ce qui est reproché à une entreprise

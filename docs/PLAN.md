@@ -501,6 +501,13 @@ avant d'ajouter des règles à la remontée de la chaîne.
   pour 40 pages. Non vérifié : la qualité sur de vrais actes scannés du
   greffe (tampons, écriture manuscrite, pages de travers).
 
+### Reproches et engagements (23/12/2026)
+
+- Décidé par Vincent le 23/12/2026 : **ni** les employeurs de l'ESS hors
+  associations (≈ 16 700, beaucoup de banques mutualistes), **ni** les
+  sociétés agricoles certifiées bio (≈ 29 000) ne sont ajoutés à la base ;
+  leurs faits s'affichent seulement pour les sociétés déjà importées.
+
 ### Enseignes, marques et pages scannées (23/12/2026)
 
 - **Wikidata, enseignes → tête de réseau** (docs/mesure-wikidata-enseignes.md) :

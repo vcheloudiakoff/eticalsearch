@@ -66,6 +66,7 @@ def charger_openfoodfacts(nom: str = "openfoodfacts") -> dict | None:
     print(f"{openfoodfacts.nom_base(config)} : export récent ({taille} à télécharger s'il manque) et lecture…",
           file=sys.stderr, flush=True)
     chemin, config = openfoodfacts.export_recent(config, DATA / "raw")
+    config["comptes_producteurs"] = _yaml("comptes_producteurs.yaml").get("comptes") or {}
     return openfoodfacts.normaliser_source(chemin, config)
 
 

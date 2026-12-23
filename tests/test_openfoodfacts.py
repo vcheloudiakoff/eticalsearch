@@ -297,3 +297,23 @@ def test_lien_exige_assez_de_produits_cites(lu):
     assert strict["compte"]["societe_trop_peu_de_produits"] >= 1
     proportion = off.relier(lu, PAR_NOM, {**CONFIG, "lien_produits_min": 1, "lien_part_min": 1.01})
     assert not [l for l in proportion["liens"] if l.nature == "marque"]
+
+
+def test_compte_producteur_relu_a_la_main():
+    """« org-unilever-france-gms » ne porte aucun nom Sirene tel quel : la table
+    relue à la main le relie à UNILEVER FRANCE, par son SIREN, quelle que
+    soit son activité ; une homonyme d'un autre SIREN est écartée."""
+    off.COMPTES.clear()
+    off.COMPTES.update({"org-unilever-france-gms": {"siren": "552119216", "nom": "UNILEVER FRANCE"}})
+    socs = off.societes({"owner": "org-unilever-france-gms"})
+    assert list(socs) == ["unilever-france"]
+    assert off.cles_verifiees() == {"unilever-france": "552119216"}
+    off.COMPTES.clear()
+
+
+def test_table_des_comptes_lisible():
+    import yaml
+    t = yaml.safe_load((Path(__file__).resolve().parents[1] / "config/comptes_producteurs.yaml").read_text("utf-8"))
+    from eticalsearch.inpi.nombres import siren_valide
+    for compte, c in t["comptes"].items():
+        assert compte.startswith("org-") and siren_valide(c["siren"]) and c["nom"]

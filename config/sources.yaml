@@ -254,6 +254,7 @@ openfoodfacts:
     - "11"      # fabrication de boissons
     - "46.1"    # intermédiaires du commerce de gros
     - "46.3"    # commerce de gros alimentaire
+    - "46.90Z"  # commerce de gros non spécialisé (ex. Unilever France)
     - "47.1"    # commerce de détail non spécialisé (enseignes, marques de distributeur)
     - "64.20Z"  # sociétés holding
     - "70.10Z"  # sièges sociaux

@@ -1,0 +1,23 @@
+# Comptes producteurs d'Open Food Facts et de ses bases sœurs (« org-… »)
+# dont le nom ne désigne aucune société Sirene tel quel, relus à la main le
+# 23/12/2026 dans l'annuaire officiel des entreprises (recherche-entreprises,
+# données Sirene). Un compte n'est inscrit ici que si la société est sans
+# doute possible ; dans le doute, rien (ex. « org-kellogg-s » : « KELLOGG
+# FRANCE SA » est une société d'ingénierie, la bonne est KELLOGG'S PRODUITS
+# ALIMENTAIRES). Le compte peut être celui du distributeur en France plutôt
+# que du titulaire de la marque : c'est dit sur chaque lien.
+#
+# Non inscrits faute de certitude : org-auchan-apaw (aucune société « APAW »
+# du groupe Auchan), org-intermarche (plusieurs sociétés ITM possibles),
+# org-gie-sources-alma (GIE introuvable sous ce nom), org-barilla (doublon
+# possible avec org-barilla-france-sa).
+comptes:
+  org-unilever-france-gms: {siren: "552119216", nom: "UNILEVER FRANCE"}
+  org-systeme-u: {siren: "304602956", nom: "COOPERATIVE U"}
+  org-sodebo: {siren: "547350249", nom: "SOCIETE DES ETS BOUGRO SODEBO"}
+  org-lea-nature: {siren: "409957529", nom: "LEA NATURE SERVICES"}
+  org-kellogg-s: {siren: "682000831", nom: "KELLOGG'S PRODUITS ALIMENTAIRES"}
+  org-lustucru-premium-groupe-pim: {siren: "056807191", nom: "LUSTUCRU PREMIUM GROUPE"}
+  org-scamark: {siren: "410970503", nom: "SCAMARK"}
+  org-barilla-france-sa: {siren: "433225356", nom: "BARILLA FRANCE"}
+  org-ferrero-france-commerciale: {siren: "803769827", nom: "FERRERO FRANCE COMMERCIALE"}

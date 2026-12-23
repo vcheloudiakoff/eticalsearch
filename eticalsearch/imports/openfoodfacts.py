@@ -195,6 +195,16 @@ def marques(texte: str) -> list[tuple[str, str]]:
     return sortie
 
 
+# comptes producteurs relus à la main (config/comptes_producteurs.yaml) :
+# « org-unilever-france-gms » → nom Sirene de la société, et son SIREN
+COMPTES: dict[str, dict] = {}
+
+
+def cles_verifiees() -> dict[str, str]:
+    """{clé du nom Sirene: SIREN} des comptes relus à la main."""
+    return {cle_societe(c["nom"]): str(c["siren"]) for c in COMPTES.values()}
+
+
 def societes(ligne: dict) -> dict[str, tuple[str, str]]:
     """{clé de société: (champ, texte d'origine)} cités par un produit."""
     sortie = {}
@@ -203,7 +213,8 @@ def societes(ligne: dict) -> dict[str, tuple[str, str]]:
         if champ == "owner":
             if not v.startswith("org-"):
                 continue  # compte d'une personne, pas d'une société
-            cle = cle_societe(v.removeprefix("org-"))
+            cle = (cle_societe(COMPTES[v]["nom"]) if v in COMPTES
+                   else cle_societe(v.removeprefix("org-")))
         else:
             cle = cle_societe(v)
         if v and cle:
@@ -231,6 +242,8 @@ def normaliser_source(chemin: Path, config: dict, date_consultation: str | None 
     """Lit l'export et rassemble, par marque, les sociétés citées et les
     meilleurs produits candidats. Ne rapproche rien de Sirene (voir `relier`)."""
     date_consultation = date_consultation or datetime.now(timezone.utc).isoformat(timespec="seconds")
+    COMPTES.clear()
+    COMPTES.update(config.get("comptes_producteurs") or {})
     pays = config.get("pays", "en:france")
     c_marques, c_fab, c_emb = (colonne(config, c) for c in COLONNES)
     base = nom_base(config)
@@ -318,9 +331,14 @@ def relier(off: dict, par_nom: dict[str, list[Entite]] | None, config: dict) -> 
     si elles n'y sont pas déjà."""
     sid, base = source_id(config), nom_base(config)
     actives = tuple(str(a) for a in config.get("activites_proprietaires") or ())
+    COMPTES.clear()
+    COMPTES.update(config.get("comptes_producteurs") or {})
+    verifiees = cles_verifiees()
     if par_nom is not None and actives:
-        par_nom = {cle: [e for e in us if str((e.attributs.get("sirene") or {}).get("activite") or "")
-                         .startswith(actives)] for cle, us in par_nom.items()}
+        # compte relu à la main : la société de ce SIREN, quelle que soit son activité
+        par_nom = {cle: ([e for e in us if e.identifiants.get("siren") == verifiees[cle]] if cle in verifiees
+                         else [e for e in us if str((e.attributs.get("sirene") or {}).get("activite") or "")
+                               .startswith(actives)]) for cle, us in par_nom.items()}
     date_d = off["source"].date_donnees
     minimum = int(config.get("produits_min_par_marque", 5))
     plafond = int(config.get("produits_max", 100_000))

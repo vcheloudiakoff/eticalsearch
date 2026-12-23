@@ -16,6 +16,12 @@ classement suit des règles lisibles, de la plus sûre à la plus approximative 
 
 Chaque résultat indique par quelles règles il a été trouvé (`par`), pour que
 l'interface puisse dire « trouvé par approximation ».
+
+Enseignes (23/12/2026) : un magasin franchisé porte l'enseigne comme nom
+d'usage (alias) et un tout autre nom légal. Quand au moins `SEUIL_ENSEIGNE`
+sociétés ne correspondent à la recherche que par leur alias (« intermarche » :
+913 magasins indépendants), elles sont regroupées en un seul résultat au lieu
+de cacher les autres (`enseigne`, puis `chercher(..., exclure=…)`).
 """
 
 from __future__ import annotations
@@ -118,13 +124,61 @@ def construire_requete(q: str, genres: list[str] | None = None) -> dict:
     return requete
 
 
+SEUIL_ENSEIGNE = 5
+
+
+def _par_alias_seulement(q: str) -> dict:
+    """Sociétés dont un alias contient l'expression cherchée, mais pas le nom."""
+    q = nettoyer(q)
+    return {"bool": {"must": [{"bool": {"should": [{"match_phrase": {"alias": q}},
+                                                   {"match": {"alias.colle": q}}]}}],
+                     "must_not": [{"match_phrase": {"nom": q}}, {"match": {"nom.colle": q}}]}}
+
+
+def enseigne(es: Elasticsearch, q: str, prefixe: str = "") -> dict | None:
+    """Si une même enseigne (alias identique, contenant l'expression cherchée)
+    est portée par au moins SEUIL_ENSEIGNE sociétés que leur nom ne désigne
+    pas : leur nombre total (variantes comprises, « intermarche super »…),
+    l'enseigne la plus portée, et le filtre qui les désigne ; sinon None.
+    Des noms d'usage seulement voisins (« le monde sauvage », « le monde des
+    enfants ») ne font pas une enseigne."""
+    if not nettoyer(q) or _identifiant(nettoyer(q)):
+        return None
+    filtre = _par_alias_seulement(q)
+    r = es.search(index=f"{prefixe}entites", query=filtre, size=0, track_total_hits=True,
+                  aggs={"formes": {"terms": {"field": "alias.exact", "size": 50}}})
+    n = r["hits"]["total"]["value"]
+    if n < SEUIL_ENSEIGNE:
+        return None
+    qn = re.compile(rf"(?<!\w){re.escape(normaliser(nettoyer(q)))}(?!\w)")
+    qc = re.sub(r"\W", "", normaliser(nettoyer(q)))
+    formes = [(b["key"], b["doc_count"]) for b in r["aggregations"]["formes"]["buckets"]
+              if (qn.search(b["key"]) or qc in re.sub(r"\W", "", b["key"])) and b["doc_count"] >= SEUIL_ENSEIGNE]
+    if not formes:
+        return None
+    ecrites = []
+    for cle, _ in sorted(formes, key=lambda f: (-f[1], len(f[0])))[:3]:
+        # l'enseigne telle qu'écrite (l'agrégation la donne sans accents ni capitales)
+        un = es.search(index=f"{prefixe}entites", query={"term": {"alias.exact": cle}}, size=1, _source=["alias"])
+        ecrites.append(next((a for h in un["hits"]["hits"] for a in h["_source"].get("alias") or []
+                             if normaliser(a) == cle), cle))
+    return {"nom": ecrites[0], "formes": ecrites, "societes": n, "filtre": filtre}
+
+
 def chercher(es: Elasticsearch, q: str, genres: list[str] | None = None,
-             taille: int = 10, prefixe: str = "", secondaires: int = 0) -> list[Resultat]:
+             taille: int = 10, prefixe: str = "", secondaires: int = 0,
+             exclure: dict | None = None, seulement: dict | None = None) -> list[Resultat]:
     """Les `taille` meilleurs résultats ; puis, si `secondaires`, jusqu'à ce
-    nombre de holdings et sociétés patrimoniales au nom proche."""
+    nombre de holdings et sociétés patrimoniales au nom proche. `exclure` /
+    `seulement` : filtre Elasticsearch à écarter / à imposer (enseigne)."""
     if not nettoyer(q):
         return []
-    r = es.search(index=f"{prefixe}entites", query=construire_requete(q, genres),
+    requete = construire_requete(q, genres)
+    if exclure:
+        requete["bool"]["must_not"] = [exclure]
+    if seulement:
+        requete["bool"].setdefault("filter", []).append(seulement)
+    r = es.search(index=f"{prefixe}entites", query=requete,
                   size=taille + secondaires + MARGE_HOMONYMES,
                   _source=["id", "nom", "genre", "alias", "sources", "identifiants",
                            "attributs.sirene", "attributs.wikidata"])
@@ -195,8 +249,12 @@ def _main() -> int:
     from .index import client
 
     q, genres = sys.argv[1], sys.argv[2:] or None
-    res = chercher(client(), q, genres)
-    if not res:
+    es = client()
+    e = enseigne(es, q)
+    if e:
+        print(f"[{e['societes']} sociétés sous l'enseigne « {e['nom']} », regroupées]")
+    res = chercher(es, q, genres, exclure=e["filtre"] if e else None)
+    if not res and not e:
         print("Aucune entité trouvée. Cela ne veut pas dire qu'elle n'a pas de propriétaire.")
     for r in res:
         print(f"{r.score:7.2f}  {r.genre:<12} {r.nom:<40} {', '.join(REGLES[p] for p in r.par)}")

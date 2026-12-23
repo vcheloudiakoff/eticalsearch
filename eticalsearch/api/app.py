@@ -4,6 +4,7 @@ une consultation du registre ; le reste est réservé à l'administrateur.
     GET /api/recherche?q=…&genre=…   entités trouvées
     GET /api/entite/{id}             fiche complète
     GET /api/sources                 sources, licences, dates
+    GET /api/dossiers                dossiers en bref (accueil)
     GET /api/repli?nom=…             liens de recherche web préparés (repli)
     GET /api/isbn/{isbn}             livre → éditeur (préfixe ISBN, notice BnF)
     GET /api/registre/{siren}        état de la consultation du registre (INPI)
@@ -63,7 +64,7 @@ from ..inpi import mesure as inpi_mesure, registre as inpi_registre
 from ..inpi.client import Client as ClientInpi
 from ..inpi.service import MemoireCompteur, Registre, journal as journal_inpi
 from ..modele import GENRES
-from ..recherche import REGLES, chercher
+from ..recherche import REGLES, chercher, enseigne as enseigne_de
 from ..repli import modeles as repli_modeles
 
 RACINE = Path(os.environ.get("ETICALSEARCH_RACINE", Path(__file__).resolve().parents[2]))
@@ -305,11 +306,21 @@ def creer_app(es: Elasticsearch | None = None, prefixe: str | None = None,
 
     @app.get("/api/recherche")
     def recherche(q: str = Query("", max_length=200),
-                  genre: list[str] = Query(default=[]), taille: int = Query(10, ge=1, le=50)):
+                  genre: list[str] = Query(default=[]), taille: int = Query(10, ge=1, le=50),
+                  enseigne: bool = False):
+        """`enseigne` : seulement les sociétés trouvées par leur enseigne
+        (nom d'usage), qui sont sinon regroupées en une ligne."""
         inconnus = set(genre) - set(GENRES)
         if inconnus:
             raise HTTPException(400, f"genre inconnu : {', '.join(sorted(inconnus))}")
-        resultats = chercher(es, q, genre or None, taille, prefixe, secondaires=20)
+        groupe = enseigne_de(es, q, prefixe)
+        if enseigne:
+            filtre = groupe["filtre"] if groupe else None
+            resultats = chercher(es, q, genre or None, taille, prefixe, seulement=filtre) if filtre else []
+            return {"q": q, "enseigne": None, "resultats": [{
+                "id": r.id, "nom": r.nom, "genre": r.genre, "detail": r.detail} for r in resultats]}
+        resultats = chercher(es, q, genre or None, taille, prefixe, secondaires=20,
+                             exclure=groupe["filtre"] if groupe else None)
         lignes = [{
             "id": r.id, "nom": r.nom, "genre": r.genre, "alias": r.alias,
             "sources": r.sources, "approximatif": r.approximatif,
@@ -332,7 +343,9 @@ def creer_app(es: Elasticsearch | None = None, prefixe: str | None = None,
         return {
             "q": q,
             "resultats": lignes,
-            "message": None if lignes else (
+            "enseigne": {"nom": groupe["nom"], "formes": groupe["formes"], "societes": groupe["societes"]}
+                        if groupe else None,
+            "message": None if lignes or groupe else (
                 "Aucune entité trouvée. Cela ne veut pas dire qu'elle n'a pas de propriétaire, "
                 "seulement que nos sources ne la connaissent pas."),
         }
@@ -561,6 +574,10 @@ def creer_app(es: Elasticsearch | None = None, prefixe: str | None = None,
     @app.get("/api/repli")
     def repli(nom: str = Query(..., min_length=1, max_length=200)):
         return repli_modeles.repli(reglages_repli, nom)
+
+    @app.get("/api/dossiers")
+    def liste_dossiers():
+        return dossiers.resumes()
 
     @app.get("/api/sources")
     def sources():

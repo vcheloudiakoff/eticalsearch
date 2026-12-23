@@ -72,3 +72,18 @@ natures:
     preuve: officiel
     heritee: true
     libelle: "Sanction de l'Autorité de la concurrence"
+
+# --- Environnement (23/12/2026, docs/mesure-environnement.md) ---------------
+# Faits neutres, sans rubrique (rangés par thème « environnement ») :
+#   icpe_installations   installations classées et sites Seveso exploités
+#   irep_declaration     rejets et déchets déclarés au registre des émissions
+#   bilan_ges            dernier bilan GES publié sur la plateforme de l'ADEME
+#   bilan_ges_consolide  société comprise dans le bilan consolidé d'une autre
+# Une mise en demeure préfectorale est une décision de l'État qui constate un
+# manquement aux prescriptions : reproche, preuve officielle ; montrée chez
+# les filiales et marques de l'exploitant.
+  icpe_mise_en_demeure:
+    rubrique: reproche
+    preuve: officiel
+    heritee: true
+    libelle: "Mise en demeure préfectorale (installation classée)"

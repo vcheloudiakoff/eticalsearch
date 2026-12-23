@@ -208,7 +208,8 @@ def normaliser_source(chemin: Path, config: dict, date_consultation: str | None 
 
     Hors secteurs, sont aussi retenues (mêmes filtres) les sociétés à mission
     si `toutes_activites_societes_a_mission` est vrai, et les SIREN de
-    `sirens_en_plus` (titulaires d'un label importé : EPV, Écolabel)."""
+    `sirens_en_plus` (sociétés citées par leur SIREN : titulaires d'un label
+    importé — EPV, Écolabel —, sources environnementales)."""
     date_consultation = date_consultation or datetime.now(timezone.utc).isoformat(timespec="seconds")
     secteurs = {str(k): v for k, v in config["secteurs"].items()}
     secteurs |= {str(k): v for k, v in (config.get("holdings") or {}).items()}

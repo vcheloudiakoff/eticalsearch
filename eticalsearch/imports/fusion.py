@@ -169,6 +169,23 @@ def fusionner(mdiplo: dict, carte: dict | None, rapprochements: dict,
     }
 
 
+def par_siren(entites: list[Entite]) -> dict[str, str]:
+    """SIREN → identifiant d'entité, pour rattacher les faits d'une source
+    qui ne connaît que le SIREN (ou le SIRET) des sociétés."""
+    return {e.identifiants["siren"]: e.id for e in entites if e.identifiants.get("siren")}
+
+
+def ajouter_faits(f: dict, r: dict) -> None:
+    """Ajoute au résultat de `fusionner` la source et les faits d'un import
+    rattaché par SIREN (`r` : {"source", "faits"}) ; jamais d'entité créée."""
+    connues = {e.id for e in f["entites"]}
+    for x in r["faits"]:
+        if x.entite not in connues:
+            raise RapprochementManquant(f"{r['source'].id} : fait {x.id} pour une entité inconnue")
+    f["sources"].append(r["source"])
+    f["faits"].extend(r["faits"])
+
+
 def renommer_par_siren(entites: dict, liens: list, faits: list, regles: dict | None) -> dict[str, str]:
     """Applique mdiplo_sirene.surs ; renvoie {ancien identifiant: nouveau}."""
     surs = (regles or {}).get("surs") or {}

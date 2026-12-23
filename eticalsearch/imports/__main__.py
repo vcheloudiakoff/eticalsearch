@@ -4,6 +4,9 @@
     python -m eticalsearch.imports verifier   idem sans écrire l'index (rapport seul)
     python -m eticalsearch.imports proposer   libellés à ajouter à config/rapprochements.yaml
 
+Options --sans-… : voir --help (dont --sans-icpe, --sans-irep, --sans-bilans-ges,
+--sans-environnement pour les faits environnementaux).
+
 Les fichiers téléchargés sont gardés dans data/raw (une version = un dossier) ;
 le résultat fusionné est écrit dans data/normalise/fusion.json pour relecture.
 """
@@ -19,8 +22,8 @@ from pathlib import Path
 
 import yaml
 
-from . import (bodacc, carte2025, cnil, concurrence, egapro, engagements, fusion, hatvp, mdiplo,
-               openfoodfacts, rappelconso, sirene, wikidata)
+from . import (bilans_ges, bodacc, carte2025, cnil, concurrence, egapro, engagements, fusion, hatvp,
+               icpe, irep, mdiplo, openfoodfacts, rappelconso, sirene, wikidata)
 
 RACINE = Path(os.environ.get("ETICALSEARCH_RACINE", Path(__file__).resolve().parents[2]))
 CONFIG = RACINE / "config"
@@ -141,8 +144,44 @@ def charger_reproches(sans: set[str]) -> dict:
     return lus
 
 
+# Faits environnementaux rattachés par SIREN (docs/mesure-environnement.md) :
+# identifiant de source → module d'import. Chaque module offre
+# telecharger_source, lire, sirens_cites et normaliser_source.
+ENVIRONNEMENT = {"icpe": icpe, "irep": irep, "bilans_ges": bilans_ges}
+
+
+def charger_environnement(sans: set[str]) -> dict[str, dict]:
+    """Télécharge et lit les sources environnementales retenues (celles de
+    `sans` exceptées). La récolte des installations classées prend environ
+    une demi-heure la première fois (≈ 1 400 requêtes à Géorisques)."""
+    sources = _yaml("sources.yaml")
+    lus = {}
+    for nom, module in ENVIRONNEMENT.items():
+        if nom in sans:
+            continue
+        config = sources[nom]
+        print(f"{config['nom']} : téléchargement et lecture…", file=sys.stderr, flush=True)
+        chemin = module.telecharger_source(config, DATA / "raw")
+        lus[nom] = {"config": config, "chemin": chemin, "donnees": module.lire(chemin)}
+    return lus
+
+
+def sirens_environnement(env: dict[str, dict]) -> set[str]:
+    """Sociétés citées par les sources environnementales qui le prévoient
+    (`ajouter_societes` dans config/sources.yaml) : importées de Sirene quelle
+    que soit leur activité."""
+    return {s for nom, e in env.items() if e["config"].get("ajouter_societes")
+            for s in ENVIRONNEMENT[nom].sirens_cites(e["donnees"])}
+
+
+def normaliser_environnement(env: dict[str, dict], connus: dict[str, str]) -> dict[str, dict]:
+    return {nom: ENVIRONNEMENT[nom].normaliser_source(e["chemin"], connus, e["config"], donnees=e["donnees"])
+            for nom, e in env.items()}
+
+
 def charger(avec_sirene: bool = True, off: dict | list[dict] | None = None, avec_etablissements: bool = True,
-            eng: list[dict] | None = None) -> tuple[dict, dict, dict | None, dict | None]:
+            eng: list[dict] | None = None, sirens_en_plus: set[str] | None = None
+            ) -> tuple[dict, dict, dict | None, dict | None]:
     """`off` : bases de produits lues (Open Food Facts et bases sœurs)."""
     bases = [off] if isinstance(off, dict) else list(off or [])
     sources = _yaml("sources.yaml")
@@ -172,7 +211,7 @@ def charger(avec_sirene: bool = True, off: dict | list[dict] | None = None, avec
                    for siren in e["par_siren"]}
         s = sirene.normaliser_source(
             unites, sources["sirene"], etablissements=etab, noms=noms, activites_noms=tuple(activites),
-            sirens_en_plus=en_plus)
+            sirens_en_plus=en_plus | (sirens_en_plus or set()))
     b = None
     if s is not None:
         # annonces téléchargées pour les secteurs suivis seulement, pas pour
@@ -190,7 +229,7 @@ def charger(avec_sirene: bool = True, off: dict | list[dict] | None = None, avec
 def rapport(m: dict, c: dict, f: dict, sir: dict | None = None, bod: dict | None = None,
             off: dict | list[dict] | None = None, off_relie: dict | list[dict] | None = None,
             par_siren: list[dict] | None = None, eng: list[dict] | None = None,
-            reproches: dict | None = None) -> str:
+            reproches: dict | None = None, env: dict | None = None) -> str:
     lignes = ["# Rapport d'import", ""]
     for s in f["sources"]:
         lignes.append(f"- {s.id} : {s.nom} — données du {s.date_donnees}, version {s.version[:12]}, "
@@ -219,8 +258,8 @@ def rapport(m: dict, c: dict, f: dict, sir: dict | None = None, bod: dict | None
         lignes.append(f"- unités légales lues : {sir['lues']:,}".replace(",", " "))
         lignes.append(f"- retenues (secteurs, actives, diffusibles, personnes morales) : {len(sir['entites'])}")
         lignes.append(f"  - dont retenues par un établissement d'un secteur suivi : {sir.get('par_etablissement', 0)}")
-        lignes.append(f"  - dont retenues hors secteurs comme société à mission ou titulaire d'un label : "
-                      f"{sir.get('par_engagement', 0)}")
+        lignes.append(f"  - dont retenues hors secteurs parce qu'une source les cite par leur SIREN "
+                      f"(société à mission, label, environnement) : {sir.get('par_engagement', 0)}")
         for code, n in sorted(Counter(e.attributs["sirene"]["activite"] for e in sir["entites"]).items()):
             lignes.append(f"  - {code} : {n}")
     if bod is not None:
@@ -262,6 +301,28 @@ def rapport(m: dict, c: dict, f: dict, sir: dict | None = None, bod: dict | None
                           f"{len(e['par_siren'])} SIREN distincts, "
                           f"{e.get('rattaches', 0)} rattachés à une société de la base")
     lignes += rapport_reproches(reproches or {})
+    if env:
+        n = lambda x: f"{x:,}".replace(",", " ")
+        lignes += ["", "## Environnement", ""]
+        if "icpe" in env:
+            k = env["icpe"]["compte"]
+            lignes.append(f"- installations classées (Géorisques, au {env['icpe']['source'].date_donnees}) : "
+                          f"{n(k['installations'])} lues, {n(k['avec_siret'])} avec un SIRET, "
+                          f"{n(k['societes'])} sociétés exploitantes, dont {n(k['rattachees'])} dans la base")
+            lignes.append(f"  - faits « installations exploitées » : {n(k['faits_installations'])}")
+            lignes.append(f"  - faits « mises en demeure » : {n(k['faits_mises_en_demeure'])} "
+                          f"({n(k['arretes'])} arrêtés, dont {n(k['sanctions'])} dont le titre mentionne "
+                          "une amende ou une astreinte)")
+        if "irep" in env:
+            k = env["irep"]["compte"]
+            lignes.append(f"- registre des émissions polluantes ({env['irep']['source'].version[:12]}) : "
+                          f"{n(k['etablissements'])} établissements, {n(k['societes'])} sociétés, "
+                          f"faits pour {n(k['rattachees'])} sociétés de la base")
+        if "bilans_ges" in env:
+            k = env["bilans_ges"]["compte"]
+            lignes.append(f"- bilans GES (ADEME) : {n(k['bilans'])} bilans d'entreprises et d'associations, "
+                          f"{n(k['societes'])} sociétés, faits pour {n(k['rattachees'])} sociétés de la base "
+                          f"et {n(k['consolidees'])} sociétés comprises dans le bilan consolidé d'une autre")
     lignes += ["", "## Avertissements", ""]
     avert_sirene = sir["avertissements"] if sir else []
     if len(avert_sirene) > 20:
@@ -339,6 +400,12 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--sans-cnil", action="store_true", help="ne pas lire les sanctions de la CNIL")
     p.add_argument("--sans-concurrence", action="store_true",
                    help="ne pas lire les sanctions de l'Autorité de la concurrence")
+    p.add_argument("--sans-icpe", action="store_true",
+                   help="ne pas lire les installations classées (Géorisques, ≈ 30 min la première fois)")
+    p.add_argument("--sans-irep", action="store_true", help="ne pas lire le registre des émissions polluantes")
+    p.add_argument("--sans-bilans-ges", action="store_true", help="ne pas lire les bilans GES de l'ADEME")
+    p.add_argument("--sans-environnement", action="store_true",
+                   help="ne lire aucune des trois sources environnementales")
     args = p.parse_args(argv)
 
     sources = _yaml("sources.yaml")
@@ -347,8 +414,13 @@ def main(argv: list[str] | None = None) -> int:
     off = [charger_openfoodfacts(nom) for nom in noms_off]
     eng = [] if args.commande == "proposer" else charger_engagements(
         {k for k in engagements.NORMALISER if getattr(args, f"sans_{k}")})
+    sans_env = set(ENVIRONNEMENT) if args.sans_environnement or args.commande == "proposer" else {
+        nom for nom, option in (("icpe", args.sans_icpe), ("irep", args.sans_irep),
+                                ("bilans_ges", args.sans_bilans_ges)) if option}
+    env = charger_environnement(sans_env)
     m, c, s, b = charger(avec_sirene=not args.sans_sirene and args.commande != "proposer", off=off,
-                         avec_etablissements=not args.sans_etablissements, eng=eng)
+                         avec_etablissements=not args.sans_etablissements, eng=eng,
+                         sirens_en_plus=sirens_environnement(env))
     w = charger_wikidata(s["entites"] if s else None)
     regles = _yaml("rapprochements.yaml")
     if args.commande == "proposer":
@@ -371,7 +443,10 @@ def main(argv: list[str] | None = None) -> int:
         return 2
     sans_rep = {nom for nom in ("rappelconso", "cnil", "concurrence") if getattr(args, f"sans_{nom}")}
     relies = fusion.ajouter_reproches(f, charger_reproches(sans_rep), regles, _yaml("sources.yaml"))
-    texte = rapport(m, c, f, s, b, off, off_relie, par_siren, eng, relies)
+    env_faits = normaliser_environnement(env, fusion.par_siren(f["entites"]))
+    for r in env_faits.values():
+        fusion.ajouter_faits(f, r)
+    texte = rapport(m, c, f, s, b, off, off_relie, par_siren, eng, relies, env_faits)
     dossier = sauver(f, texte)
     print(texte)
     print(f"Résultat écrit dans {dossier}")

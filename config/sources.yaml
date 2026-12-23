@@ -571,3 +571,74 @@ concurrence:
 # DGCCRF, sanctions administratives nominatives (délais de paiement…) : aucune
 # source ouverte réutilisable le 23/12/2026 (pages web seulement, données
 # ouvertes en statistiques agrégées). Non importé.
+
+# --- Environnement (23/12/2026, docs/mesure-environnement.md) ---------------
+# Trois sources publiques rattachées par SIREN (SIRET de l'établissement →
+# 9 premiers chiffres). `ajouter_societes` : les sociétés citées qui ne sont
+# pas dans les secteurs importés sont prises dans Sirene (actives,
+# diffusibles, personnes morales), comme pour Open Food Facts.
+
+# Installations classées : API de Géorisques, parcourue par département.
+# Géorisques annonce une fermeture du 24 (soir) au 27/12/2026 et du 31/12/2026
+# au 03/01/2027 : ne pas lancer la récolte pendant ces périodes. Changer
+# `date_extraction` = tout récolter de nouveau (≈ 1 400 requêtes) ; un
+# département déjà récolté n'est pas refait.
+icpe:
+  nom: "Géorisques, installations classées pour la protection de l'environnement"
+  producteur: "Ministère de la Transition écologique (DGPR) et BRGM"
+  url: https://www.georisques.gouv.fr/risques/installations/donnees
+  licence: Licence-Ouverte-2.0
+  licence_url: https://www.etalab.gouv.fr/licence-ouverte-open-licence/
+  # « Sauf mention contraire, tous les contenus de ce site sont sous licence
+  # etalab-2.0 » (pied de page de georisques.gouv.fr, lu le 23/12/2026)
+  attribution: "Géorisques, installations classées, ministère de la Transition écologique et BRGM, Licence Ouverte 2.0"
+  api: https://georisques.gouv.fr/api/v1/installations_classees
+  date_extraction: "2026-12-28"
+  intervalle_s: 1
+  # sociétés ajoutées depuis Sirene : celles qui ont un site Seveso en
+  # activité ou un arrêté de mise en demeure publié (pas toutes les
+  # exploitantes : élevages, carrières… plusieurs dizaines de milliers)
+  ajouter_societes: true
+  note: >-
+    Fiches des installations tenues par l'inspection des installations
+    classées. Les arrêtés sont rangés sur la fiche de l'installation, sous
+    son exploitant actuel ; un arrêté ancien peut viser l'exploitant précédent.
+
+# Registre français des émissions polluantes (IREP), une archive par année.
+irep:
+  nom: "Registre français des émissions polluantes (IREP)"
+  producteur: "Ministère de la Transition écologique (DGPR)"
+  url: https://www.data.gouv.fr/datasets/registre-francais-des-emissions-polluantes
+  licence: Licence-Ouverte-2.0
+  licence_url: https://www.etalab.gouv.fr/licence-ouverte-open-licence/
+  # data.gouv.fr indique « Licence Ouverte » (fr-lo, version 1.0) ; les
+  # fichiers sont servis par Géorisques, sous etalab-2.0. Les deux versions
+  # sont compatibles avec l'ODbL ; on cite la plus récente.
+  attribution: "Registre français des émissions polluantes (IREP), Géorisques, ministère de la Transition écologique, Licence Ouverte 2.0"
+  annee: 2025
+  url_telechargement: https://files.georisques.fr/irep/2025.zip
+  sha256: eb965b9c0f64bd35e866b7cae3b215b5abc9da3d5b9816ed4f428566eb3cc5ec
+  date_donnees: "2026-09-16"   # date de modification de l'archive (en-tête Last-Modified)
+  ajouter_societes: true
+  note: >-
+    Déclarations annuelles des exploitants. Un rejet déclaré au-dessus du
+    seuil de déclaration n'est pas un dépassement de valeur limite.
+
+# Bilans d'émissions de gaz à effet de serre publiés sur la plateforme de
+# l'ADEME. Le jeu est mis à jour deux fois par mois : on fige la date
+# d'extraction. Les colonnes nominatives (responsable du suivi, fonction,
+# téléphone, courriel) ne sont jamais téléchargées (bilans_ges.COLONNES).
+bilans_ges:
+  nom: "Bilans d'émissions de gaz à effet de serre publiés (ADEME)"
+  producteur: "ADEME"
+  url: https://data.ademe.fr/datasets/bilan-ges
+  licence: Licence-Ouverte-2.0
+  licence_url: https://www.etalab.gouv.fr/licence-ouverte-open-licence/
+  attribution: "Bilans GES publiés sur la plateforme de l'ADEME (bilans-ges.ademe.fr), ADEME, Licence Ouverte 2.0"
+  api: https://data.ademe.fr/data-fair/api/v1/datasets/bilan-ges/lines
+  date_extraction: "2026-12-23"
+  ajouter_societes: true
+  note: >-
+    Bilans déclarés par les organisations elles-mêmes. Aucune liste
+    officielle des sociétés soumises à l'obligation qui n'ont pas publié
+    n'est en données ouvertes : l'absence de bilan ne dit rien.

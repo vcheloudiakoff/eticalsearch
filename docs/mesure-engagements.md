@@ -151,9 +151,9 @@ rattachables sont donc des minimums.
 - **RGE** (Reconnu garant de l'environnement, ADEME, Licence Ouverte) :
   155 606 qualifications, surtout des artisans du bâtiment, hors des secteurs
   importés. Non importé ; à proposer si le bâtiment entre dans la base.
-- Repérés sans mesure détaillée, à examiner : structures d'insertion par
-  l'activité économique (≈ 5 500, liste du ministère du Travail), label
-  « Relations fournisseurs et achats responsables ». L'index de l'égalité
+- Structures d'insertion par l'activité économique, label « Relations
+  fournisseurs et achats responsables » : mesurés et importés le 23/12/2026,
+  avec la HVE (docs/mesure-labels.md). L'index de l'égalité
   professionnelle est une **note** : exclu par principe.
 
 ## Ce qui n'a pas pu être vérifié

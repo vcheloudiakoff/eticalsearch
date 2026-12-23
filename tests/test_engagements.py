@@ -103,6 +103,115 @@ def test_ecolabel_produits_et_hebergements(tmp_path):
     assert h.url == CONFIG["url"]  # pas de page propre configurée
 
 
+# --- Haute Valeur Environnementale -------------------------------------------------------
+
+HVE = ["Nom ou Raison sociale", "Siret", "Cvi", "Adresse", "Code Postal", "Région", "Département",
+       "Commune", "Site Internet", "Activité animale", "Activité végétale", "Vente directe",
+       "Date début certification"]
+
+
+def test_hve_regroupe_par_siren_sans_nom_ni_adresse(tmp_path):
+    chemin = ecrire(tmp_path / "hve.csv", HVE, [
+        ["GAEC DES PRES", "11000000100015", "", "1 RUE A", "38300", "ARA", "Isère", "X", "",
+         "Bovins viande", "Grandes cultures", "Non", "13/07/2023"],
+        ["GAEC DES PRES", "11000000100023", "", "2 RUE B", "38300", "ARA", "Isère", "X", "",
+         "", "Viticulture", "Oui", "01/02/2025"],
+        ["SCEA DU VAL", "22000000200016", "8306200031", "3 RUE C", "83130", "PACA", "Var", "Y",
+         "https://exemple.org", "", "Viticulture", "Non", "21/08/2024"],
+        ["MAL EXPORTE", "7220045400022", "", "", "", "", "", "", "", "", "Fruits", "", "01/01/2024"],
+    ], ";")
+    r = engagements.normaliser_hve({"hve.csv": chemin}, CONFIG, "2026-07-01", "v")
+    assert r["lues"] == 4 and r["sans_siret"] == 1 and set(r["par_siren"]) == {"110000001", "220000002"}
+    (a,) = r["par_siren"]["110000001"]
+    assert a.nature == "certification_hve" and a.theme == "environnement" and a.url == CONFIG["url"]
+    assert a.texte.startswith("2 exploitations agricoles certifiées « Haute Valeur Environnementale »")
+    assert "la première depuis le 13 juillet 2023" in a.texte
+    assert "Activités principales : bovins viande, grandes cultures, viticulture. Vente directe." in a.texte
+    (b,) = r["par_siren"]["220000002"]
+    assert "depuis le 21 août 2024. Activité principale : viticulture. Annuaire au 1er juillet 2026" in b.texte
+    for x in r["faits"]:  # ni nom, ni adresse, ni site de l'exploitation
+        assert not any(m in x.texte for m in ("GAEC", "SCEA", "RUE", "exemple.org"))
+
+
+def test_date_lue_dans_le_titre_de_la_ressource():
+    assert engagements._date_iso("Annuaire des exploitations agricoles HVE au 01/07/2026 (format .csv)") \
+        == "2026-07-01"
+    assert engagements._date_iso("2026-12-21T13:09:50+00:00") == "2026-12-21"
+    assert engagements._date_iso("None") is None and engagements._date_iso("au 31/02/2026") is None
+
+
+# --- Relations fournisseurs et achats responsables ----------------------------------------
+
+def test_siren_valide():
+    assert engagements.siren_valide("431?476?001") == "431476001"
+    assert engagements.siren_valide("55?800?296") == "055800296"   # zéro perdu, clé juste
+    assert engagements.siren_valide("55?800?297") is None           # clé fausse : pas deviné
+    assert engagements.siren_valide("8?234?461?611") is None and engagements.siren_valide("NA") is None
+
+
+def test_achats_responsables(tmp_path):
+    chemin = ecrire(tmp_path / "rfar.csv", ["ORGANISATION", "CATEGORIE", "PERIMETRE", "ACTIVITE", "SIREN",
+                                            "DEPARTEMENT"], [
+        ["A2 CONSULTING", "PME", "France – COMPLET", "Conseil", "431?476?001", "75"],
+        ["FNAC DARTY", "GE", "Achats indirects", "Distribution", "55?800?296", "94"],
+        ["FILIALE ITALIENNE", "GE", "COMPLET", "Banque", "NA", ""],
+    ], ";")
+    r = engagements.normaliser_achats_responsables({"r.csv": chemin}, CONFIG, "2026-12-02", "v")
+    assert r["lues"] == 3 and r["sans_siret"] == 1 and set(r["par_siren"]) == {"431476001", "055800296"}
+    (a,) = r["par_siren"]["431476001"]
+    assert a.nature == "label_achats_responsables" and a.theme == "social"
+    assert a.texte.endswith("Périmètre : France - COMPLET.")
+    assert r["par_siren"]["055800296"][0].texte.endswith("Périmètre : Achats indirects.")
+
+
+# --- Inclusion (data·inclusion) -------------------------------------------------------------
+
+def ecrire_xlsx(chemin: Path, lignes: list[list[str]]) -> Path:
+    """Classeur minimal (cellules en texte en ligne), lu par imports/xlsx.py."""
+    import zipfile
+    from xml.sax.saxutils import escape
+
+    def ligne(i, valeurs):
+        cellules = "".join(f'<c r="{chr(65 + j)}{i}" t="inlineStr"><is><t>{escape(v)}</t></is></c>'
+                           for j, v in enumerate(valeurs) if v)
+        return f'<row r="{i}">{cellules}</row>'
+    feuille = ('<?xml version="1.0" encoding="UTF-8"?><worksheet xmlns='
+               '"http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>'
+               + "".join(ligne(i + 1, l) for i, l in enumerate(lignes)) + "</sheetData></worksheet>")
+    with zipfile.ZipFile(chemin, "w") as z:
+        z.writestr("xl/worksheets/sheet1.xml", feuille)
+    return chemin
+
+
+def test_inclusion_sources_et_types_retenus(tmp_path):
+    entete = ["", "id", "siret", "nom", "source", "lien_source", "reseaux_porteurs"]
+    chemin = ecrire_xlsx(tmp_path / "s.xlsx", [entete,
+        ["0", "e--1", "33000000300013", "CHANTIER A", "emplois-de-linclusion",
+         "https://emplois.inclusion.beta.gouv.fr/company/2/card", "['aci']"],
+        ["1", "e--2", "33000000300021", "CHANTIER B", "emplois-de-linclusion",
+         "https://emplois.inclusion.beta.gouv.fr/company/1/card", "['aci', 'ei']"],
+        ["2", "e--3", "33000000300039", "GEIQ C", "emplois-de-linclusion", "", "['geiq']"],
+        ["3", "f--4", "44000000400014", "ESAT D", "finess", "", "['esat']"],
+        ["4", "d--5", "55000000500015", "DECLARE PAR ELLE-MEME", "dora", "https://dora.exemple", "['ei']"],
+        ["5", "e--6", "66000000600016", "MISSION LOCALE", "emplois-de-linclusion", "", "['mission-locale']"],
+        ["6", "e--7", "", "SANS SIRET", "emplois-de-linclusion", "", "['ei']"],
+    ])
+    r = engagements.normaliser_inclusion({"s.xlsx": chemin}, CONFIG, "2026-12-21", "v")
+    assert r["lues"] == 5 and r["sans_siret"] == 1 and set(r["par_siren"]) == {"330000003", "440000004"}
+    f = {x.nature: x for x in r["par_siren"]["330000003"]}
+    assert set(f) == {"insertion_activite_economique", "geiq"}
+    siae = f["insertion_activite_economique"]
+    assert siae.id == "inclusion:insertion_activite_economique:330000003" and siae.theme == "social"
+    assert siae.texte == ("Structure d'insertion par l'activité économique, conventionnée par l'État : "
+                          "2 ateliers et chantiers d'insertion, entreprise d'insertion, d'après les emplois "
+                          "de l'inclusion (référentiel data·inclusion).")
+    assert siae.url == "https://emplois.inclusion.beta.gouv.fr/company/1/card"
+    assert f["geiq"].url == CONFIG["url"]  # pas de fiche : page du jeu de données
+    (e,) = r["par_siren"]["440000004"]
+    assert e.nature == "travail_protege" and "ESAT" in e.texte and "d'après FINESS" in e.texte
+    assert not any("CHANTIER" in x.texte or "ESAT D" in x.texte for x in r["faits"])  # noms non repris
+
+
 # --- téléchargement : liste récente reprise -------------------------------------------
 
 def test_liste_recente_reprise(tmp_path, monkeypatch):

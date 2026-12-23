@@ -263,7 +263,9 @@ def test_catalogue_des_natures_verifie(tmp_path):
     assert all(natures[n]["rubrique"] == "engagement" and natures[n]["preuve"] == "officiel"
                and natures[n]["heritee"] is False
                for n in ("economie_sociale_solidaire", "certification_bio",
-                         "entreprise_patrimoine_vivant", "ecolabel_europeen"))
+                         "entreprise_patrimoine_vivant", "ecolabel_europeen", "certification_hve",
+                         "label_achats_responsables", "insertion_activite_economique", "geiq",
+                         "travail_protege"))
     assert all(isinstance(n.get("heritee"), bool) for n in natures.values())
     assert natures["rappel_produit"]["heritee"] is False and natures["sanction_cnil"]["heritee"] is True
 

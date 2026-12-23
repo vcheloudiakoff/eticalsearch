@@ -508,6 +508,16 @@ avant d'ajouter des règles à la remontée de la chaîne.
   ajoutés à la base ; les sociétés engagées en bio (Agence Bio, ≈ 29 000,
   surtout agricoles) le sont, personnes morales seulement. Objectif : rendre
   visibles les entreprises engagées et leurs différents labels.
+- **Labels ajoutés le 23/12/2026** (docs/mesure-labels.md), titulaires
+  importés (personnes morales) : Haute Valeur Environnementale (annuaire du
+  ministère de l'Agriculture, ≈ 20 800 SIREN, environ six sur dix de
+  personnes morales), label « Relations fournisseurs et achats responsables »
+  (Médiateur des entreprises, 150 SIREN), structures d'insertion par
+  l'activité économique, GEIQ et ESAT (data·inclusion, d'après les emplois
+  de l'inclusion et FINESS, ≈ 3 700 SIREN, six sur dix des associations).
+  Écartés faute de liste ouverte avec SIRET : opérateurs habilités de
+  l'INAO (AOP, IGP, Label Rouge), labels privés (Demeter, commerce
+  équitable, FSC, PEFC…), agrément ESUS, Tourisme & Handicap.
 
 ### Enseignes, marques et pages scannées (23/12/2026)
 

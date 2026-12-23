@@ -9,6 +9,15 @@ listes publiques sous Licence Ouverte 2.0 (mesure : docs/mesure-engagements.md).
 - ADEME, Écolabel européen : produits français certifiés (SIRET du
   fabricant), hébergements touristiques et services de nettoyage (SIRET de
   l'établissement) → fait `ecolabel_europeen`.
+- Ministère de l'Agriculture, annuaire des exploitations certifiées « Haute
+  Valeur Environnementale » (SIRET du siège) → fait `certification_hve`.
+- Médiateur des entreprises, label « Relations fournisseurs et achats
+  responsables » (SIREN) → fait `label_achats_responsables`.
+- Plateforme de l'inclusion, référentiel data·inclusion : structures
+  d'insertion par l'activité économique et GEIQ (d'après les emplois de
+  l'inclusion), ESAT (d'après FINESS), par SIRET → faits
+  `insertion_activite_economique`, `geiq`, `travail_protege`.
+  (mesure : docs/mesure-labels.md)
 
 Rattachement par le SIREN seulement (9 premiers chiffres du SIRET), jamais
 par le nom. Les faits sont rangés par SIREN ; la fusion ne garde que ceux
@@ -63,10 +72,38 @@ def siren_du_siret(siret: str) -> str | None:
 
 
 def _date_iso(texte: str) -> str | None:
+    """Date AAAA-MM-JJ en tête du texte, ou JJ/MM/AAAA n'importe où dedans
+    (ex. « Annuaire des exploitations HVE au 01/07/2026 »)."""
     try:
         return date.fromisoformat((texte or "")[:10]).isoformat()
     except ValueError:
+        pass
+    m = re.search(r"\b(\d{2})/(\d{2})/(\d{4})\b", texte or "")
+    try:
+        return date(int(m[3]), int(m[2]), int(m[1])).isoformat() if m else None
+    except ValueError:
         return None
+
+
+def siren_valide(texte: str) -> str | None:
+    """SIREN écrit avec des séparateurs quelconques (« 431?476?001 ») ; un
+    numéro de 8 chiffres dont le zéro de tête a été perdu par un tableur
+    (« 55?800?296 » pour 055 800 296) est complété seulement si la clé de
+    Luhn du SIREN complété est juste."""
+    c = re.sub(r"\D", "", texte or "")
+    if len(c) == 9:
+        return c
+    if len(c) == 8 and _luhn("0" + c):
+        return "0" + c
+    return None
+
+
+def _luhn(chiffres: str) -> bool:
+    total = 0
+    for i, ch in enumerate(reversed(chiffres)):
+        d = int(ch) * (2 if i % 2 else 1)
+        total += d - 9 if d > 9 else d
+    return total % 10 == 0
 
 
 def _valeur(d, chemin: str):
@@ -284,7 +321,164 @@ def normaliser_ecolabel(chemins: dict[str, Path], config: dict, date_donnees: st
     return _resultat(source, faits, lues, sans_siret)
 
 
-NORMALISER = {"agencebio": normaliser_agencebio, "epv": normaliser_epv, "ecolabel": normaliser_ecolabel}
+# --- Haute Valeur Environnementale (ministère de l'Agriculture) ---------------------
+
+def normaliser_hve(chemins: dict[str, Path], config: dict, date_donnees: str,
+                   version: str | None = None, date_consultation: str | None = None) -> dict:
+    """Un fait par SIREN. Ni le nom (souvent celui d'un exploitant), ni
+    l'adresse, ni le site ne sont repris : seulement la date de début de
+    certification, les activités principales et la vente directe."""
+    cle = "hve"
+    (chemin,) = chemins.values()
+    par: dict[str, list[dict]] = {}
+    lues = sans_siret = 0
+    for l in _lignes(chemin, ";"):
+        lues += 1
+        siren = siren_du_siret(l.get("Siret"))
+        if siren is None:
+            sans_siret += 1
+            continue
+        par.setdefault(siren, []).append(l)
+    faits = []
+    for siren, ls in sorted(par.items()):
+        n = len(ls)
+        dates = sorted(d for l in ls if (d := _date_iso(l.get("Date début certification"))))
+        activites = sorted({a.strip().lower() for l in ls
+                            for a in (l.get("Activité végétale"), l.get("Activité animale")) if (a or "").strip()})
+        texte = (("Exploitation agricole certifiée" if n == 1 else f"{n} exploitations agricoles certifiées")
+                 + " « Haute Valeur Environnementale » (HVE), plus haut niveau de la certification "
+                 "environnementale des exploitations")
+        if dates:
+            texte += (f", depuis le {date_fr(dates[0])}" if n == 1
+                      else f", la première depuis le {date_fr(dates[0])}")
+        texte += "."
+        if activites:
+            texte += f" {'Activité principale' if len(activites) == 1 else 'Activités principales'} : {_liste(activites)}."
+        if any((l.get("Vente directe") or "").strip().lower() == "oui" for l in ls):
+            texte += " Vente directe."
+        texte += f" Annuaire au {date_fr(date_donnees)} (exploitations qui ont accepté d'y figurer)."
+        faits.append(Fait(
+            id=f"{cle}:{siren}", entite=f"organisation:siren-{siren}", theme="environnement",
+            nature="certification_hve", date=date_donnees, texte=texte, source=cle, url=config["url"]))
+    source = construire_source(cle, config, date_donnees, version or _version(chemins), date_consultation)
+    return _resultat(source, faits, lues, sans_siret)
+
+
+# --- Relations fournisseurs et achats responsables (Médiateur des entreprises) -------
+
+def normaliser_achats_responsables(chemins: dict[str, Path], config: dict, date_donnees: str,
+                                   version: str | None = None,
+                                   date_consultation: str | None = None) -> dict:
+    """Un fait par SIREN ; le périmètre labellisé est écrit tel que publié
+    (un label peut ne couvrir qu'une partie des achats)."""
+    cle = "achats_responsables"
+    (chemin,) = chemins.values()
+    par: dict[str, list[dict]] = {}
+    lues = sans_siret = 0
+    for l in _lignes(chemin, ";"):
+        lues += 1
+        siren = siren_valide(l.get("SIREN"))
+        if siren is None:
+            sans_siret += 1
+            continue
+        par.setdefault(siren, []).append(l)
+    faits = []
+    for siren, ls in sorted(par.items()):
+        perimetres = sorted({nettoyer((l.get("PERIMETRE") or "").replace("–", "-")) for l in ls} - {""})
+        texte = ("Label « Relations fournisseurs et achats responsables », porté par le Médiateur des "
+                 "entreprises (ministère de l'Économie) et le Conseil national des achats : relations "
+                 "durables et équilibrées avec les fournisseurs.")
+        if perimetres:
+            texte += f" {'Périmètre' if len(perimetres) == 1 else 'Périmètres'} : {_liste(perimetres)}."
+        faits.append(Fait(
+            id=f"{cle}:{siren}", entite=f"organisation:siren-{siren}", theme="social",
+            nature="label_achats_responsables", date=date_donnees, texte=texte, source=cle,
+            url=config["url"]))
+    source = construire_source(cle, config, date_donnees, version or _version(chemins), date_consultation)
+    return _resultat(source, faits, lues, sans_siret)
+
+
+# --- Inclusion : SIAE, GEIQ, ESAT (data·inclusion) -----------------------------------
+
+# Types repris de la liste `reseaux_porteurs` du schéma data·inclusion, et
+# seulement pour les structures publiées par une source qui les tient d'un
+# registre public : les emplois de l'inclusion (SIAE conventionnées par
+# l'État, GEIQ) et FINESS (ESAT autorisés). Les structures que décrivent
+# elles-mêmes d'autres sources (ex. Dora) ne sont pas reprises.
+INCLUSION_TYPES = {
+    "aci": ("insertion_activite_economique", "atelier et chantier d'insertion", "ateliers et chantiers d'insertion"),
+    "ai": ("insertion_activite_economique", "association intermédiaire", "associations intermédiaires"),
+    "ei": ("insertion_activite_economique", "entreprise d'insertion", "entreprises d'insertion"),
+    "etti": ("insertion_activite_economique", "entreprise de travail temporaire d'insertion",
+             "entreprises de travail temporaire d'insertion"),
+    "eiti": ("insertion_activite_economique", "entreprise d'insertion par le travail indépendant",
+             "entreprises d'insertion par le travail indépendant"),
+    "geiq": ("geiq", "groupement d'employeurs pour l'insertion et la qualification (GEIQ)",
+             "groupements d'employeurs pour l'insertion et la qualification (GEIQ)"),
+    "esat": ("travail_protege", "établissement et service d'accompagnement par le travail (ESAT)",
+             "établissements et services d'accompagnement par le travail (ESAT)"),
+    "ea": ("travail_protege", "entreprise adaptée", "entreprises adaptées"),
+    "eatt": ("travail_protege", "entreprise adaptée de travail temporaire",
+             "entreprises adaptées de travail temporaire"),
+}
+INCLUSION_SOURCES = {"emplois-de-linclusion": "les emplois de l'inclusion", "finess": "FINESS"}
+INCLUSION_ENTETE = {
+    "insertion_activite_economique": "Structure d'insertion par l'activité économique, conventionnée par l'État",
+    "geiq": "Groupement d'employeurs pour l'insertion et la qualification",
+    "travail_protege": "Emploi de travailleurs handicapés",
+}
+
+
+def _lignes_tableau(chemin: Path):
+    if chemin.suffix == ".xlsx":
+        from .xlsx import dictionnaires
+        yield from dictionnaires(chemin)
+    else:
+        yield from _lignes(chemin, ",")
+
+
+def normaliser_inclusion(chemins: dict[str, Path], config: dict, date_donnees: str,
+                         version: str | None = None, date_consultation: str | None = None) -> dict:
+    """Un fait par SIREN et par nature ; le nom des structures n'est pas
+    repris, le lien mène à la fiche de la structure quand la source en donne
+    une (emplois de l'inclusion), sinon à la page du jeu de données."""
+    cle = "inclusion"
+    (chemin,) = chemins.values()
+    par: dict[tuple[str, str], list[tuple[str, dict]]] = {}
+    lues = sans_siret = 0   # lues : structures des types retenus, des sources retenues
+    for l in _lignes_tableau(chemin):
+        if l.get("source") not in INCLUSION_SOURCES:
+            continue
+        types = [t for t in re.findall(r"[a-z0-9-]+", l.get("reseaux_porteurs") or "") if t in INCLUSION_TYPES]
+        if not types:
+            continue
+        lues += 1
+        siren = siren_du_siret(l.get("siret"))
+        if siren is None:
+            sans_siret += 1
+            continue
+        for t in dict.fromkeys(types):
+            par.setdefault((siren, INCLUSION_TYPES[t][0]), []).append((t, l))
+    faits = []
+    for (siren, nature), ls in sorted(par.items()):
+        compte = Counter(t for t, _ in ls)
+        morceaux = [_pluriel(n, *INCLUSION_TYPES[t][1:]) if n > 1 else INCLUSION_TYPES[t][1]
+                    for t, n in sorted(compte.items(), key=lambda x: (-x[1], x[0]))]
+        sources = sorted({INCLUSION_SOURCES[l["source"]] for _, l in ls})
+        texte = f"{INCLUSION_ENTETE[nature]} : {_liste(morceaux)}"
+        texte += f", d'après {' et '.join(sources)} (référentiel data·inclusion)."
+        liens = sorted(l.get("lien_source") or "" for _, l in ls if (l.get("lien_source") or "").startswith("https://"))
+        faits.append(Fait(
+            id=f"{cle}:{nature}:{siren}", entite=f"organisation:siren-{siren}", theme="social",
+            nature=nature, date=date_donnees, texte=texte, source=cle,
+            url=liens[0] if liens else config["url"]))
+    source = construire_source(cle, config, date_donnees, version or _version(chemins), date_consultation)
+    return _resultat(source, faits, lues, sans_siret)
+
+
+NORMALISER = {"agencebio": normaliser_agencebio, "epv": normaliser_epv, "ecolabel": normaliser_ecolabel,
+              "hve": normaliser_hve, "achats_responsables": normaliser_achats_responsables,
+              "inclusion": normaliser_inclusion}
 
 
 def charger(cle: str, config: dict, dossier_raw: Path) -> dict:

@@ -40,7 +40,7 @@ def fusionner(mdiplo: dict, carte: dict | None, rapprochements: dict,
     résultats (Open Food Facts et ses bases sœurs). `par_siren` : lots de faits
     désignant des sociétés par leur SIREN (Egapro, HATVP…), chacun
     {"sources": [...], "faits": [...]} ; voir `ajouter_faits_par_siren`.
-    `engagements` : listes de labels (Agence Bio, EPV, Écolabel)."""
+    `engagements` : listes de labels (imports/engagements.py)."""
     entites = {e.id: e for e in mdiplo["entites"]}
     liens = list(mdiplo["liens"])
     faits: list[Fait] = list(mdiplo["faits"])

@@ -142,7 +142,8 @@ sirene:
   # Sociétés à mission (variable societeMissionUniteLegale = « O ») de toute
   # activité, ajoutées le 23/12/2026 : environ 2 760 actives (API Recherche
   # d'entreprises, 23/12/2026), sans condition de salariés. Les titulaires des
-  # labels dont la liste porte `importer_titulaires` (EPV, Écolabel) le sont
+  # labels dont la liste porte `importer_titulaires` (Agence Bio, EPV,
+  # Écolabel, HVE, achats responsables, inclusion) le sont
   # aussi. Mesure : docs/mesure-engagements.md.
   toutes_activites_societes_a_mission: true
   # Unités retenues : actives, diffusibles, personnes morales.
@@ -514,6 +515,74 @@ ecolabel:
     Titulaires français de l'Écolabel européen certifiés par un organisme
     national (AFNOR en France, ou celui d'un autre pays). Le SIRET des produits est celui
     du fabricant. Les listes ne donnent pas la date d'attribution des licences.
+
+# Ajoutées le 23/12/2026 (mesure : docs/mesure-labels.md).
+
+hve:
+  nom: "Annuaire des exploitations certifiées « Haute Valeur Environnementale »"
+  producteur: "Ministère de l'Agriculture, de l'agro-alimentaire et de la souveraineté alimentaire"
+  url: https://www.data.gouv.fr/datasets/annuaire-des-exploitations-certifiees-haute-valeur-environnementale
+  licence: Licence-Ouverte-2.0
+  licence_url: https://www.etalab.gouv.fr/licence-ouverte-open-licence/
+  attribution: "Annuaire des exploitations certifiées Haute Valeur Environnementale, ministère de l'Agriculture, Licence Ouverte 2.0"
+  fichiers:
+    hve.csv: https://www.data.gouv.fr/api/1/datasets/r/9ef9f190-ab5b-4994-854c-bfb4f9459390
+  # date de l'annuaire lue dans le titre de la ressource (« … au 01/07/2026 »)
+  meta_url: https://www.data.gouv.fr/api/1/datasets/annuaire-des-exploitations-certifiees-haute-valeur-environnementale/resources/9ef9f190-ab5b-4994-854c-bfb4f9459390/
+  meta_cle: title
+  reutiliser_jours: 30          # publié deux fois par an
+  # environ 20 800 SIREN, dont six sur dix environ de personnes morales (GAEC,
+  # EARL, SCEA…) ; entrepreneurs individuels exclus par Sirene
+  importer_titulaires: true
+  note: >-
+    Exploitations agricoles certifiées HVE (niveau 3 de la certification
+    environnementale, attribuée par des organismes certificateurs agréés) qui
+    ont accepté de figurer dans l'annuaire. SIRET du siège de l'exploitation.
+    Publié deux fois par an ; une nouvelle édition peut paraître sous une
+    autre ressource du jeu de données : vérifier l'adresse à chaque édition.
+
+achats_responsables:
+  nom: "Liste des labellisés « Relations fournisseurs et achats responsables »"
+  producteur: "Médiation des entreprises, ministères économiques et financiers"
+  url: https://www.data.gouv.fr/datasets/liste-des-labellises-relations-fournisseurs-et-achats-responsables
+  licence: Licence-Ouverte-2.0
+  licence_url: https://www.etalab.gouv.fr/licence-ouverte-open-licence/
+  attribution: "Liste des labellisés Relations fournisseurs et achats responsables, Médiation des entreprises, Licence Ouverte 2.0"
+  fichiers:
+    achats_responsables.csv: https://data.economie.gouv.fr/api/explore/v2.1/catalog/datasets/liste-des-labellises-relations-fournisseurs-et-achats-responsables/exports/csv?use_labels=true
+  meta_url: https://data.economie.gouv.fr/api/explore/v2.1/catalog/datasets/liste-des-labellises-relations-fournisseurs-et-achats-responsables
+  meta_cle: metas.default.data_processed
+  reutiliser_jours: 7
+  importer_titulaires: true     # environ 150 organisations, surtout de grandes entreprises
+  note: >-
+    Label porté par le Médiateur des entreprises avec le Conseil national des
+    achats. SIREN écrit avec des séparateurs dans le fichier ; un SIREN de
+    8 chiffres (zéro de tête perdu) est complété si sa clé de contrôle est
+    juste. La liste ne donne pas la date d'attribution.
+
+inclusion:
+  nom: "Référentiel de l'offre d'insertion sociale et professionnelle (data·inclusion) : structures"
+  producteur: "GIP Plateforme de l'inclusion"
+  url: https://www.data.gouv.fr/datasets/referentiel-de-loffre-dinsertion-sociale-et-professionnelle-data-inclusion
+  licence: Licence-Ouverte-2.0
+  licence_url: https://www.etalab.gouv.fr/licence-ouverte-open-licence/
+  attribution: "data·inclusion, GIP Plateforme de l'inclusion (sources : les emplois de l'inclusion, FINESS), Licence Ouverte 2.0"
+  fichiers:
+    # classeur de 21 Mo (le CSV fait 64 Mo) ; lu par imports/xlsx.py
+    structures.xlsx: https://www.data.gouv.fr/api/1/datasets/r/fad88958-c9a7-4914-a9b8-89d1285c210a
+  meta_url: https://www.data.gouv.fr/api/1/datasets/referentiel-de-loffre-dinsertion-sociale-et-professionnelle-data-inclusion/resources/fad88958-c9a7-4914-a9b8-89d1285c210a/
+  meta_cle: last_modified
+  reutiliser_jours: 7
+  # environ 3 700 SIREN ; six sur dix environ sont des associations, une sur
+  # dix une collectivité ou un établissement public (CCAS, commune)
+  importer_titulaires: true
+  note: >-
+    Seules sont reprises les structures publiées par les emplois de
+    l'inclusion (SIAE conventionnées par l'État : ateliers et chantiers
+    d'insertion, entreprises d'insertion, entreprises de travail temporaire
+    d'insertion, associations intermédiaires, EITI ; GEIQ) et par FINESS
+    (ESAT), d'après le champ reseaux_porteurs. Les lignes du rapport
+    comptent ces structures seulement.
 
 # --- Reproches établis par des institutions publiques (23/12/2026) ----------
 # Mesure préalable : docs/mesure-reproches-officiels.md. Faits rattachés

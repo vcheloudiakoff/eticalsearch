@@ -51,6 +51,25 @@ natures:
                                  libelle: "Entreprise du patrimoine vivant"}
   ecolabel_europeen: {rubrique: engagement, preuve: officiel, heritee: false,
                       libelle: "Écolabel européen"}
+  # Ajoutés le 23/12/2026 (docs/mesure-labels.md). Listes publiées par une
+  # autorité publique (ministère, Médiateur des entreprises) ou tenues par un
+  # opérateur public d'après un registre de l'État (conventionnement des
+  # SIAE, autorisations FINESS) : preuve officielle. Non hérités : la
+  # certification, le label ou le conventionnement tiennent à la société
+  # elle-même (un groupe labellisé « achats responsables » peut l'être sur
+  # un périmètre seulement, écrit dans le texte).
+  certification_hve: {rubrique: engagement, preuve: officiel, heritee: false,
+                      libelle: "Haute Valeur Environnementale"}
+  label_achats_responsables: {rubrique: engagement, preuve: officiel, heritee: false,
+                              libelle: "Achats responsables (Médiateur des entreprises)"}
+  insertion_activite_economique: {rubrique: engagement, preuve: officiel, heritee: false,
+                                  libelle: "Insertion par l'activité économique"}
+  # GEIQ : appellation attribuée par une commission où siègent l'État et la
+  # Fédération française des GEIQ ; liste tenue par la Plateforme de l'inclusion.
+  geiq: {rubrique: engagement, preuve: officiel, heritee: false,
+         libelle: "Groupement d'employeurs pour l'insertion (GEIQ)"}
+  travail_protege: {rubrique: engagement, preuve: officiel, heritee: false,
+                    libelle: "Emploi de travailleurs handicapés (ESAT)"}
 
   # --- reproches établis par des institutions publiques (23/12/2026,
   # imports rappelconso, cnil, concurrence ; docs/mesure-reproches-officiels.md)

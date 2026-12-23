@@ -159,8 +159,9 @@ def bases_a_lire(sources: dict, sans: set[str]) -> list[str]:
 
 
 def charger_engagements(sans: set[str] = frozenset()) -> list[dict]:
-    """Listes d'engagements (Agence Bio, EPV, Écolabel européen), quelques
-    mégaoctets chacune, reprises si téléchargées depuis moins d'une semaine."""
+    """Listes d'engagements (Agence Bio, EPV, Écolabel européen, HVE, achats
+    responsables, inclusion), de quelques mégaoctets à 21 Mo, reprises si
+    téléchargées depuis moins de `reutiliser_jours` jours."""
     sources, sortie = _yaml("sources.yaml"), []
     for cle in engagements.NORMALISER:
         if cle in sans:
@@ -343,7 +344,9 @@ def rapport(m: dict, c: dict, f: dict, sir: dict | None = None, bod: dict | None
                          if k["produits_au_dela_du_plafond"] else ""))
     lignes += rapport_par_siren(par_siren or [])
     natures_eng = ("societe_a_mission", "economie_sociale_solidaire", "certification_bio",
-                   "entreprise_patrimoine_vivant", "ecolabel_europeen")
+                   "entreprise_patrimoine_vivant", "ecolabel_europeen", "certification_hve",
+                   "label_achats_responsables", "insertion_activite_economique", "geiq",
+                   "travail_protege")
     comptes = Counter(x.nature for x in f["faits"] if x.nature in natures_eng)
     if comptes or eng:
         lignes += ["", "## Engagements et reconnaissances", ""]
@@ -450,7 +453,10 @@ def main(argv: list[str] | None = None) -> int:
                    help="ne pas lire le répertoire des représentants d'intérêts de la HATVP (14 Mo)")
     for cle, nom in (("agencebio", "l'annuaire de l'Agence Bio"),
                      ("epv", "la liste des entreprises du patrimoine vivant"),
-                     ("ecolabel", "les listes de l'Écolabel européen (ADEME)")):
+                     ("ecolabel", "les listes de l'Écolabel européen (ADEME)"),
+                     ("hve", "l'annuaire des exploitations Haute Valeur Environnementale (3 Mo)"),
+                     ("achats-responsables", "la liste du label Relations fournisseurs et achats responsables"),
+                     ("inclusion", "les structures de l'inclusion de data·inclusion (21 Mo)")):
         p.add_argument(f"--sans-{cle}", action="store_true", help=f"ne pas lire {nom}")
     p.add_argument("--sans-rappelconso", action="store_true", help="ne pas lire RappelConso")
     p.add_argument("--sans-cnil", action="store_true", help="ne pas lire les sanctions de la CNIL")

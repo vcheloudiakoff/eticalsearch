@@ -51,6 +51,8 @@ CATEGORIES_JURIDIQUES = {
     "5498": "SARL unipersonnelle",
     "5499": "Société à responsabilité limitée (SARL)",
     "5599": "SA à conseil d'administration",
+    "5560": "SA coopérative de commerçants détaillants à conseil d'administration",
+    "5660": "SA coopérative de commerçants détaillants à directoire",
     "5699": "SA à directoire",
     "5710": "Société par actions simplifiée (SAS)",
     "5720": "SAS à associé unique",

@@ -15,10 +15,16 @@ lisibles :
 3. au plus `MAX_ELEMENTS` éléments ; au-delà, rien (doute).
 
 L'interface n'interroge jamais Wikidata : tout vient de l'index.
+
+Sans élément Wikidata, les réseaux relus à la main (config/reseaux.yaml :
+coopératives de commerçants, dont la forme est établie par Sirene).
 """
 
 from __future__ import annotations
 
+from pathlib import Path
+
+import yaml
 from elasticsearch import Elasticsearch
 
 from .normalisation import cle_enseigne
@@ -41,7 +47,32 @@ def _noms(es: Elasticsearch, ids: list[str], prefixe: str) -> dict[str, str]:
     return {d["_id"]: d["_source"]["nom"] for d in r["docs"] if d.get("found")}
 
 
-def reseau(es: Elasticsearch, formes: list[str], prefixe: str = "") -> list[dict]:
+def charger_reseaux(dossier_config: Path) -> list[dict]:
+    chemin = dossier_config / "reseaux.yaml"
+    if not chemin.exists():
+        return []
+    return (yaml.safe_load(chemin.read_text("utf-8")) or {}).get("reseaux") or []
+
+
+def reseau_relu(es: Elasticsearch, formes: list[str], reseaux: list[dict], prefixe: str = "") -> list[dict]:
+    """Réseau relu à la main dont une enseigne a exactement la forme cherchée :
+    [{enseigne: {nom, forme}, structure, chaine: [[têtes]], source: "relu"}]."""
+    cles = {cle_enseigne(f): f for f in formes}
+    for r in reseaux:
+        forme = next((cles[k] for e in r["enseignes"] if (k := cle_enseigne(e)) in cles), None)
+        if forme is None:
+            continue
+        ids = [f"organisation:siren-{t['siren']}" for t in r["tetes"]]
+        noms = _noms(es, ids, prefixe)
+        tetes = [{"id": i, "nom": noms.get(i, f"SIREN {t['siren']}"), "qualificatif": t.get("role")}
+                 for i, t in zip(ids, r["tetes"])]
+        return [{"enseigne": {"id": None, "nom": r["nom"], "qid": None, "forme": forme},
+                 "structure": r.get("structure"), "chaine": [tetes], "source": "relu"}]
+    return []
+
+
+def reseau(es: Elasticsearch, formes: list[str], prefixe: str = "",
+           reseaux: list[dict] | None = None) -> list[dict]:
     """Pour les formes d'une enseigne, les éléments Wikidata de même nom et la
     chaîne de leurs détenteurs : [{enseigne: {id, nom, qid, forme}, chaine:
     [[{id, nom, qualificatif}…] par niveau], source: "wikidata"}]. Liste vide
@@ -54,7 +85,7 @@ def reseau(es: Elasticsearch, formes: list[str], prefixe: str = "") -> list[dict
                   _source=["id", "nom", "identifiants", "attributs.wikidata.enseigne_de"])
     hits = r["hits"]["hits"]
     if not hits or len(hits) > MAX_ELEMENTS:
-        return []
+        return reseau_relu(es, formes, reseaux or [], prefixe) if not hits else []
     sortie = []
     for h in hits:
         s = h["_source"]

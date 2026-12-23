@@ -65,7 +65,7 @@ from ..inpi.client import Client as ClientInpi
 from ..inpi.service import MemoireCompteur, Registre, journal as journal_inpi
 from ..modele import GENRES
 from ..recherche import REGLES, chercher, enseigne as enseigne_de
-from ..reseau import reseau as reseau_de
+from ..reseau import charger_reseaux, reseau as reseau_de
 from ..repli import modeles as repli_modeles
 
 RACINE = Path(os.environ.get("ETICALSEARCH_RACINE", Path(__file__).resolve().parents[2]))
@@ -292,6 +292,7 @@ def creer_app(es: Elasticsearch | None = None, prefixe: str | None = None,
     donnees = Donnees(es, prefixe, registre, reglages_inpi, dossiers.sujets)
     peremption = lire_peremption()
     natures = fiche.charger_natures(RACINE / "config")
+    reseaux = charger_reseaux(RACINE / "config")
     reglages_repli = repli_modeles.charger(RACINE / "config")
     reglages_articles = articles.charger(RACINE / "config")
 
@@ -347,7 +348,7 @@ def creer_app(es: Elasticsearch | None = None, prefixe: str | None = None,
             "resultats": lignes,
             # tête du réseau selon Wikidata : éléments de même nom exactement, sinon rien
             "enseigne": {"nom": groupe["nom"], "formes": groupe["formes"], "societes": groupe["societes"],
-                         "reseau": reseau_de(es, groupe["formes"], prefixe)}
+                         "reseau": reseau_de(es, groupe["formes"], prefixe, reseaux)}
                         if groupe else None,
             "message": None if lignes or groupe else (
                 "Aucune entité trouvée. Cela ne veut pas dire qu'elle n'a pas de propriétaire, "

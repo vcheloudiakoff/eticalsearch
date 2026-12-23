@@ -109,7 +109,11 @@ function pageRecherche() {
         });
         // tête du réseau selon Wikidata (lu dans notre index, jamais en direct)
         const fiche = (x) => h("a", { href: `fiche.html?id=${encodeURIComponent(x.id)}` }, x.nom);
-        const reseaux = (e.reseau || []).map((r) => h("p", { class: "reseau" },
+        const reseaux = (e.reseau || []).map((r) => r.source === "relu" ? h("div", { class: "reseau" },
+          h("p", {}, "Réseau : ", h("strong", {}, r.enseigne.nom), " → ",
+            r.chaine[0].map((d, i) => [i ? ", " : "", fiche(d), d.qualificatif ? h("span", { class: "note" }, ` (${d.qualificatif})`) : ""])),
+          r.structure ? h("p", { class: "note" }, r.structure, " Forme coopérative établie par Sirene ; réseau relu à la main.") : null)
+          : h("p", { class: "reseau" },
           "Réseau : ", fiche(r.enseigne),
           r.chaine.map((niveau) => [" → ", niveau.map((d, i) => [i ? ", " : "", fiche(d),
             d.qualificatif ? h("span", { class: "note" }, ` (${d.qualificatif})`) : ""])]),

@@ -70,3 +70,18 @@ def test_reseau_nom_exact_seulement():
 def test_reseau_trop_d_elements_rien():
     es = FauxES([E(f"organisation:{i}", "Champion", ["champion"]) for i in range(4)], [])
     assert reseau(es, ["CHAMPION"]) == []
+
+
+def test_reseau_cooperatif_relu_sans_element_wikidata():
+    from pathlib import Path
+    from eticalsearch.reseau import charger_reseaux
+    reseaux = charger_reseaux(Path(__file__).resolve().parents[1] / "config")
+    es = FauxES(ENTITES + [E("organisation:siren-304602956", "COOPERATIVE U")], [])
+    (r,) = reseau(es, ["SUPER U"], reseaux=reseaux)
+    assert r["source"] == "relu" and r["enseigne"]["nom"] == "Magasins U (Système U)"
+    assert [d["nom"] for d in r["chaine"][0]] == ["COOPERATIVE U"]
+    assert "coopérative" in r["structure"].lower()
+    (l,) = reseau(es, ["E.LECLERC", "CENTRE LECLERC"], reseaux=reseaux)
+    assert l["chaine"][0][0]["id"] == "organisation:siren-642007991"
+    # forme approchée : rien
+    assert reseau(es, ["SUPER UNIVERS"], reseaux=reseaux) == []

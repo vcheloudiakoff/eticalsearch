@@ -1,0 +1,27 @@
+# Réseaux d'enseignes que Wikidata ne relie à aucune tête (mesure du
+# 23/12/2026, docs/mesure-wikidata-enseignes.md), relus à la main.
+#
+# Ce sont des coopératives de commerçants indépendants : chaque magasin
+# appartient à son commerçant, associé de la coopérative ; aucun groupe ne
+# possède le réseau. La forme coopérative est établie par Sirene (catégorie
+# juridique de la société), pas par nous. Rapprochement par nom exact de
+# l'enseigne (sans accents, casse, espaces ni ponctuation), jamais approché.
+reseaux:
+  - enseignes: ["SUPER U", "HYPER U", "U EXPRESS", "MARCHE U", "SYSTEME U"]
+    nom: "Magasins U (Système U)"
+    structure: >-
+      Coopérative de commerçants indépendants : chaque magasin appartient à
+      son commerçant, associé de la coopérative ; aucun groupe ne possède le
+      réseau.
+    tetes:
+      - siren: "304602956"
+        role: "coopérative nationale des magasins U (enseigne et centrale d'achat)"
+  - enseignes: ["E LECLERC", "E.LECLERC", "CENTRE LECLERC", "LECLERC", "CENTRE DISTRIBUTEUR E. LECLERC"]
+    nom: "E.Leclerc"
+    structure: >-
+      Mouvement de commerçants indépendants : chaque centre appartient à son
+      adhérent ; les achats passent par une coopérative nationale ; aucun
+      groupe ne possède le réseau.
+    tetes:
+      - siren: "642007991"
+        role: "coopérative nationale d'achat des centres E.Leclerc (Galec)"

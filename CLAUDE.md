@@ -41,6 +41,7 @@ docker compose run --rm imports tout --sans-etablissements  # sans le stock des 
 docker compose run --rm imports tout --sans-off --sans-obf  # sans Open Food Facts ni Open Beauty Facts (aussi --sans-opf, --sans-opff)
 docker compose run --rm imports tout --sans-off    # sans Open Food Facts (1,6 Go)
 docker compose run --rm imports tout --sans-agencebio --sans-epv --sans-ecolabel  # sans les listes d'engagements (≈ 10 Mo)
+docker compose run --rm imports tout --sans-hve --sans-achats-responsables --sans-inclusion  # sans HVE, achats responsables, insertion et ESAT
 docker compose run --rm imports verifier    # idem sans écrire l'index
 docker compose run --rm imports proposer    # libellés à ajouter aux rapprochements
 

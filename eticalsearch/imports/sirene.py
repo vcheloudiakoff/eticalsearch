@@ -7,6 +7,11 @@ lignes) en flux, sans tout charger en mémoire, et ne garde que :
 - les unités actives (`etat`) et diffusibles (statut de diffusion « O ») ;
 - les personnes morales (les entrepreneurs individuels sont exclus).
 
+Puis, si `etablissements` est configuré, le stock des établissements (~40
+millions de lignes, lu en flux avant les unités légales) : enseignes des
+établissements actifs en noms d'usage, et sociétés qui ont un établissement
+actif dans un secteur retenu (cas d'Aroma-Zone, enseigne de HYTECK SA).
+
 Sirene identifie l'entreprise ; il ne dit rien de ses propriétaires. Les
 entités créées ici n'ont donc ni lien ni fait de détention.
 
@@ -19,12 +24,13 @@ from __future__ import annotations
 
 import csv
 import io
+import re
 import zipfile
 from datetime import datetime, timezone
 from pathlib import Path
 
 from ..modele import Entite, Source
-from ..normalisation import nettoyer
+from ..normalisation import nettoyer, normaliser
 from .telechargement import sha256, telecharger
 
 SOURCE_ID = "sirene"
@@ -58,6 +64,58 @@ CATEGORIES_ENTREPRISE = {"PME": "PME", "ETI": "ETI", "GE": "grande entreprise"}
 def telecharger_source(config: dict, dossier_raw: Path) -> Path:
     destination = dossier_raw / SOURCE_ID / config["date_donnees"] / "StockUniteLegale_utf8.zip"
     return telecharger(config["url_telechargement"], destination, config.get("sha256"))
+
+
+def telecharger_etablissements(config: dict, dossier_raw: Path) -> Path | None:
+    e = config.get("etablissements")
+    if not e:
+        return None
+    destination = dossier_raw / SOURCE_ID / config["date_donnees"] / "StockEtablissement_utf8.zip"
+    return telecharger(e["url_telechargement"], destination, e.get("sha1"), "sha1")
+
+
+# valeur masquée d'une information non diffusible (vue le 23/12/2026 : « [ND] »)
+NON_DIFFUSIBLE = re.compile(r"\[\s*ND\s*\]", re.I)
+
+ENSEIGNES = ("enseigne1Etablissement", "enseigne2Etablissement", "enseigne3Etablissement",
+             "denominationUsuelleEtablissement")
+
+
+def lire_etablissements(chemin: Path, secteurs: dict[str, str],
+                        groupes: dict[str, str]) -> tuple[set[str], dict[str, dict[str, int]]]:
+    """Établissements actifs et diffusibles : SIREN qui ont un établissement
+    dans un secteur retenu, et enseignes par SIREN (nombre d'établissements)."""
+    dans_secteur: set[str] = set()
+    enseignes: dict[str, dict[str, int]] = {}
+    for l in lignes_csv(chemin):
+        if l.get("etatAdministratifEtablissement") != "A" or l.get("statutDiffusionEtablissement") != "O":
+            continue
+        siren = l["siren"]
+        code = l.get("activitePrincipaleEtablissement") or ""
+        if code in secteurs or _groupe(code, groupes):
+            dans_secteur.add(siren)
+        for cle in ENSEIGNES:
+            e = nettoyer(l.get(cle) or "")
+            if e and not NON_DIFFUSIBLE.fullmatch(e):
+                par = enseignes.setdefault(siren, {})
+                par[e] = par.get(e, 0) + 1
+    return dans_secteur, enseignes
+
+
+def _alias_etablissements(nom: str, alias: list[str], vues: dict[str, int], maximum: int) -> list[str]:
+    """Les enseignes les plus portées, sans doublon du nom ni des alias
+    (comparés sans accents, casse ni ponctuation)."""
+    def cle(x: str) -> str:
+        return re.sub(r"\W", "", normaliser(x))
+    deja = {cle(nom), *(cle(a) for a in alias)}
+    sortie = []
+    for e, _ in sorted(vues.items(), key=lambda x: (-x[1], x[0])):
+        if cle(e) and cle(e) not in deja:
+            deja.add(cle(e))
+            sortie.append(e)
+        if len(sortie) >= maximum:
+            break
+    return sortie
 
 
 def construire_source(config: dict, date_consultation: str, version: str) -> Source:
@@ -134,7 +192,8 @@ def entite_depuis_ligne(l: dict, secteurs: dict[str, str], groupes: dict[str, st
     )
 
 
-def normaliser_source(chemin: Path, config: dict, date_consultation: str | None = None) -> dict:
+def normaliser_source(chemin: Path, config: dict, date_consultation: str | None = None,
+                      etablissements: Path | None = None) -> dict:
     date_consultation = date_consultation or datetime.now(timezone.utc).isoformat(timespec="seconds")
     secteurs = {str(k): v for k, v in config["secteurs"].items()}
     secteurs |= {str(k): v for k, v in (config.get("holdings") or {}).items()}
@@ -143,6 +202,14 @@ def normaliser_source(chemin: Path, config: dict, date_consultation: str | None 
     categories = {str(k) for k in config.get("toutes_activites_categories") or []}
     exclues = {str(c) for c in config.get("exclure_categories_juridiques", [])}
     etat = config.get("etat", "A")
+    dans_secteur: set[str] = set()
+    enseignes: dict[str, dict[str, int]] = {}
+    if etablissements:
+        # holdings exclues : une holding qui a un siège social ne vend rien
+        dans_secteur, enseignes = lire_etablissements(
+            etablissements, {str(k): v for k, v in config["secteurs"].items()}, groupes)
+    alias_max = int((config.get("etablissements") or {}).get("alias_max", 8))
+    par_etablissement = 0
     entites, avertissements = [], []
     lues = 0
     for l in lignes_csv(chemin):
@@ -151,7 +218,12 @@ def normaliser_source(chemin: Path, config: dict, date_consultation: str | None 
         if code not in secteurs:
             g = _groupe(code, groupes)
             if g is None:
-                if (l.get("categorieEntreprise") or "") not in categories:
+                if (l.get("categorieEntreprise") or "") in categories:
+                    pass
+                elif (l["siren"] in dans_secteur
+                      and (l.get("trancheEffectifsUniteLegale") or "") not in SANS_SALARIE):
+                    par_etablissement += 1
+                else:
                     continue
             elif g in avec_salaries and (l.get("trancheEffectifsUniteLegale") or "") in SANS_SALARIE:
                 continue
@@ -164,10 +236,14 @@ def normaliser_source(chemin: Path, config: dict, date_consultation: str | None 
         if not nettoyer(l.get("denominationUniteLegale") or ""):
             avertissements.append(f"SIREN {l['siren']} : sans dénomination, ignoré")
             continue
-        entites.append(entite_depuis_ligne(l, secteurs, groupes))
+        e = entite_depuis_ligne(l, secteurs, groupes)
+        if l["siren"] in enseignes:
+            e.alias += _alias_etablissements(e.nom, e.alias, enseignes[l["siren"]], alias_max)
+        entites.append(e)
     return {
         "source": construire_source(config, date_consultation, config.get("sha256") or sha256(chemin)),
         "entites": entites,
         "lues": lues,
+        "par_etablissement": par_etablissement,
         "avertissements": avertissements,
     }

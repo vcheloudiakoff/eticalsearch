@@ -39,7 +39,7 @@ def charger_wikidata() -> dict:
     return wikidata.normaliser_source(chemin, sources["wikidata"])
 
 
-def charger(avec_sirene: bool = True) -> tuple[dict, dict, dict | None, dict | None]:
+def charger(avec_sirene: bool = True, avec_etablissements: bool = True) -> tuple[dict, dict, dict | None, dict | None]:
     sources = _yaml("sources.yaml")
     raw = DATA / "raw"
     m = mdiplo.normaliser_source(mdiplo.telecharger_source(sources["mdiplo"], raw), sources["mdiplo"])
@@ -48,8 +48,12 @@ def charger(avec_sirene: bool = True) -> tuple[dict, dict, dict | None, dict | N
     s = None
     if avec_sirene:
         print("Lecture de Sirene (quelques minutes)…", file=sys.stderr, flush=True)
-        s = sirene.normaliser_source(
-            sirene.telecharger_source(sources["sirene"], raw), sources["sirene"])
+        unites = sirene.telecharger_source(sources["sirene"], raw)
+        if avec_etablissements:
+            print("Établissements Sirene : téléchargement (3 Go la première fois) et lecture…",
+                  file=sys.stderr, flush=True)
+        etab = sirene.telecharger_etablissements(sources["sirene"], raw) if avec_etablissements else None
+        s = sirene.normaliser_source(unites, sources["sirene"], etablissements=etab)
     b = None
     if s is not None:
         # annonces téléchargées pour les secteurs suivis seulement, pas pour
@@ -92,6 +96,7 @@ def rapport(m: dict, c: dict, f: dict, sir: dict | None = None, bod: dict | None
         lignes += ["", "## Sirene", ""]
         lignes.append(f"- unités légales lues : {sir['lues']:,}".replace(",", " "))
         lignes.append(f"- retenues (secteurs, actives, diffusibles, personnes morales) : {len(sir['entites'])}")
+        lignes.append(f"  - dont retenues par un établissement d'un secteur suivi : {sir.get('par_etablissement', 0)}")
         for code, n in sorted(Counter(e.attributs["sirene"]["activite"] for e in sir["entites"]).items()):
             lignes.append(f"  - {code} : {n}")
     if bod is not None:
@@ -129,9 +134,12 @@ def main(argv: list[str] | None = None) -> int:
                                 formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("commande", choices=["tout", "verifier", "proposer"])
     p.add_argument("--sans-sirene", action="store_true", help="ne pas lire Sirene (plus rapide)")
+    p.add_argument("--sans-etablissements", action="store_true",
+                   help="ne pas lire les établissements Sirene (3 Go à télécharger la première fois)")
     args = p.parse_args(argv)
 
-    m, c, s, b = charger(avec_sirene=not args.sans_sirene and args.commande != "proposer")
+    m, c, s, b = charger(avec_sirene=not args.sans_sirene and args.commande != "proposer",
+                         avec_etablissements=not args.sans_etablissements)
     w = charger_wikidata()
     regles = _yaml("rapprochements.yaml")
     if args.commande == "proposer":

@@ -40,6 +40,9 @@ ENTITES = [
     *[E(f"organisation:magasin-{i}", f"SAS DISTRIB {i}", alias=["BRICOTOP"]) for i in range(5)],
     E("organisation:magasin-5", "SARL MAGASIN 5", alias=["BRICO TOP"]),
     E("organisation:bricotop-france", "BRICOTOP FRANCE"),
+    # tête de réseau au nom sans rapport, qui a des établissements sous l'enseigne
+    {**E("organisation:groupement-top", "GROUPEMENT DES MOUSQUETEURS", alias=["BRICOTOP"]),
+     "attributs": {"sirene": {"categorie_entreprise": "ETI"}}},
     # noms d'usage voisins, pas une enseigne
     *[E(f"organisation:voisin-{i}", f"SARL VOISIN {i}", alias=[f"PLANETE VERTE {m}"])
       for i, m in enumerate(["JARDIN", "MAISON", "CUISINE", "BEBE", "FLEURS"])],
@@ -228,7 +231,7 @@ def test_enseigne_regroupee(es):
     e = enseigne(es, "bricotop", prefixe=PREFIXE)
     assert e["societes"] == 6 and e["nom"] == "BRICOTOP"  # « BRICO TOP » compté aussi
     res = chercher(es, "bricotop", prefixe=PREFIXE, exclure=e["filtre"])
-    assert [r.id for r in res][:1] == ["organisation:bricotop-france"]
+    assert {r.id for r in res[:2]} == {"organisation:bricotop-france", "organisation:groupement-top"}
     assert not [r for r in res if r.id.startswith("organisation:magasin")]
     seuls = chercher(es, "bricotop", prefixe=PREFIXE, taille=20, seulement=e["filtre"])
     assert len(seuls) == 6 and all(r.id.startswith("organisation:magasin") for r in seuls)

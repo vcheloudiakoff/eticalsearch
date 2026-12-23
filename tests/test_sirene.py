@@ -97,3 +97,50 @@ def test_consommation_par_groupes_naf(tmp_path):
     assert retenues == {"100000001": "Commerce de détail alimentaire", "100000002": "Habillement",
                         "100000004": "Hors magasin", "100000006": "Édition de livres",
                         "100000008": "68.20B"}  # grande entreprise : code exact, faute de libellé
+
+
+def test_etablissements_enseignes_et_secteur(tmp_path):
+    """Cas Aroma-Zone : société en 46.75Z dont les établissements sont en
+    20.42Z (cosmétiques) sous l'enseigne « AROMA ZONE »."""
+    import csv
+    entete = (Path(__file__).parent / "fixtures" / "sirene.csv").read_text("utf-8").splitlines()[0].split(",")
+
+    def unite(siren, nom, code, tranche="", usuel=""):
+        l = dict.fromkeys(entete, "")
+        l.update(siren=siren, statutDiffusionUniteLegale="O", etatAdministratifUniteLegale="A",
+                 denominationUniteLegale=nom, categorieJuridiqueUniteLegale="5599",
+                 activitePrincipaleUniteLegale=code, nomenclatureActivitePrincipaleUniteLegale="NAFRev2",
+                 trancheEffectifsUniteLegale=tranche, denominationUsuelle1UniteLegale=usuel)
+        return l
+
+    unites = tmp_path / "unites.csv"
+    with unites.open("w", encoding="utf-8", newline="") as f:
+        w = csv.DictWriter(f, entete)
+        w.writeheader()
+        w.writerows([unite("200000001", "HYTECK", "46.75Z", "32"),
+                     unite("200000002", "CHIMIE SANS SALARIE", "46.75Z", "00"),
+                     unite("200000003", "EDITIONS TEST", "58.11Z", "11", usuel="ED TEST"),
+                     unite("200000004", "CHIMIE INDUSTRIELLE", "46.75Z", "32")])
+    colonnes = ["siren", "statutDiffusionEtablissement", "etatAdministratifEtablissement",
+                "activitePrincipaleEtablissement", *sirene.ENSEIGNES]
+
+    def etab(siren, code, e1="", etat="A"):
+        return dict(zip(colonnes, [siren, "O", etat, code, e1, "", "", ""]))
+
+    etabs = tmp_path / "etabs.csv"
+    with etabs.open("w", encoding="utf-8", newline="") as f:
+        w = csv.DictWriter(f, colonnes)
+        w.writeheader()
+        w.writerows([etab("200000001", "20.42Z", "AROMA ZONE"), etab("200000001", "20.42Z", "AROMA-ZONE"),
+                     etab("200000001", "52.29B", "AROMA ZONE"), etab("200000001", "20.42Z", "VIEILLE", etat="F"),
+                     etab("200000002", "20.42Z", "SANS SALARIE"), etab("200000001", "20.42Z", "[ND]"),
+                     etab("200000003", "58.11Z", "EDITIONS TEST"), etab("200000003", "58.11Z", "LIBRAIRIE TEST"),
+                     etab("200000004", "46.75Z", "CHIMIE PRO")])
+    config = {**CONFIG, "consommation": {"20.4": "Savons, parfums"}, "etablissements": {"alias_max": 8}}
+    r = sirene.normaliser_source(unites, config, "2026-12-23T00:00:00+00:00", etablissements=etabs)
+    par = {e.identifiants["siren"]: e for e in r["entites"]}
+    # retenue par ses établissements en 20.42Z ; « AROMA-ZONE » doublon de « AROMA ZONE »
+    assert par["200000001"].alias == ["AROMA ZONE"] and r["par_etablissement"] == 1
+    assert "200000002" not in par and "200000004" not in par  # sans salarié ; aucun établissement suivi
+    # enseigne identique au nom écartée, enseigne nouvelle ajoutée après le nom d'usage
+    assert par["200000003"].alias == ["ED TEST", "LIBRAIRIE TEST"]

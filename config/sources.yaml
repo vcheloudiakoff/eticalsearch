@@ -127,6 +127,18 @@ sirene:
   # groupe) de toute activité : Decathlon SE est classée 68.20B (location de
   # biens immobiliers), un code trop large pour être importé en entier.
   toutes_activites_categories: ["GE"]
+  # Établissements (ajouté le 23/12/2026, cas d'Aroma-Zone : la marque est
+  # l'enseigne des établissements de HYTECK SA, classée 46.75Z, dont les
+  # établissements sont en 20.42Z, cosmétiques). Deux règles :
+  # - les enseignes et dénominations usuelles des établissements actifs
+  #   deviennent des noms d'usage (alias) de la société, au plus `alias_max` ;
+  # - une société qui a des salariés et au moins un établissement actif dans
+  #   un secteur retenu (secteurs, holdings exclues, consommation) est importée.
+  # 2,9 Go ; empreinte SHA-1 publiée par data.gouv.fr (API du jeu de données).
+  etablissements:
+    url_telechargement: https://static.data.gouv.fr/resources/base-sirene-des-entreprises-et-de-leurs-etablissements-siren-siret/20261201-074733/stock-stocketablissement-csv.zip
+    sha1: 4d71918c5edf03c8bd812e3b5d541fffd891edc8
+    alias_max: 8
   # Unités retenues : actives, diffusibles, personnes morales.
   etat: A
   exclure_categories_juridiques: ["1000"]   # entrepreneurs individuels

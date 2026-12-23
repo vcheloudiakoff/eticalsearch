@@ -132,7 +132,9 @@ def _par_alias_seulement(q: str) -> dict:
     q = nettoyer(q)
     return {"bool": {"must": [{"bool": {"should": [{"match_phrase": {"alias": q}},
                                                    {"match": {"alias.colle": q}}]}}],
-                     "must_not": [{"match_phrase": {"nom": q}}, {"match": {"nom.colle": q}}]}}
+                     "must_not": [{"match_phrase": {"nom": q}}, {"match": {"nom.colle": q}},
+                                  # tête de réseau ou filiale du groupe, pas un magasin
+                                  {"terms": {"attributs.sirene.categorie_entreprise": ["grande entreprise", "ETI"]}}]}}
 
 
 def enseigne(es: Elasticsearch, q: str, prefixe: str = "") -> dict | None:
